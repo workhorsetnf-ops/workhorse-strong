@@ -758,7 +758,7 @@ export function WorkoutStats({ w, clientId }) {
         <div aria-label="Load trend" style={{ display: 'flex', alignItems: 'flex-end', gap: 4, height: 40, background: 'var(--steel)', borderRadius: 8, padding: '6px 8px' }}>
           {w.trend.map(p => (
             <span key={p.date} title={`${p.date}: ${Math.round(p.value).toLocaleString()} lb moved`}
-              style={{ flex: 1, height: p.value ? `${Math.max(12, (p.value / top) * 100)}%` : 2, background: p.value ? 'var(--orange)' : 'var(--line)', borderRadius: 2 }} />
+              style={{ flex: 1, height: p.value ? `${Math.max(12, (p.value / top) * 100)}%` : 2, background: p.value ? 'var(--white)' : 'var(--line)', borderRadius: 2 }} />
           ))}
         </div>
       </div>
