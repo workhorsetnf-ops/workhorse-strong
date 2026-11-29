@@ -8,7 +8,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { Dumbbell, HeartPulse, Check, X, Thermometer, Snowflake, Bell } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
-import { localDateStr, mondayOf, weekDaysFrom, weekdayNumber, logDate, repsSummary, targetSummary } from '../../lib/weeks'
+import { localDateStr, mondayOf, weekDaysFrom, weekdayNumber, logDate, repsSummary, targetSummary, isPausedOn } from '../../lib/weeks'
 import { CONDITIONING_COLOR, loadProgramSchedule, sessionsOnDate } from '../../lib/conditioning'
 import { dayStatus, dailyLine, firstName, rxGroups, sessionTime } from '../../lib/clientRx'
 import Avatar from '../Avatar'
@@ -121,6 +121,11 @@ export default function DailyRx({ profile }) {
           <div className="card" style={{ textAlign: 'center', padding: '22px 16px' }}>
             <strong style={{ fontSize: 17 }}>No program yet</strong>
             <p className="muted" style={{ fontSize: 13.5, marginTop: 4 }}>Your coach will load it here. <Link to="/app/messages">Message your coach</Link></p>
+          </div>
+        ) : !daySessions.length && !cardio && isPausedOn(data.schedule?.assignment, selected) ? (
+          <div className="card" data-paused style={{ textAlign: 'center', padding: '22px 16px', borderLeft: '4px solid var(--gold)' }}>
+            <strong style={{ fontSize: 18 }}>Program paused</strong>
+            <p className="muted" style={{ fontSize: 13.5, marginTop: 4 }}>Your coach has your program on hold. Nothing counts as missed, and you’ll pick up where you left off. <Link to="/app/messages">Message your coach</Link></p>
           </div>
         ) : !daySessions.length && !cardio ? (
           <div className="card" style={{ textAlign: 'center', padding: '22px 16px' }}>

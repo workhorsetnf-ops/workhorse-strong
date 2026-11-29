@@ -3,7 +3,7 @@
 // rules can be tested and so the coach page, client Home and the push job all
 // use exactly the same logic. All dates are local 'YYYY-MM-DD' strings.
 import { addDays, daysBetween, mondayIndex, splitForWeek, checkinDueDate } from './dashboard.js'
-import { resolveBlockWeek, dayShowsInWeek } from './weeks.js'
+import { resolveBlockWeek, dayShowsInWeek, isPausedOn, pausedWeeksBefore } from './weeks.js'
 
 // ---------------------------------------------------------------- tiers
 export const TIERS = {
@@ -58,8 +58,9 @@ export function expectedSessions(prog, weekStart) {
   const a = prog?.assignment
   if (!a || !prog.blocks?.length) return null
   let block, weekInBlock
-  if (a.week_mode === 'auto' && a.start_date) {
-    const wk = Math.floor(daysBetween(addDays(a.start_date, -mondayIndex(a.start_date)), weekStart) / 7) + 1 // Monday weeks (Update 162)
+  if ((a.week_mode === 'auto' || a.week_mode === 'paused') && a.start_date) {
+    // Monday weeks (Update 162), minus weeks spent paused (Update 197)
+    const wk = Math.floor(daysBetween(addDays(a.start_date, -mondayIndex(a.start_date)), weekStart) / 7) + 1 - pausedWeeksBefore(a, weekStart)
     if (wk < 1) return null                       // program hadn't started that week
     const r = resolveBlockWeek(prog.blocks, wk)
     if (!r) return null                           // program had run out
@@ -72,7 +73,7 @@ export function expectedSessions(prog, weekStart) {
     startDate: a.start_date, blockDays: prog.daysByBlock?.[block.id] || [], rotations: prog.rotationsByBlock?.[block.id] || [],
     weekInBlock, showsInWeek: dayShowsInWeek, dayMap: a.day_map,
   })
-  const n = rows.filter(r => r.sessions.length > 0 && (!a.start_date || r.date >= a.start_date)).length
+  const n = rows.filter(r => r.sessions.length > 0 && (!a.start_date || r.date >= a.start_date) && !isPausedOn(a, r.date)).length
   return n || null
 }
 

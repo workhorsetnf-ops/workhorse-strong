@@ -5,7 +5,7 @@
 // same program week. Since Update 162 any lifting session can move too. Moves live in session_moves as (day_id, from_date,
 // to_date), and every screen that lays sessions out on dates runs them through
 // withMoves() so the Train calendar and the Calendar page always agree.
-import { localDateStr, mondayOf, weekDaysFrom, weekdayNumber, resolveAssignment, dayShowsInWeek, dayWeekday } from './weeks'
+import { localDateStr, mondayOf, weekDaysFrom, weekdayNumber, resolveAssignment, dayShowsInWeek, dayWeekday, isPausedOn } from './weeks'
 
 export const CONDITIONING_COLOR = '#4A9BD1'
 export const LIFESTYLE_COLOR = '#3E8E7E'
@@ -68,6 +68,7 @@ export function scheduledSessions(ymd, schedule) {
   if (!schedule?.blocks?.length) return extra
   const a = schedule.assignment || {}
   if (a.start_date && ymd < a.start_date) return extra
+  if (isPausedOn(a, ymd)) return extra   // paused (Update 197): nothing scheduled, nothing missed
   const pos = resolveAssignment(a, schedule.blocks, new Date(ymd + 'T00:00:00'))
   if (!pos.block) return extra
   const wd = weekdayNumber(ymd)

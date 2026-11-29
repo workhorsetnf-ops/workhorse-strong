@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { supabase } from '../../lib/supabase'
 import { normalizeTarget, normalizeReps, dash, effortText, effortMeaning } from '../../lib/targets'
-import { rotationForWeek, weeksForRotation, defaultRotationName, overallWeek, resolveBlockWeek, setTargets, compactSetRows, repsSummary, targetSummary, hasVariedSets, localDateStr, WEEKDAY_SHORT } from '../../lib/weeks'
+import { rotationForWeek, weeksForRotation, defaultRotationName, overallWeek, resolveBlockWeek, setTargets, compactSetRows, repsSummary, targetSummary, hasVariedSets, localDateStr, WEEKDAY_SHORT, mondayOf, resolveAssignment } from '../../lib/weeks'
 import { CONDITIONING_COLOR, trackColor } from '../../lib/conditioning'
 import { parseProgramText, parseBlockText, blockExerciseRows, buildLibraryIndex, findInLibrary, withLibrary } from '../../lib/parse'
 import NotesBox from './NotesBox'
@@ -13,6 +13,7 @@ import ProgressionCheck from './ProgressionCheck'
 import RoutineBox from './RoutineBox'
 import NextBlockBuilder from './NextBlockBuilder'
 import { withRules } from '../../lib/rirRules'
+import { rolloverStart } from '../../lib/nextBlock'
 import { resolveRoutine } from '../../lib/routines'
 
 // Paste preview: shows whether a line matched a library exercise and what it
@@ -1315,8 +1316,10 @@ export default function CoachPrograms() {
   async function assign(programId, clientId) {
     if (!clientId) return
     const bs = blocks[programId] || await loadBlocks(programId)
+    // Auto by default (Update 197): week 1 is this week, and it counts up from there
     await supabase.from('program_assignments').upsert({
       program_id: programId, client_id: clientId, current_week: 1, current_block_id: bs[0]?.id || null,
+      week_mode: 'auto', start_date: mondayOf(localDateStr()), paused_at: null, pauses: [],
     }, { onConflict: 'client_id' })
     load()
   }
@@ -1328,8 +1331,30 @@ export default function CoachPrograms() {
     await supabase.from('program_assignments').update({ current_block_id: blockId, current_week: 1 }).eq('id', assignmentId)
     load()
   }
-  async function setWeekMode(assignmentId, mode) {
-    await supabase.from('program_assignments').update({ week_mode: mode }).eq('id', assignmentId)
+  // Auto / Manual / Paused (Update 197).
+  //   → Auto from Manual: keeps them on the block & week they're on now
+  //   → Paused: no workouts, nothing counts as missed, until you resume
+  //   ← out of Paused: the pause is kept in their history; they pick up on
+  //     the week they paused on
+  async function setWeekMode(a, mode, pBlocks) {
+    if (mode === a.week_mode) return
+    const today = localDateStr()
+    const patch = { week_mode: mode }
+    if (a.week_mode === 'paused') {
+      const from = String(a.paused_at || today).slice(0, 10)
+      patch.pauses = [...(Array.isArray(a.pauses) ? a.pauses : []), ...(from < today ? [{ from, to: today }] : [])]
+      patch.paused_at = null
+    }
+    if (mode === 'paused') {
+      if (!confirm('Pause this client’s program? No workouts show and nothing counts as missed until you resume. They pick up on the week they’re on now.')) return
+      patch.paused_at = today
+      if (!a.start_date) patch.start_date = rolloverStart(a, pBlocks || [], mondayOf(today))
+    }
+    if (mode === 'auto' && a.week_mode !== 'paused' && !(a.start_date && a.start_date > today)) {
+      patch.start_date = rolloverStart(a, pBlocks || [], mondayOf(today))
+    }
+    const { error } = await supabase.from('program_assignments').update(patch).eq('id', a.id)
+    if (error) alert(/pause/.test(error.message) || /week_mode/.test(error.message) ? 'Run migration_update197_auto_pause.sql in Supabase first.' : 'Couldn’t change it: ' + error.message)
     load()
   }
   async function setStartDate(assignmentId, date) {
@@ -1640,10 +1665,13 @@ export default function CoachPrograms() {
               {assigned.length > 0 && (
                 <div style={{ marginTop: 10, display: 'flex', flexDirection: 'column', gap: 6 }}>
                   {assigned.map(a => {
-                    const auto = a.week_mode === 'auto'
+                    const auto = a.week_mode === 'auto' || a.week_mode === 'paused'
+                    const paused = a.week_mode === 'paused'
                     // what auto WOULD put them on right now, shown next to the
                     // toggle so switching a client over is never a guess
-                    const derived = resolveBlockWeek(blocks[p.id] || [], overallWeek(a.start_date))
+                    // pauses (Update 197) shift the count, so ask the same resolver every screen uses
+                    const pos = resolveAssignment({ ...a, week_mode: a.week_mode === 'paused' ? 'paused' : 'auto' }, blocks[p.id] || [])
+                    const derived = (pos.source === 'auto' || pos.source === 'paused') && pos.block && a.start_date ? pos : null
                     return (
                     <div key={a.id} style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, flexWrap: 'wrap' }}>
                       <span style={{ minWidth: 90 }}>{clients.find(c => c.id === a.client_id)?.full_name || 'Client'}</span>
@@ -1660,14 +1688,22 @@ export default function CoachPrograms() {
                         title="Pick which weekday each program day runs on for this client"
                         onClick={() => setDaysFor(daysFor === a.id ? null : a.id)}>
                         🗓 {a.day_map ? `Days: ${daysLabel(a.day_map)}` : 'Days'}</button>
-                      <button className={auto ? 'btn' : 'btn-ghost'} style={{ padding: '4px 10px', fontSize: 12 }}
-                        title={a.start_date
-                          ? 'Advance this client\u2019s week automatically from their start date'
-                          : 'Set a start date first \u2014 auto has nothing to count from'}
-                        onClick={() => setWeekMode(a.id, auto ? 'manual' : 'auto')}>
-                        {auto ? 'Auto' : 'Manual'}
-                      </button>
-                      {auto && (
+                      <select aria-label="Week mode" value={a.week_mode === 'paused' ? 'paused' : a.week_mode === 'auto' ? 'auto' : 'manual'}
+                        onChange={e => setWeekMode(a, e.target.value, blocks[p.id] || [])}
+                        title="Auto counts the week up from the start date. Manual holds them where you put them. Paused: no workouts until you resume."
+                        style={{ width: 'auto', padding: '4px 8px', fontSize: 12.5, fontWeight: 700,
+                          color: paused ? 'var(--gold)' : a.week_mode === 'auto' ? 'var(--green)' : 'var(--blue)',
+                          borderColor: paused ? 'var(--gold)' : a.week_mode === 'auto' ? 'var(--green)' : 'var(--blue)' }}>
+                        <option value="auto">Auto</option>
+                        <option value="manual">Manual</option>
+                        <option value="paused">Paused</option>
+                      </select>
+                      {paused && (
+                        <span style={{ fontSize: 12, color: 'var(--gold)' }}>
+                          paused since {new Date(String(a.paused_at).slice(0, 10) + 'T00:00:00').toLocaleDateString([], { month: 'short', day: 'numeric' })}{derived ? ` · resumes on ${derived.block.name} · week ${derived.weekInBlock}` : ''}
+                        </span>
+                      )}
+                      {auto && !paused && (
                         <span className="muted" style={{ fontSize: 12 }}>
                           {derived ? `now on ${derived.block.name} · week ${derived.weekInBlock}`
                             : !a.start_date ? 'no start date yet: using the block & week picked on the left'

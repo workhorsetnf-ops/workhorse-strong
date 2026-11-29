@@ -131,7 +131,7 @@ function MonthView({ clientId }) {
       supabase.from('exercise_missed').select('*').eq('client_id', clientId).gte('missed_date', from).lte('missed_date', last),
       supabase.from('daily_logs').select('log_date, weight, steps, sleep_hours, nutrition_hit, trained, readiness').eq('client_id', clientId).gte('log_date', first).lte('log_date', last),
       supabase.from('workout_logs').select('logged_date, logged_at, session_track').eq('client_id', clientId).gte('logged_at', addDays(today, -60) + 'T00:00:00').limit(20000),
-      supabase.from('program_assignments').select('id, program_id, start_date, week_mode').eq('client_id', clientId),
+      supabase.from('program_assignments').select('*').eq('client_id', clientId),
     ]).then(([schedule, mv, lg, ms, dl, recent, asg]) => {
       if (gone) return
       setData({
@@ -242,6 +242,8 @@ function EmptyReason({ data, weeks, byDate, onJump }) {
     </div>
   )
   if (a.length > 1) return bar('var(--red)', <>This client has <b>{a.length} program assignments</b>, so the app can't tell which one to show and the calendar stays empty. Remove the extra one on the Programs page.</>,
+    <Link to="/coach/programs" className="btn-ghost" style={{ padding: '5px 12px', fontSize: 13, textDecoration: 'none' }}>Programs</Link>)
+  if (a[0]?.week_mode === 'paused') return bar('var(--gold)', <>Program <b>paused</b> since {md(String(a[0].paused_at || '').slice(0, 10) || first, { month: 'short', day: 'numeric' })}. No workouts show and nothing counts as missed. Resume it on the Programs page (week mode → Auto).</>,
     <Link to="/coach/programs" className="btn-ghost" style={{ padding: '5px 12px', fontSize: 13, textDecoration: 'none' }}>Programs</Link>)
   if (any) return null
   if (!a.length) return bar('var(--gold)', <>No program assigned yet. Assign one on the Programs page, or hover any day and use <b>+ Add</b> for a one-off workout.</>,
