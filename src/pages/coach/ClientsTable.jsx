@@ -11,6 +11,7 @@ import { localDateStr, logDate, mondayOf } from '../../lib/weeks'
 import { addDays, checkinDueDate } from '../../lib/dashboard'
 import { loadProgramSchedule, sessionsOnDate } from '../../lib/conditioning'
 import { dateRange, sessionStreak } from '../../lib/clientRx'
+import { complianceStart } from '../../lib/compliance'
 import { compliancePct, foodPct, exerciseDue, dueLabel, cleanTags, matchesSearch, toCsv } from '../../lib/coachRoster'
 import { countedLogs } from '../../lib/foodlog'
 import Avatar from '../Avatar'
@@ -68,8 +69,8 @@ export default function ClientsTable({ clients, onEdit, addPanel, onTagsChanged,
           exDue: sched ? exerciseDue(counts, logged, today) : null,
           hasProgram: !!sched,
           checkinDue: due || null,
-          ex: [7, 14, 30].map(n => (sched ? compliancePct(counts, logged, today, n) : null)),
-          food: [7, 14, 30].map(n => foodPct(food, today, n, c.created_at ? localDateStr(new Date(c.created_at)) : null)),
+          ex: [7, 14, 30].map(n => (sched ? compliancePct(counts, logged, today, n, complianceStart(c)) : null)),
+          food: [7, 14, 30].map(n => foodPct(food, today, n, complianceStart(c))),
         }
       })
       setStats(out)
@@ -222,7 +223,7 @@ export default function ClientsTable({ clients, onEdit, addPanel, onTagsChanged,
         </table>
       </div>
       <datalist id="ws-tags">{allTags.map(t => <option key={t} value={t} />)}</datalist>
-      <p className="muted" style={{ fontSize: 12.5, marginTop: 10 }}>Compliance columns are the last 7 · 14 · 30 days. Exercise = scheduled sessions trained; food log = days with food logged.</p>
+      <p className="muted" style={{ fontSize: 12.5, marginTop: 10 }}>Compliance columns are the last 7 · 14 · 30 days, counted from each client’s compliance start (Clients → Edit). Exercise = scheduled sessions trained; food log = days with food logged.</p>
     </div>
   )
 }

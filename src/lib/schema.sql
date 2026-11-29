@@ -3361,3 +3361,8 @@ begin
   new := jsonb_populate_record(new, to_jsonb(old) - editable);
   return new;
 end $fn$;
+
+-- ===== COMPLIANCE RESTART (Update 194) =====
+-- First day compliance counts from; earlier days are ignored, not missed.
+-- New clients leave it null (the app falls back to when they were added / started).
+alter table profiles add column if not exists compliance_start date;
