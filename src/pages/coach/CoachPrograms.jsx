@@ -717,6 +717,16 @@ export default function CoachPrograms() {
       supabase.from('program_assignments').select('*'),
     ])
     setPrograms(p || []); setClients(c || []); setAssignments(a || [])
+    // Blocks for every program someone is on, so the assignment rows on a
+    // closed card show the real block/week instead of an empty picker and
+    // "all 0 weeks done".
+    const ids = [...new Set((a || []).map(x => x.program_id))]
+    if (ids.length) {
+      const { data: b } = await supabase.from('program_blocks').select('*').in('program_id', ids).order('position')
+      const by = Object.fromEntries(ids.map(id => [id, []]))
+      for (const row of b || []) by[row.program_id]?.push(row)
+      setBlocks(prev => ({ ...prev, ...by }))
+    }
   }
   // Coach Home's "Review" on a drafted next block: /coach/programs?nextBlock=<programId>
   const [params, setParams] = useSearchParams()
