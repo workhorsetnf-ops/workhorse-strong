@@ -105,16 +105,15 @@ export function ClientSchedule() {
     if (!profile?.id) return
     supabase.from('program_assignments').select('*').eq('client_id', profile.id).maybeSingle().then(({ data }) => setA(data || null))
   }, [profile?.id])
-  const times = cleanTrainTimes(a?.train_times)
+  const times = cleanTrainTimes(profile?.train_times ?? a?.train_times)
   return (
     <div>
       <SubHeader title="Training schedule" />
-      {a === undefined ? <p className="muted">Loading…</p> : !a ? <p className="muted">Your coach hasn’t assigned a program yet.</p> : (
+      {a === undefined ? <p className="muted">Loading…</p> : (
         <>
-          <TrainingDays programId={a.program_id} initialMap={a.day_map} />
           {Object.keys(times).length > 0 && (
-            <section style={{ marginTop: 22 }}>
-              <h2 style={{ fontSize: 15, letterSpacing: '.06em', textTransform: 'uppercase', marginBottom: 10 }}>Time of day</h2>
+            <section style={{ marginBottom: 22 }}>
+              <h2 style={{ fontSize: 15, letterSpacing: '.06em', textTransform: 'uppercase', marginBottom: 10 }}>When you train</h2>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                 {WEEKDAY_SHORT.map((w, i) => times[String(i + 1)] && (
                   <div key={w} style={{ display: 'flex', justifyContent: 'space-between', padding: '14px 16px', background: 'var(--coal)', border: '1px solid var(--line)', borderRadius: 12, fontSize: 16 }}>
@@ -123,9 +122,11 @@ export function ClientSchedule() {
                   </div>
                 ))}
               </div>
-              <p className="muted" style={{ fontSize: 12.5, marginTop: 8 }}>Set by your coach.</p>
+              <p className="muted" style={{ fontSize: 12.5, marginTop: 8 }}>Set by your coach. Tell them if this changes.</p>
             </section>
           )}
+          {a ? <TrainingDays programId={a.program_id} initialMap={a.day_map} />
+            : !Object.keys(times).length && <p className="muted">Your coach hasn’t set your schedule yet.</p>}
         </>
       )}
     </div>

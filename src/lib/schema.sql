@@ -3426,3 +3426,13 @@ select * from (values
   ('Monthly Consultation', E'Training\n- How was your training this month? Anything feel off?\n- Any pain or injuries to know about?\n\nRecovery & lifestyle\n- How was your sleep this month?\n- How was your energy?\n- How was your nutrition, home and on the road?\n\nBig picture\n- Do you feel like you\'re moving toward your goal? If not, why?\n- What were your wins this month? Your losses?\n- What can I do to help you this month?', 1)
 ) as t(name, body, position)
 where not exists (select 1 from consultation_templates);
+
+-- ===== TRAINING AVAILABILITY ON THE CLIENT (Update 196) =====
+-- Safe to re-run. When a client can train (AM / PM per weekday) belongs to the
+-- client, not to a program, so it can be set before any program exists and
+-- used to build one. Format: {"1":"am","3":"both","6":"pm"} (1 = Monday).
+-- Copies over anything already set on their program assignment.
+alter table profiles add column if not exists train_times jsonb;
+update profiles p set train_times = a.train_times
+  from program_assignments a
+  where a.client_id = p.id and p.train_times is null and a.train_times is not null;

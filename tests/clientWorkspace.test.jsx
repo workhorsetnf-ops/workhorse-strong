@@ -161,3 +161,16 @@ test('empty month says why: no program / starts later / two assignments', async 
   el = await mount('/coach/client/c1')
   expect(el.querySelector('[data-empty-reason]')).toBeNull()
 })
+
+test('training schedule: AM/PM availability saves on the client, no program needed', async () => {
+  sb.db.program_assignments = []
+  const el = await mount('/coach/client/c1?panel=schedule')
+  expect(el.textContent).not.toContain('Assign a program first')
+  await act(async () => byLabel(el, 'Mon AM').click())
+  await act(async () => byLabel(el, 'Wed PM').click())
+  await act(async () => byLabel(el, 'Sat AM').click())
+  await act(async () => byLabel(el, 'Sat PM').click())
+  await act(async () => btn(el, 'Save schedule').click()); for (let i = 0; i < 3; i++) await tick()
+  expect(sb.db.profiles.find(p => p.id === 'c1').train_times).toEqual({ 1: 'am', 3: 'pm', 6: 'both' })
+  expect(el.querySelector('[role="status"]').textContent).toBe('Saved')
+})
