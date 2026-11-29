@@ -3,7 +3,7 @@
 // exercise, the client's effort and minutes, and "+ Add New" for a one-off
 // workout just for this client on this date. Plus their AM/PM training schedule.
 import { useEffect, useMemo, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { ArrowLeft, MessageSquare, Check, X, Plus, Dumbbell, HeartPulse, Thermometer, Snowflake, Trash2, ChevronLeft, ChevronRight, Link2, Unlink, ArrowUp, ArrowDown, ClipboardList, Clock } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
 import { localDateStr, mondayOf, weekDaysFrom, weekdayNumber, logDate, WEEKDAY_SHORT } from '../../lib/weeks'
@@ -26,10 +26,13 @@ function Mark({ status, size = 12 }) {
   return null
 }
 
-export default function CoachClientDay() {
+// embedded: inside the client workspace on a phone (Update 195), which has its
+// own header. ?date=YYYY-MM-DD opens on that day (the month calendar links here).
+export default function CoachClientDay({ embedded = false } = {}) {
   const { clientId } = useParams()
+  const [params] = useSearchParams()
   const today = localDateStr()
-  const [selected, setSelected] = useState(today)
+  const [selected, setSelected] = useState(() => (/^\d{4}-\d{2}-\d{2}$/.test(params.get('date') || '') ? params.get('date') : today))
   const [client, setClient] = useState(null)
   const [data, setData] = useState(null)        // { schedule, moves, logs, missed, feedback }
   const [exByDay, setExByDay] = useState({})
@@ -99,14 +102,14 @@ export default function CoachClientDay() {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16, maxWidth: 720 }}>
-      <Link to="/coach/clients" style={{ display: 'flex', alignItems: 'center', gap: 10, fontWeight: 800, fontSize: 17, color: 'inherit', textDecoration: 'none' }}><ArrowLeft size={22} /> Clients</Link>
+      {!embedded && <Link to={`/coach/client/${clientId}`} style={{ display: 'flex', alignItems: 'center', gap: 10, fontWeight: 800, fontSize: 17, color: 'inherit', textDecoration: 'none' }}><ArrowLeft size={22} /> Calendar</Link>}
 
-      <header style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+      {!embedded && <header style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
         <Avatar url={client?.avatar_url} name={client?.full_name} size={44} />
         <h1 style={{ fontSize: 30, flex: 1, lineHeight: 1.05 }}>{client?.full_name || client?.email || 'Client'}</h1>
         <Link to={`/coach/logs/${clientId}`} className="btn-ghost" title="All logs" style={{ padding: 10, display: 'flex' }}><ClipboardList size={20} /></Link>
         <Link to="/coach/messages" className="btn" title="Message" style={{ padding: 10, display: 'flex' }}><MessageSquare size={20} /></Link>
-      </header>
+      </header>}
 
       {(client?.goal || client?.equipment?.length > 0) && (
         <div data-client-facts style={{ fontSize: 13.5, display: 'flex', flexDirection: 'column', gap: 3, marginTop: -6 }}>
@@ -279,7 +282,7 @@ export function MonthCalendar({ selected, today, statusFor, onPick, onClose }) {
 }
 
 // CoachRx's Training Schedule: AM / PM per weekday, saved on the assignment.
-function TrainingSchedule({ assignment, onSaved }) {
+export function TrainingSchedule({ assignment, onSaved }) {
   const [tt, setTt] = useState(cleanTrainTimes(assignment.train_times))
   const [state, setState] = useState('')
   const on = (wd, half) => { const v = tt[wd]; return v === half || v === 'both' }

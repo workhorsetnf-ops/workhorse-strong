@@ -50,7 +50,7 @@ test('Profile reads like CoachRx: card, coach, compliance, Training rows in orde
   const sections = [...el.querySelectorAll('section')]
   expect(sections.map(s => s.querySelector('h2').textContent)).toEqual(['Training', 'Coaching', 'Resources', 'Account'])
   const training = [...sections[0].querySelectorAll('a')].map(a => a.textContent.trim())
-  expect(training).toEqual(['Health Data', 'Metrics', 'Progress Pictures', 'Intake Forms', 'Equipment', 'Training schedule', 'Goals', 'Documents', 'Book a Call'])
+  expect(training).toEqual(['Health Data', 'Metrics', 'Progress Pictures', 'Intake Forms', 'Equipment', 'Training schedule', 'Goals', 'Documents', 'Consultations', 'Book a Call'])
   expect(sections[0].querySelector('a[href="https://cal.example"]')).not.toBe(null)
   const logOut = [...sections[3].querySelectorAll('button')].find(b => b.textContent.includes('Log Out'))
   await act(async () => logOut.click())

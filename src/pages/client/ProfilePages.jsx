@@ -131,3 +131,32 @@ export function ClientSchedule() {
     </div>
   )
 }
+
+// Consultation notes the coach chose to share (Update 195), newest first.
+export function ClientConsultations() {
+  const { profile } = useAuth()
+  const [list, setList] = useState(null)
+  useEffect(() => {
+    if (!profile?.id) return
+    supabase.from('consultations').select('id, consult_date, template_name, notes').eq('client_id', profile.id).eq('shared', true)
+      .order('consult_date', { ascending: false }).then(({ data }) => setList(data || []))
+  }, [profile?.id])
+  return (
+    <div>
+      <SubHeader title="Consultations" />
+      {list === null ? <p className="muted">Loading…</p> : !list.length ? <p className="muted">Notes from your calls with your coach will show up here.</p> : (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          {list.map(c => (
+            <details key={c.id} open={c === list[0]} style={{ background: 'var(--coal)', border: '1px solid var(--line)', borderRadius: 12, padding: '14px 16px' }}>
+              <summary style={{ cursor: 'pointer', fontSize: 16, fontWeight: 700 }}>
+                {new Date(c.consult_date + 'T00:00:00').toLocaleDateString(undefined, { month: 'long', day: 'numeric', year: 'numeric' })}
+                {c.template_name && <span className="muted" style={{ fontWeight: 500, fontSize: 13.5 }}> · {c.template_name}</span>}
+              </summary>
+              <p style={{ whiteSpace: 'pre-wrap', fontSize: 15, lineHeight: 1.55, marginTop: 10 }}>{c.notes}</p>
+            </details>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}

@@ -31,6 +31,7 @@ import CoachPrintSummary from './CoachPrintSummary'
 import CoachTestimonials from './CoachTestimonials'
 import CoachClientLogs from './CoachClientLogs'
 import CoachClientDay from './CoachClientDay'
+import ClientWorkspace from './ClientWorkspace'
 import CoachHealth from './CoachHealth'
 import CoachNutrition from './CoachNutrition'
 import CoachHub from './CoachHub'
@@ -142,6 +143,7 @@ export default function CoachDashboard() {
           <Route path="print/:clientId" element={<CoachPrintSummary />} />
           <Route path="logs/:clientId" element={<CoachClientLogs />} />
           <Route path="day/:clientId" element={<CoachClientDay />} />
+          <Route path="client/:clientId" element={<ClientWorkspace />} />
           <Route path="review/:clientId" element={<CoachReview />} />
           <Route path="body/:clientId" element={<CoachBody />} />
           <Route path="health/:clientId" element={<CoachHealth />} />

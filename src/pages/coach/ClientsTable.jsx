@@ -173,11 +173,11 @@ export default function ClientsTable({ clients, onEdit, addPanel, onTagsChanged,
               const ciLate = s?.checkinDue && s.checkinDue < today
               return (
                 <tr key={c.id} data-client={c.full_name || c.email}>
-                  <td><Link to={`/coach/day/${c.id}`}><Avatar url={c.avatar_url} name={c.full_name} size={44} ring="2px solid var(--orange)" /></Link></td>
+                  <td><Link to={`/coach/client/${c.id}`}><Avatar url={c.avatar_url} name={c.full_name} size={44} ring="2px solid var(--orange)" /></Link></td>
                   <td>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                       <div>
-                        <Link to={`/coach/day/${c.id}`} style={{ color: 'inherit', fontWeight: 700, fontSize: 15, textDecoration: 'none', whiteSpace: 'nowrap' }}>{c.full_name || <span style={{ color: 'var(--orange-hot)' }}>Needs a name</span>}</Link>
+                        <Link to={`/coach/client/${c.id}`} style={{ color: 'inherit', fontWeight: 700, fontSize: 15, textDecoration: 'none', whiteSpace: 'nowrap' }}>{c.full_name || <span style={{ color: 'var(--orange-hot)' }}>Needs a name</span>}</Link>
                         <div className="muted" style={{ fontSize: 12.5 }}>Last consult:<br />{s?.lastConsult ? new Date(s.lastConsult).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : 'N/A'}</div>
                       </div>
                       <span title="Current streak" data-streak style={{ display: 'inline-flex', alignItems: 'center', gap: 3, background: 'var(--steel)', borderRadius: 999, padding: '3px 9px', fontSize: 13, fontWeight: 700 }}><Flame size={13} color="var(--orange-hot)" /> {s ? s.streak : '–'}</span>

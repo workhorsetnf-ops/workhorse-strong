@@ -50,8 +50,11 @@ function Panel({ title, value, unit, sub, children }) {
   )
 }
 
-export default function ClientTrends() {
-  const { profile } = useAuth()
+// asCoach: the coach's client page (Update 195) passes the client's profile;
+// same charts, no client-only buttons.
+export default function ClientTrends({ client = null, asCoach = false } = {}) {
+  const auth = useAuth()
+  const profile = client || auth?.profile
   const [span, setSpan] = useState('week')
   const [rows, setRows] = useState(null)   // { daily, meals, trained:Set }
   const today = localDateStr()
@@ -100,8 +103,8 @@ export default function ClientTrends() {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
       <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <h1 style={{ fontSize: 30 }}>Trends</h1>
-        <Link to="/app/progress" className="btn" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '9px 14px', fontSize: 14, textDecoration: 'none' }}><Plus size={16} /> Log today</Link>
+        {!asCoach && <h1 style={{ fontSize: 30 }}>Trends</h1>}
+        {!asCoach && <Link to="/app/progress" className="btn" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '9px 14px', fontSize: 14, textDecoration: 'none' }}><Plus size={16} /> Log today</Link>}
       </header>
 
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
@@ -134,7 +137,7 @@ export default function ClientTrends() {
           </Panel>
           <Panel title="Nutrition" value={headline(view.calories)} unit="kcal" sub={calTarget ? `${subFor} · target ${calTarget.toLocaleString()}` : subFor}>
             {n > 1 ? <Bars series={view.calories} target={calTarget} span={n} /> : null}
-            {!loggedDays(view.calories) && <p className="muted" style={{ fontSize: 13 }}>No food logged {n === 1 ? 'today' : 'in this range'} yet. <Link to="/app/nutrition">Log food</Link></p>}
+            {!loggedDays(view.calories) && <p className="muted" style={{ fontSize: 13 }}>No food logged {n === 1 ? 'today' : 'in this range'} yet. {!asCoach && <Link to="/app/nutrition">Log food</Link>}</p>}
           </Panel>
           <Panel title="Bodyweight" value={n === 1 ? fmt(view.weight[0]?.value, 1) : fmt(avgOf(view.weight), 1)} unit="lb" sub={subFor}>
             {n > 1 ? <Sparkline data={view.weight.map(x => ({ label: new Date(x.date + 'T00:00:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric' }), value: x.value }))} unit=" lb" /> : null}
