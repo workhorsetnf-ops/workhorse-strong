@@ -155,7 +155,8 @@ export default function CoachHome() {
 
     const st = {}
     for (const c of cl || []) {
-      const hasAssignment = assigns?.some(a => a.client_id === c.id)
+      // a paused program (Update 197) isn't due and doesn't drag compliance down
+      const hasAssignment = assigns?.some(a => a.client_id === c.id && a.week_mode !== 'paused')
       const lastWorkout = liftLogs.find(w => w.client_id === c.id)
       const exerciseDue = hasAssignment && (!lastWorkout || daysAgo(lastWorkout.logged_at) >= 3)
       const lastDaily = dailyLogs?.find(d => d.client_id === c.id)

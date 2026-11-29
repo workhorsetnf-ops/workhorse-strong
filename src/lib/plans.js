@@ -117,7 +117,7 @@ export async function applySnapshot(sb, clientId, kind, snap, opts = {}) {
 // Give a client a program, starting on startDate at week 1 of its first block.
 export async function assignProgram(sb, clientId, programId, startDate) {
   const { data: bs } = await sb.from('program_blocks').select('id').eq('program_id', programId).order('position')
-  return sb.from('program_assignments').upsert({ program_id: programId, client_id: clientId, current_week: 1, current_block_id: bs?.[0]?.id || null, start_date: startDate }, { onConflict: 'client_id' })
+  return sb.from('program_assignments').upsert({ program_id: programId, client_id: clientId, current_week: 1, current_block_id: bs?.[0]?.id || null, start_date: startDate, week_mode: 'auto' }, { onConflict: 'client_id' })
 }
 
 // Which of a track's programs a member gets (Update 183): the 3-day version

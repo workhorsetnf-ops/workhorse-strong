@@ -82,12 +82,12 @@ test('Goals: edit your goal; phase, calories and macros shown read-only', async 
 
 test('Training schedule: no program yet / AM-PM from the coach', async () => {
   let el = await mount(<ClientSchedule />)
-  expect(el.textContent).toContain('hasn’t assigned a program')
+  expect(el.textContent).toContain('hasn’t set your schedule yet')
   document.body.innerHTML = ''
   sb.db.program_assignments = [{ id: 'a', client_id: 'me', program_id: 'p1', day_map: null, train_times: { 1: 'am', 3: 'both' } }]
   sb.db.program_days = [{ id: 'd1', program_id: 'p1', day_number: 1, day_label: 'Upper', position: 0, track: 'exercise' }]
   el = await mount(<ClientSchedule />)
-  expect(el.textContent).toContain('Time of day')
+  expect(el.textContent).toContain('When you train')
   expect(el.textContent).toMatch(/MondayAM/); expect(el.textContent).toMatch(/WednesdayAM \+ PM/)
 })
 

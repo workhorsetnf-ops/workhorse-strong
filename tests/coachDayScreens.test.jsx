@@ -158,7 +158,7 @@ test('coach day view: marks, effort + minutes, comments, calendar, schedule', as
   await act(async () => el.querySelector('[aria-label="Wed PM"]').click())
   await act(async () => el.querySelector('[aria-label="Wed AM"]').click())
   await act(async () => btn(el, 'Save schedule').click()); await tick()
-  expect(sb.db.program_assignments[0].train_times).toEqual({ 1: 'am', 3: 'both' })
+  expect(sb.db.profiles.find(p => p.id === 'me').train_times).toEqual({ 1: 'am', 3: 'both' })
   expect(el.textContent).toContain('Saved')
 })
 

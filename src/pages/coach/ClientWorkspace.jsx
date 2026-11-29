@@ -131,12 +131,14 @@ function MonthView({ clientId }) {
       supabase.from('exercise_missed').select('*').eq('client_id', clientId).gte('missed_date', from).lte('missed_date', last),
       supabase.from('daily_logs').select('log_date, weight, steps, sleep_hours, nutrition_hit, trained, readiness').eq('client_id', clientId).gte('log_date', first).lte('log_date', last),
       supabase.from('workout_logs').select('logged_date, logged_at, session_track').eq('client_id', clientId).gte('logged_at', addDays(today, -60) + 'T00:00:00').limit(20000),
-    ]).then(([schedule, mv, lg, ms, dl, recent]) => {
+      supabase.from('program_assignments').select('*').eq('client_id', clientId),
+    ]).then(([schedule, mv, lg, ms, dl, recent, asg]) => {
       if (gone) return
       setData({
         schedule, moves: mv.data || [], logs: (lg.data || []).filter(l => l.session_track !== 'lifestyle'),
         missed: ms.error ? [] : ms.data || [], daily: Object.fromEntries((dl.data || []).map(r => [r.log_date, r])),
         recent: new Set((recent.data || []).filter(l => l.session_track !== 'lifestyle').map(logDate).filter(Boolean)),
+        assignments: asg.data || [],
       })
     })
     return () => { gone = true }
@@ -197,6 +199,8 @@ function MonthView({ clientId }) {
         <span><b style={{ color: 'var(--orange)' }}>■</b> Coming up</span><span><b style={{ color: CONDITIONING_COLOR }}>■</b> Conditioning</span>
       </div>
 
+      {data && <EmptyReason data={data} weeks={weeks} byDate={byDate} onJump={d => setYm(d.slice(0, 7))} clientId={clientId} />}
+
       <div className="cw-cal" data-month={ym}>
         {WEEKDAY_SHORT.map(w => <div key={w} className="dow">{w.toUpperCase()}</div>)}
         {weeks.flat().map(d => {
@@ -225,6 +229,30 @@ function MonthView({ clientId }) {
       )}
     </div>
   )
+}
+
+// Says why the month is empty instead of leaving a blank grid.
+function EmptyReason({ data, weeks, byDate, onJump }) {
+  const first = weeks[0][0], last = weeks[weeks.length - 1][6]
+  const any = Object.values(byDate).some(l => l.length)
+  const a = data.assignments || []
+  const bar = (color, text, extra) => (
+    <div role="status" data-empty-reason style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', padding: '10px 14px', marginBottom: 10, borderRadius: 10, background: 'var(--coal)', border: '1px solid var(--line)', borderLeft: `4px solid ${color}`, fontSize: 14 }}>
+      <span style={{ flex: 1, minWidth: 220 }}>{text}</span>{extra}
+    </div>
+  )
+  if (a.length > 1) return bar('var(--red)', <>This client has <b>{a.length} program assignments</b>, so the app can't tell which one to show and the calendar stays empty. Remove the extra one on the Programs page.</>,
+    <Link to="/coach/programs" className="btn-ghost" style={{ padding: '5px 12px', fontSize: 13, textDecoration: 'none' }}>Programs</Link>)
+  if (a[0]?.week_mode === 'paused') return bar('var(--gold)', <>Program <b>paused</b> since {md(String(a[0].paused_at || '').slice(0, 10) || first, { month: 'short', day: 'numeric' })}. No workouts show and nothing counts as missed. Resume it on the Programs page (week mode → Auto).</>,
+    <Link to="/coach/programs" className="btn-ghost" style={{ padding: '5px 12px', fontSize: 13, textDecoration: 'none' }}>Programs</Link>)
+  if (any) return null
+  if (!a.length) return bar('var(--gold)', <>No program assigned yet. Assign one on the Programs page, or hover any day and use <b>+ Add</b> for a one-off workout.</>,
+    <Link to="/coach/programs" className="btn-ghost" style={{ padding: '5px 12px', fontSize: 13, textDecoration: 'none' }}>Programs</Link>)
+  const start = a[0].start_date
+  if (start && start > last) return bar('var(--blue)', <>Their program starts <b>{md(start, { weekday: 'short', month: 'short', day: 'numeric' })}</b>. Nothing shows before that.</>,
+    <button type="button" className="btn-ghost" onClick={() => onJump(start)} style={{ padding: '5px 12px', fontSize: 13 }}>Go to {md(start, { month: 'short' })}</button>)
+  if (!data.schedule?.blocks?.length) return bar('var(--gold)', <>Their program has no blocks or workouts in it yet. Build it on the Programs page.</>)
+  return bar('var(--gold)', <>Nothing scheduled between {md(first, { month: 'short', day: 'numeric' })} and {md(last, { month: 'short', day: 'numeric' })}. Check their training days (Training Schedule panel) and that the program has workouts.</>)
 }
 
 function SessionCard({ s, d, today, exs, loggedEx, missedEx, loggedDay }) {

@@ -91,14 +91,47 @@ export function resolveBlockWeek(blocks, wkOverall) {
 // 'manual' -> whatever the coach last set on the assignment
 // Auto falls back to manual if there's no usable start date or the program has
 // already run out, so a client is never left with no workout to look at.
+// ---- Pauses (Update 197) ----
+// a.pauses: finished pauses [{ from, to }] (to = the day they resumed, not
+// paused itself). While paused, week_mode is 'paused' and paused_at is set.
+// Paused days have no sessions, so nothing counts as missed, and the program
+// week skips the weeks spent paused: a client resumes on the week they left.
+export function pauseRanges(a) {
+  const list = (Array.isArray(a?.pauses) ? a.pauses : []).filter(p => p?.from && p?.to && p.to > p.from)
+  if (a?.week_mode === 'paused' && a?.paused_at) list.push({ from: String(a.paused_at).slice(0, 10), to: '9999-12-31' })
+  return list
+}
+export const isPausedOn = (a, ymd) => pauseRanges(a).some(p => ymd >= p.from && ymd < p.to)
+// Program weeks skipped by pauses before `ymd`: the Mondays that fell inside a pause.
+export function pausedWeeksBefore(a, ymd) {
+  let n = 0
+  for (const p of pauseRanges(a)) {
+    const end = p.to < ymd ? p.to : ymd
+    for (let m = mondayOf(p.from) < p.from ? addDaysYmd(mondayOf(p.from), 7) : mondayOf(p.from); m < end; m = addDaysYmd(m, 7)) n++
+  }
+  return n
+}
+function addDaysYmd(ymd, n) {
+  const [y, m, d] = ymd.split('-').map(Number)
+  return localDateStr(new Date(y, m - 1, d + n))
+}
+
 export function resolveAssignment(assignment, blocks, date = new Date()) {
   const manual = {
     block: blocks?.find(b => b.id === assignment?.current_block_id) || blocks?.[0] || null,
     weekInBlock: assignment?.current_week || 1,
     source: 'manual',
   }
-  if (assignment?.week_mode !== 'auto') return manual
-  const wk = overallWeek(assignment.start_date, date)
+  const ymd = ymdOf(date)
+  const paused = isPausedOn(assignment, ymd)
+  if (assignment?.week_mode !== 'auto' && assignment?.week_mode !== 'paused') return manual
+  // the weeks spent paused don't count: shift the date back by them
+  const shift = pausedWeeksBefore(assignment, ymd)
+  const wk = overallWeek(assignment.start_date, shift ? addDaysYmd(ymd, -7 * shift) : date)
+  if (paused) {
+    const r = wk ? resolveBlockWeek(blocks, wk) : null
+    return { ...(r ? { block: r.block, weekInBlock: r.weekInBlock } : manual), source: 'paused', paused: true }
+  }
   if (!wk) return { ...manual, source: 'manual-fallback' }
   const r = resolveBlockWeek(blocks, wk)
   if (!r) return { ...manual, source: 'manual-fallback' }

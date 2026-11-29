@@ -11,7 +11,7 @@
 //                 That estimate slides if the week isn't moved, so reminders for
 //                 manual clients are keyed on the block/week they're on instead
 //                 of the date: moving them on is what makes the next one fire.
-import { daysBetween, mondayOf, localDateStr } from './weeks.js'
+import { daysBetween, mondayOf, localDateStr, pausedWeeksBefore } from './weeks.js'
 
 // Reminders go out at these points before the last day, then once when it's over.
 export const END_ALERT_DAYS = [14, 7]
@@ -28,6 +28,7 @@ const between = (a, b) => daysBetween(a, new Date(b + 'T00:00:00')) // b - a, wh
 // Returns null when there's nothing to work out (no blocks, auto with no start).
 export function programEnd(assignment, blocks, today) {
   if (!assignment) return null
+  if (assignment.week_mode === 'paused') return null   // paused (Update 197): not running out while on hold
   const list = (blocks || []).slice().sort((a, b) => (a.position ?? 0) - (b.position ?? 0))
   if (!list.length) return null
   const totalWeeks = list.reduce((s, b) => s + (Number(b.weeks) || 4), 0)
@@ -36,7 +37,8 @@ export function programEnd(assignment, blocks, today) {
   let endDate, estimate = false, key
   if (assignment.week_mode === 'auto') {
     if (!start) return null
-    endDate = addDaysStr(mondayOf(start), totalWeeks * 7 - 1)
+    // past pauses push the end back by the weeks spent paused
+    endDate = addDaysStr(mondayOf(start), (totalWeeks + pausedWeeksBefore(assignment, '9999-12-31')) * 7 - 1)
     key = endDate
   } else {
     // weeks still to go after this one, from the coach's current block/week
