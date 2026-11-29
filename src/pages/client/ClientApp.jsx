@@ -38,7 +38,7 @@ import ContractPrint from '../ContractPrint'
 import ReminderSettings from '../ReminderSettings'
 import ClientProfile from './ClientProfile'
 import ProfileHub from './ProfileHub'
-import { ClientEquipment, ClientGoals, ClientSchedule } from './ProfilePages'
+import { ClientEquipment, ClientGoals, ClientSchedule, ClientConsultations } from './ProfilePages'
 import ClientTrends from './ClientTrends'
 import { tabFor } from '../../lib/clientRx'
 import StepsSync from './StepsSync'
@@ -172,6 +172,7 @@ export default function ClientApp() {
           <Route path="profile/edit" element={<ClientProfile />} />
           <Route path="equipment" element={<ClientEquipment />} />
           <Route path="goals" element={<ClientGoals />} />
+          <Route path="consultations" element={<ClientConsultations />} />
           <Route path="schedule" element={<ClientSchedule />} />
           <Route path="trends" element={<ClientTrends />} />
           <Route path="steps-sync" element={<StepsSync />} />

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import ClientsTable from './ClientsTable'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { supabase } from '../../lib/supabase'
 import { calcMacros } from '../../lib/macros'
 import { CHECKIN_FREQS, checkinOutlook, shortDate, freqLabel, WEEKDAYS } from '../../lib/dashboard'
@@ -62,6 +62,16 @@ export default function CoachClients() {
     setLeadHistory(map)
   }
   useEffect(() => { load() }, [])
+  // ?edit=<id> from the client workspace's Profile panel (Update 195): open that client's edit panel
+  const [params, setParams] = useSearchParams()
+  useEffect(() => {
+    const id = params.get('edit')
+    const c = id && clients.find(x => x.id === id)
+    if (!c) return
+    setMode('cards'); startEdit(c)
+    setParams({}, { replace: true })
+    setTimeout(() => document.getElementById('client-' + id)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 300)
+  }, [clients, params.get('edit')])
 
   function runCalc() {
     const { weightLbs, age, hft } = calc
@@ -328,7 +338,7 @@ export default function CoachClients() {
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
         {filteredClients.map(c => (
-          <div className="card" key={c.id}>
+          <div className="card" key={c.id} id={`client-${c.id}`}>
             {editing === c.id ? (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                 <AvatarPicker userId={c.id} url={c.avatar_url} name={form.full_name || c.full_name} size={64}
