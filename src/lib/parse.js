@@ -386,3 +386,95 @@ export function withLibrary(row, item) {
 export function ilikeExact(name) {
   return String(name || '').trim().replace(/[\\%_]/g, m => '\\' + m)
 }
+
+// ---------------------------------------------------------------------------
+// Paste a one-off workout (coach's "+ Add New" on a client's day)
+//
+// Same notation as the program builder, so a workout written for the block
+// paste pastes here too:
+//
+//   === Garage Gym Full Body ===            <- becomes the workout title
+//   Warm-up: band pull-aparts x15, ...
+//   A1) Trap Bar Deadlift 4x10 RIR 3 rest 15s | Leave 3 in the tank
+//   A2) Push-Up 4x12-15 rest 15s            <- A1/A2 = superset
+//   B) 16-min EMOM:                         <- a name ending in ":" starts a
+//   - Min 1: Goblet squat x15                  conditioning box; the lines
+//   - Min 2: DB push press x10-12              under it are its description
+//   C) Finisher: 3 rounds for time, ...     <- or keep it on one line
+//   Cool-down: couch stretch 45s/side
+//
+// A one-off is a single day, so a week chain ("> RIR 1 > RIR 0") keeps only
+// week 1 and says so. Lines it can't read come back in `skipped`.
+// ---------------------------------------------------------------------------
+const BULLET = /^\s*(?:[-•*–]|\d+[.)])\s+(.*)$/
+// "Name:" or "Name: free text" — colon right after a word, then a space or
+// the end of the line, so "rest 1:30" never counts
+const COND_HEAD = /^(.*[A-Za-z)\]])\s*:(?:\s+(.*))?$/
+
+export function parseOneOffText(text) {
+  const out = { title: '', warmup: '', cooldown: '', rows: [], skipped: [], warnings: [] }
+  let group = null // the conditioning row currently collecting lines
+  const addLine = (row, s) => { row.description = row.description ? `${row.description}\n${s}` : s }
+
+  for (const rawLine of String(text || '').split(/\r?\n/)) {
+    const line = clean(rawLine)
+    if (!line) { group = null; continue }
+
+    const hm = line.match(BLOCK_HEADING)
+    if (hm) {
+      group = null
+      if (hm[1] && !out.title) out.title = parseHeading(hm[1]).label
+      continue
+    }
+    const wm = line.match(WARMUP_LINE)
+    if (wm) { group = null; out.warmup = out.warmup ? `${out.warmup}\n${clean(wm[1])}` : clean(wm[1]); continue }
+    const cm = line.match(COOLDOWN_LINE)
+    if (cm) { group = null; out.cooldown = out.cooldown ? `${out.cooldown}\n${clean(cm[1])}` : clean(cm[1]); continue }
+
+    const bm = rawLine.match(BULLET)
+    if (bm && group) { addLine(group, clean(bm[1])); continue }
+    const body = bm ? clean(bm[1]) : line
+
+    // strip the letter and note to decide what kind of line this is
+    let head = body
+    let note = ''
+    const nm = head.match(NOTE_SPLIT)
+    if (nm) { note = clean(head.slice(nm.index + nm[0].length)); head = clean(head.slice(0, nm.index)) }
+    let letter = ''
+    const lm = head.match(LETTER)
+    if (lm) { letter = lm[1].toUpperCase(); head = clean(head.slice(lm[0].length)) }
+
+    const ch = head.match(COND_HEAD)
+    const afterColon = ch ? clean(ch[2] || '') : ''
+    if (ch && !SETS_X_REPS.test(ch[1]) && !(afterColon && SETS_X_REPS.test(afterColon.split(/\s/)[0]))) {
+      const row = { name: clean(ch[1]), letter, kind: 'conditioning', sets: 1, reps: '', metric: 'reps', rest: '', target: '', notes: '', description: '' }
+      if (afterColon) addLine(row, afterColon)
+      if (note) addLine(row, note)
+      out.rows.push(row)
+      group = row
+      continue
+    }
+
+    // inside a conditioning box, a plain line with no letter and no sets x reps
+    // ("Min 1: Goblet squat x15") belongs to the box, not a new exercise
+    if (group && !letter && !SETS_X_REPS.test(head)) { addLine(group, body); continue }
+    group = null
+
+    const ex = parseBlockExerciseLine(body)
+    if (!ex) continue // a heading-style word like "PUSH"
+    if (ex.issues.length || !ex.name) { out.skipped.push({ raw: line, why: ex.issues[0] || 'no exercise name' }); continue }
+    if (ex.weeks.length > 1) out.warnings.push(`${ex.name}: only week 1 used — a one-off is a single day`)
+    const w1 = ex.weeks[0]
+    const metric = ex.metric || 'reps'
+    out.rows.push({
+      name: ex.name.replace(/\s*:$/, ''), letter: ex.letter, kind: 'exercise',
+      sets: w1.sets || 3, reps: String(w1.reps || (metric === 'time' ? '30s' : metric === 'distance' ? '40 yd' : '8-12')),
+      metric, rest: ex.rest || '', target: String(w1.target ?? ''), notes: ex.notes || '', description: '',
+    })
+  }
+
+  // A2 after A1 (same letter) joins A1's superset
+  const base = l => (l || '').replace(/\d+$/, '')
+  out.rows.forEach((r, i) => { r.linked = i > 0 && !!r.letter && base(r.letter) === base(out.rows[i - 1].letter) })
+  return out
+}

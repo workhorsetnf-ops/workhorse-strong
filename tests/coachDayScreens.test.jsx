@@ -200,6 +200,40 @@ test('coach adds a one-off workout with a superset; client sees it on Home; coac
   expect(sb.db.program_days.some(d => d.client_id === 'me')).toBe(false)
 })
 
+test('coach pastes a whole one-off workout: fills the form, supersets + conditioning box + cue, then saves', async () => {
+  auth.profile = { id: 'coach1', role: 'coach' }
+  const el = await mount(<Routes><Route path="/coach/day/:clientId" element={<CoachClientDay />} /></Routes>, '/coach/day/me')
+  const target = wd < 7 ? addDays(today, 1) : addDays(today, -1)
+  await act(async () => el.querySelectorAll('[role="tab"]')[weekdayNumber(target) - 1].click()); await tick()
+  await act(async () => btn(el, 'Add New').click()); await tick()
+  const form = el.querySelector('[aria-label="Add new workout"]')
+  await act(async () => btn(form, 'Paste workout').click())
+  await typeInto(form.querySelector('[aria-label="Paste workout text"]'), [
+    '=== Garage Gym ===',
+    'Warm-up: band pull-aparts x15',
+    'A1) Goblet Squat 4x15 RIR 2 rest 15s | Heaviest DB you have',
+    'A2) Push-Up 4x12-15 rest 90s',
+    'B) Finisher:',
+    '- Farmer carry 45s',
+    '- Thrusters x15',
+    'Cool-down: couch stretch',
+  ].join('\n'))
+  await act(async () => btn(form, 'Fill in workout').click()); await tick()
+  expect(form.textContent).toContain('Filled in 3 exercises')
+  expect(form.querySelector('input[placeholder="Workout Title (Optional)"]').value).toBe('Garage Gym')
+  expect(form.querySelector('[aria-label="Exercise 1"]').value).toBe('Goblet Squat')
+  expect(form.textContent).toContain('A1'); expect(form.textContent).toContain('A2')
+  expect(sb.db.program_days.some(d => d.client_id === 'me')).toBe(false) // nothing saved yet
+  await act(async () => btn(form, 'Save Workout').click()); for (let i = 0; i < 6; i++) await tick()
+
+  const day = sb.db.program_days.find(d => d.client_id === 'me')
+  expect(day).toMatchObject({ day_label: 'Garage Gym', warmup: 'band pull-aparts x15', cooldown: 'couch stretch', on_date: target })
+  const exs = sb.db.program_exercises.filter(x => x.day_id === day.id)
+  expect(exs.map(x => [x.name, x.letter, x.kind])).toEqual([['Goblet Squat', 'A1', 'exercise'], ['Push-Up', 'A2', 'exercise'], ['Finisher', 'B', 'conditioning']])
+  expect(exs[0]).toMatchObject({ sets: 4, reps: '15', rir: '2', rest: '15s', notes: 'Heaviest DB you have', video_url: 'https://v.example/goblet' })
+  expect(exs[2].description).toBe('Farmer carry 45s\nThrusters x15')
+})
+
 test('client opens a one-off workout from Home (no program block needed)', async () => {
   sb.db.program_days.push({ id: 'o1', client_id: 'me', on_date: today, day_label: 'Extra Arms', day_number: wd, position: 0, track: 'exercise', program_id: null, block_id: null })
   sb.db.program_exercises.push({ id: 'ox', day_id: 'o1', name: 'Curl', letter: 'A', sets: 2, reps: '10', rir: '', position: 0, week_targets: [] })
