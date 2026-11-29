@@ -1,8 +1,10 @@
 // Build the next block from the previous one (Update 175).
-// Same days, same week-to-week pattern, a notch harder. Any exercise can be
+// Same days and sets/reps. RIR restarts from Anthony's rules (rirRules.js), so
+// block-to-block progress comes from load; % and reps can still be stepped. Any exercise can be
 // swapped or put into a different method in review before it's saved.
 import { setTargets } from './weeks'
 import { parseExerciseLine } from './parse'
+import { withRules } from './rirRules'
 
 const num = v => (Number.isInteger(v) ? String(v) : String(Math.round(v * 10) / 10))
 // shift every number in a "1-2" style range; null when it isn't one
@@ -15,7 +17,7 @@ function shiftRange(v, by, lo = -Infinity, hi = Infinity) {
   return a === b ? a : `${a}-${b}`
 }
 
-export const DEFAULT_STEP = { rir: 1, rpe: 0.5, pct: 2.5, reps: 0 }
+export const DEFAULT_STEP = { rir: 0, rpe: 0, pct: 0, reps: 0 }
 
 // One notch harder: RIR down (not below 0), RPE up (not above 10), % up.
 export function stepTarget(target, type, step = DEFAULT_STEP) {
@@ -58,7 +60,12 @@ const oldWeek = (ex, w, oldWeeks) => (Array.isArray(ex.week_targets) ? ex.week_t
 
 // New week_targets + base fields for one exercise.
 // plan: { method, custom, name } ; returns { row, error }
-export function nextExercise(ex, { method = 'keep', custom = '', customType } = {}, weeks, oldWeeks, step = DEFAULT_STEP) {
+export function nextExercise(ex, plan = {}, weeks, oldWeeks, step = DEFAULT_STEP) {
+  const r = buildExercise(ex, plan, weeks, oldWeeks, step)
+  return r.row && ex.kind !== 'conditioning' ? { ...r, row: withRules(r.row, weeks) } : r
+}
+
+function buildExercise(ex, { method = 'keep', custom = '', customType } = {}, weeks, oldWeeks, step = DEFAULT_STEP) {
   const type = ex.progression_type || 'rir'
   const W = Array.from({ length: weeks }, (_, i) => i + 1)
   if (ex.kind === 'conditioning') return { row: { ...ex } }

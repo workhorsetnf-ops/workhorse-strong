@@ -4,6 +4,7 @@
 //   1. what changed from last week (and what it means: heavier, harder…)
 //   2. what to load today, worked out from what they actually did last week
 //   3. the whole block at a glance, so they can see where it's heading.
+import { classify } from './rirRules'
 import { setTargets } from './weeks'
 import { parseRange, progressionCall } from './progression'
 import { dash } from './targets'
@@ -122,7 +123,10 @@ export function weekGuide(ex, week, last, thisMonday) {
   const lastSets = last?.sets ? Object.keys(last.sets).map(Number).sort((a, b) => a - b).map(n => last.sets[n]) : []
 
   let call = null
-  if (lastSets.length) {
+  if (classify(ex) === 'plyo') {
+    // jumps / throws / speed work: no "add weight" calls, just intent
+    call = { call: 'hold', title: 'Max intent, stay fresh', detail: 'Every rep as fast and explosive as you can. Stop well before you slow down. This is about speed, not fatigue.' }
+  } else if (lastSets.length) {
     if (prevWeek !== week && !sameRows(prev, cur)) {
       const plan = plannedLoads(lastSets, prev, cur, type)
       if (plan) {

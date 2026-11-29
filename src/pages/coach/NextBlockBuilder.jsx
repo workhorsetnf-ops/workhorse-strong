@@ -1,12 +1,11 @@
 // Coach: build the next block of a program from the one before it (Update 175).
-// Same days, same week-to-week pattern a notch harder. Swap exercises or change
-// the method on any of them, then save; clients on the program roll into it.
+// Same days, sets and reps; RIR restarts from the rules (rirRules.js) so the
+// jump comes from load. Swap exercises or change the method, then save.
 import { useEffect, useMemo, useState } from 'react'
 import { supabase } from '../../lib/supabase'
-import { buildLibraryIndex, findInLibrary, withLibrary } from '../../lib/parse'
-import { DEFAULT_STEP, METHODS, nextExercise, weeksPreview, nextBlockName, rolloverStart } from '../../lib/nextBlock'
-import { mondayOf, localDateStr } from '../../lib/weeks'
-import { blockSwapCarry } from '../../lib/swaps'
+import { buildLibraryIndex } from '../../lib/parse'
+import { DEFAULT_STEP, METHODS, weeksPreview, nextBlockName } from '../../lib/nextBlock'
+import { loadBlockSource, buildRows, planFromCarry, createNextBlock } from '../../lib/blockDraft'
 
 export default function NextBlockBuilder({ program, block, blocks, assignments, library, onDone, onClose }) {
   const [days, setDays] = useState(null)
@@ -23,43 +22,24 @@ export default function NextBlockBuilder({ program, block, blocks, assignments, 
 
   useEffect(() => {
     ;(async () => {
-      const [{ data: d }, { data: r }] = await Promise.all([
-        supabase.from('program_days').select('*').eq('block_id', block.id).order('day_number').order('position'),
-        supabase.from('program_rotations').select('*').eq('block_id', block.id).order('position'),
-      ])
-      const ids = (d || []).map(x => x.id)
-      const { data: e } = ids.length ? await supabase.from('program_exercises').select('*').in('day_id', ids).order('position') : { data: [] }
-      const by = {}
-      for (const x of e || []) (by[x.day_id] ||= []).push(x)
-      setDays(d || []); setExs(by); setRots(r || [])
-      // clients who kept a swap all block (no equipment etc.): start the new block with it
-      const exIds = (e || []).map(x => x.id)
-      const clientIds = assignments.filter(a => a.program_id === program.id).map(a => a.client_id)
-      if (exIds.length && clientIds.length) {
-        const { data: bs, error: bse } = await supabase.from('exercise_block_swaps').select('*').in('exercise_id', exIds).in('client_id', clientIds)
-        const carry = bse ? {} : blockSwapCarry(bs, clientIds)
-        setCarried(carry)
+      try {
+        const clientIds = assignments.filter(a => a.program_id === program.id).map(a => a.client_id)
+        const src = await loadBlockSource(supabase, block, clientIds)
+        setDays(src.days); setExs(src.exs); setRots(src.rots); setCarried(src.carry)
+        const carriedPlan = planFromCarry(src.carry)
         setPlan(p => {
           const n = { ...p }
-          for (const [id, c] of Object.entries(carry)) if (n[id]?.name === undefined) n[id] = { ...(n[id] || {}), name: c.alt_name }
+          for (const [id, c] of Object.entries(carriedPlan)) if (n[id]?.name === undefined) n[id] = { ...(n[id] || {}), ...c }
           return n
         })
-      }
+      } catch (e) { setErr(e.message) }
     })()
   }, [block.id])
 
   const libIndex = useMemo(() => buildLibraryIndex(library || []), [library])
   const W = Math.max(1, Math.min(16, Number(weeks) || 1))
   const lifting = d => (d.track || 'exercise') === 'exercise'
-  const built = useMemo(() => {
-    const out = {}
-    for (const list of Object.values(exs)) for (const ex of list) {
-      const p = plan[ex.id] || {}
-      const r = nextExercise(ex, p, W, block.weeks || 4, step)
-      out[ex.id] = r
-    }
-    return out
-  }, [exs, plan, W, step, block.weeks])
+  const built = useMemo(() => buildRows(exs, plan, W, block.weeks || 4, step), [exs, plan, W, step, block.weeks])
   const setP = (id, patch) => setPlan(p => ({ ...p, [id]: { ...(p[id] || {}), ...patch } }))
   const manual = assignments.filter(a => a.program_id === program.id && a.week_mode !== 'auto')
   const errors = Object.values(built).filter(b => b.error).length
@@ -68,45 +48,7 @@ export default function NextBlockBuilder({ program, block, blocks, assignments, 
     if (errors) return setErr('Fix the custom lines marked in red first.')
     setBusy('Building…'); setErr('')
     try {
-      const order = [...blocks].sort((a, b) => (a.position ?? 0) - (b.position ?? 0))
-      const at = order.findIndex(b => b.id === block.id) + 1
-      // make room right after the source block
-      for (const b of order.slice(at).reverse()) await supabase.from('program_blocks').update({ position: (b.position ?? 0) + 1 }).eq('id', b.id)
-      const { data: nb, error: be } = await supabase.from('program_blocks').insert({ program_id: program.id, name: name.trim() || nextBlockName(block.name, blocks.length), weeks: W, position: (block.position ?? 0) + 1 }).select().single()
-      if (be || !nb) throw new Error(be?.message || 'Could not create the block')
-      const rotMap = {}
-      for (const r of rots) {
-        const { data: nr } = await supabase.from('program_rotations').insert({ block_id: nb.id, name: r.name, position: r.position }).select().single()
-        if (nr) rotMap[r.id] = nr.id
-      }
-      for (const d of days) {
-        const { id, block_id, created_at, ...rest } = d
-        const { data: nd, error: de } = await supabase.from('program_days').insert({ ...rest, block_id: nb.id, rotation_id: d.rotation_id ? rotMap[d.rotation_id] || null : null }).select().single()
-        if (de || !nd) throw new Error(de?.message || 'Could not copy a day')
-        const rows = (exs[d.id] || []).map(ex => {
-          let row = lifting(d) ? built[ex.id].row : { ...ex }
-          const p = plan[ex.id] || {}
-          const newName = (p.name ?? ex.name).trim()
-          if (lifting(d) && newName && newName !== ex.name) {
-            row = withLibrary({ ...row, name: newName, video_url: '', icon_url: null, notes: '' }, findInLibrary(libIndex, newName))
-          }
-          const { id: _i, day_id, created_at: _c, ...copy } = row
-          return { ...copy, day_id: nd.id }
-        })
-        if (rows.length) {
-          const { error: ee } = await supabase.from('program_exercises').insert(rows)
-          if (ee) throw new Error(ee.message)
-        }
-      }
-      const total = order.reduce((s, b) => s + (Number(b.weeks) || 0), 0) + W
-      await supabase.from('programs').update({ weeks: total }).eq('id', program.id)
-      // manual-week clients: keep their place, switch to automatic so they roll on
-      if (roll && manual.length) {
-        const monday = mondayOf(localDateStr())
-        for (const a of manual) {
-          await supabase.from('program_assignments').update({ week_mode: 'auto', start_date: rolloverStart(a, order, monday) }).eq('id', a.id)
-        }
-      }
+      const nb = await createNextBlock(supabase, { program, block, blocks, src: { days, exs, rots }, built, plan, name, weeks: W, libIndex, manual, roll })
       setBusy(''); onDone?.(nb)
     } catch (e) { setErr(e.message); setBusy('') }
   }
@@ -124,7 +66,7 @@ export default function NextBlockBuilder({ program, block, blocks, assignments, 
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8, flexWrap: 'wrap' }}>
         <div>
           <div className="eyebrow" style={{ fontSize: 10 }}>Next block from “{block.name}”</div>
-          <p className="muted" style={{ fontSize: 13, margin: '4px 0 0' }}>Same days and the same week-to-week pattern, a notch harder. Swap any exercise or change its method below, then build.</p>
+          <p className="muted" style={{ fontSize: 13, margin: '4px 0 0' }}>Same days, sets and reps. RIR starts back at 2 and follows your rules, so the jump comes from load. Swap any exercise or change its method below, then build.</p>
         </div>
         <button className="btn-ghost" onClick={onClose} style={{ padding: '5px 10px', fontSize: 12 }}>Close</button>
       </div>
@@ -137,9 +79,7 @@ export default function NextBlockBuilder({ program, block, blocks, assignments, 
       </div>
 
       <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', padding: '8px 10px', background: 'var(--coal)', borderRadius: 10 }}>
-        <strong style={{ fontSize: 12.5, width: '100%' }}>Step up (every exercise you keep)</strong>
-        {stepInput('rir', 'RIR', [[0, 'same'], [1, '−1 (min 0)'], [2, '−2']])}
-        {stepInput('rpe', 'RPE', [[0, 'same'], [0.5, '+0.5'], [1, '+1']])}
+        <strong style={{ fontSize: 12.5, width: '100%' }}>Optional extra step (RIR/RPE follow your rules)</strong>
         {stepInput('pct', '%', [[0, 'same'], [2.5, '+2.5%'], [5, '+5%']])}
         {stepInput('reps', 'Reps', [[-2, '−2'], [-1, '−1'], [0, 'same'], [1, '+1'], [2, '+2']])}
       </div>

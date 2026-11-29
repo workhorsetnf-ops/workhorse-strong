@@ -2,6 +2,7 @@
 // Each program keeps its own rules; this only checks the targets are THERE for
 // every week a client will see, so the client screen has a progression to show.
 import { setTargets, weeksForRotation } from './weeks'
+import { classify } from './rirRules'
 
 const filled = wt => !!wt && Number(wt.sets) > 0 && String(wt.reps ?? '').trim() !== ''
 const hasTarget = wt => String(wt?.target ?? '').trim() !== '' ||
@@ -21,7 +22,8 @@ export function checkExercise(ex, weeks) {
     if (!filled(wts[w - 1])) out.missing.push(w)
     else if (anyTarget && !hasTarget(wts[w - 1])) out.noTarget.push(w)
   }
-  out.flat = !out.missing.length && new Set(weeks.map(w => shape(ex, w))).size === 1
+  // plyos / speed work stay the same on purpose (3-5 reps, far from failure)
+  out.flat = !out.missing.length && classify(ex) !== 'plyo' && new Set(weeks.map(w => shape(ex, w))).size === 1
   return out
 }
 
