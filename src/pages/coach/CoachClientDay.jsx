@@ -12,6 +12,7 @@ import { CONDITIONING_COLOR, loadProgramSchedule, sessionsOnDate } from '../../l
 import { dayStatus, rxGroups, sessionStreak, dateRange, EFFORT, effortOf, videoLinks, lettersFor, exerciseMark, cleanTrainTimes, toggleTrainTime, sessionTime } from '../../lib/clientRx'
 import { rxLine } from '../client/DailyRx'
 import Avatar from '../Avatar'
+import { parseOneOffText } from '../../lib/parse'
 
 const DOW = ['M', 'T', 'W', 'T', 'F', 'S', 'S']
 const fmtDate = (ymd, o) => new Date(ymd + 'T00:00:00').toLocaleDateString(undefined, o)
@@ -315,7 +316,16 @@ function TrainingSchedule({ assignment, onSaved }) {
 }
 
 // "+ Add New": a workout for this one client on this one date.
-const blankRow = () => ({ key: Math.random().toString(36).slice(2), name: '', sets: '3', reps: '8-12', rest: '', kind: 'exercise', description: '', linked: false })
+const blankRow = () => ({ key: Math.random().toString(36).slice(2), name: '', sets: '3', reps: '8-12', rest: '', kind: 'exercise', description: '', linked: false, notes: '', target: '', metric: 'reps' })
+
+const PASTE_EXAMPLE = `=== Garage Gym Full Body ===
+Warm-up: band pull-aparts x15, bodyweight squats x10
+A1) Trap Bar Deadlift 4x10 RIR 3 rest 15s | Leave 3 in the tank
+A2) Push-Up 4x12-15 rest 90s
+B) 16-min EMOM:
+- Min 1: Goblet squat x15
+- Min 2: Burpees x10
+Cool-down: couch stretch 45s/side`
 
 export function OneOffBuilder({ clientId, date, onClose, onSaved }) {
   const [title, setTitle] = useState('')
@@ -325,6 +335,20 @@ export function OneOffBuilder({ clientId, date, onClose, onSaved }) {
   const [lib, setLib] = useState([])
   const [openKey, setOpenKey] = useState(null)
   const [state, setState] = useState('')
+  const [pasteOpen, setPasteOpen] = useState(false)
+  const [pasteText, setPasteText] = useState('')
+  const [pasteMsg, setPasteMsg] = useState(null)
+
+  function applyPaste() {
+    const p = parseOneOffText(pasteText)
+    if (!p.rows.length) return setPasteMsg({ bad: true, lines: ['Nothing to fill in — one exercise per line, e.g. “A1) Push-Up 3x10-15 rest 60s”.', ...p.skipped.map(x => `Skipped “${x.raw}” — ${x.why}`)] })
+    setRows(p.rows.map((r, i) => ({ ...blankRow(), ...r, sets: String(r.sets), linked: i > 0 && r.linked })))
+    if (p.title) setTitle(p.title)
+    if (p.warmup) setWarmup(p.warmup)
+    if (p.cooldown) setCooldown(p.cooldown)
+    setPasteMsg({ bad: false, lines: [`Filled in ${p.rows.length} exercise${p.rows.length === 1 ? '' : 's'}. Check it over, then Save Workout.`, ...p.skipped.map(x => `Skipped “${x.raw}” — ${x.why}`), ...p.warnings] })
+    setPasteOpen(false)
+  }
 
   useEffect(() => {
     supabase.from('exercise_library').select('name, video_url, icon_url').order('name').then(({ data }) => setLib(data || []))
@@ -355,7 +379,8 @@ export function OneOffBuilder({ clientId, date, onClose, onSaved }) {
       const L = byName[r.name.trim().toLowerCase()]
       return {
         day_id: day.id, name: r.name.trim(), letter: ls[i], position: i, kind: r.kind,
-        sets: Math.max(1, Number(r.sets) || 1), reps: String(r.reps || '').trim() || '8-12', rir: '', rest: String(r.rest || '').trim(),
+        sets: Math.max(1, Number(r.sets) || 1), reps: String(r.reps || '').trim() || '8-12', rir: r.kind === 'conditioning' ? '' : String(r.target || '').trim(), rest: String(r.rest || '').trim(),
+        metric: r.kind === 'conditioning' ? 'reps' : (r.metric || 'reps'), notes: String(r.notes || '').trim(),
         progression_type: 'rir', description: r.kind === 'conditioning' ? r.description.trim() : '', week_targets: [],
         video_url: L?.video_url || '', icon_url: L?.icon_url || null,
       }
@@ -370,6 +395,19 @@ export function OneOffBuilder({ clientId, date, onClose, onSaved }) {
         <strong style={{ fontSize: 21 }}>Add New Workout</strong>
         <span className="muted" style={{ fontSize: 13 }}>{fmtDate(date, { weekday: 'short', month: 'short', day: 'numeric' })}</span>
       </div>
+      <button type="button" className="btn-ghost" aria-expanded={pasteOpen} onClick={() => { setPasteOpen(o => !o); setPasteMsg(null) }} style={{ alignSelf: 'flex-start', padding: '6px 12px', fontSize: 14 }}>{pasteOpen ? 'Cancel paste' : '⇩ Paste workout'}</button>
+      {pasteOpen && (
+        <div style={{ ...block, display: 'flex', flexDirection: 'column', gap: 8 }}>
+          <p className="muted" style={{ fontSize: 13, margin: 0 }}>Same format as the program builder: one exercise per line, A1/A2 for supersets, “| cue” for a note. A name ending in “:” with lines under it becomes a conditioning box. Fills the form — nothing saves until you hit Save Workout.</p>
+          <textarea aria-label="Paste workout text" rows={10} placeholder={PASTE_EXAMPLE} value={pasteText} onChange={e => setPasteText(e.target.value)} style={{ fontFamily: 'ui-monospace, monospace', fontSize: 13 }} />
+          <button type="button" className="btn" onClick={applyPaste} disabled={!pasteText.trim()} style={{ height: 44 }}>Fill in workout</button>
+        </div>
+      )}
+      {pasteMsg && (
+        <div role="status" style={{ fontSize: 13, color: pasteMsg.bad ? 'var(--red)' : 'var(--muted)' }}>
+          {pasteMsg.lines.map((l, i) => <div key={i}>{l}</div>)}
+        </div>
+      )}
       <input placeholder="Workout Title (Optional)" value={title} onChange={e => setTitle(e.target.value)} />
       <textarea placeholder="Warmup (optional)" rows={2} value={warmup} onChange={e => setWarmup(e.target.value)} />
       <datalist id="oneoff-lib">{lib.map(l => <option key={l.name} value={l.name} />)}</datalist>
@@ -399,6 +437,12 @@ export function OneOffBuilder({ clientId, date, onClose, onSaved }) {
                   <label style={{ fontSize: 12 }}>Rest<input placeholder="90s" value={r.rest} onChange={e => upd(i, { rest: e.target.value })} /></label>
                 </div>
               )}
+            {r.kind !== 'conditioning' && (r.notes || r.target || openKey === r.key) && (
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 3fr', gap: 8 }}>
+                <label style={{ fontSize: 12 }}>RIR<input placeholder="1-2" value={r.target} onChange={e => upd(i, { target: e.target.value })} /></label>
+                <label style={{ fontSize: 12 }}>Cue for client<input placeholder="Optional" value={r.notes} onChange={e => upd(i, { notes: e.target.value })} /></label>
+              </div>
+            )}
             {openKey === r.key && (
               <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                 <button type="button" className="btn-ghost" onClick={() => upd(i, { kind: r.kind === 'conditioning' ? 'exercise' : 'conditioning' })} style={{ padding: '6px 10px', fontSize: 13 }}>{r.kind === 'conditioning' ? 'Make it a lift' : 'Make it conditioning'}</button>
