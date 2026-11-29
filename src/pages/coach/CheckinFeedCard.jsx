@@ -95,6 +95,7 @@ export default function CheckinFeedCard({ c, client, me, onChanged }) {
             <div className="muted" style={{ fontSize: 14 }}>
               {due ? <>Due {md(due)}{due !== sent ? ` · sent ${md(sent)}` : ''}</> : <>Sent {md(sent)}</>}
               {c.form_name ? ` · ${c.form_name}` : ''}
+              {c.edited_at && <span data-edited title={`They changed it after sending, ${new Date(c.edited_at).toLocaleString()}`} style={{ color: 'var(--gold)', fontWeight: 700 }}> · edited</span>}
             </div>
           </div>
           <span className="cw-pill" style={replied ? { background: 'rgba(76,175,109,0.16)', color: 'var(--green)' } : { background: 'rgba(255,85,0,0.14)', color: 'var(--orange-hot)' }}>

@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabase'
 import { toNum } from '../../lib/num'
 import CheckinEditor from '../CheckinEditor'
+import { clientCanEdit, blankQuestions } from '../../lib/checkinEdit'
 import { notifyEvent } from '../../lib/push'
 import { useAuth } from '../../context/AuthContext'
 import { localDateStr, lastNDays, summarizeWeek } from '../../lib/weeks'
@@ -26,6 +27,7 @@ export default function ClientCheckin() {
   const [done, setDone] = useState(false)
   const [histLoaded, setHistLoaded] = useState(false)
   const [editingId, setEditingId] = useState(null)
+  const [blankIds, setBlankIds] = useState(new Set())   // questions left empty on submit (Update 199)
 
   async function load() {
     const { data } = await supabase.from('checkins').select('*')
@@ -103,6 +105,10 @@ export default function ClientCheckin() {
   const bodyText = v => [v?.weight && `${v.weight} lbs`, v?.waist && `${v.waist} in`].filter(Boolean).join(', ')
 
   async function submit() {
+    // Update 199: an empty answer is usually a slip, so say which ones before sending
+    const blanks = blankQuestions(questions, answers)
+    setBlankIds(new Set(blanks.map(q => q.id)))
+    if (blanks.length && !window.confirm(`You left ${blanks.length === 1 ? 'this question' : `${blanks.length} questions`} blank:\n\n${blanks.map(q => `• ${q.label}`).join('\n')}\n\nSubmit anyway? You can still edit it until your coach replies.`)) return
     // Photos sit at the bottom of the form and were easy to scroll past
     if (!Object.values(photos).some(Boolean) && !window.confirm("You haven't added any progress photos. Submit without them? (You can still add them afterwards from History below.)")) return
     if (fewWeighIns && !window.confirm(`Only ${summary.days_weighed} of 7 weigh-ins are logged, so your weekly average won't be accurate. Submit anyway?`)) return
@@ -153,6 +159,7 @@ export default function ClientCheckin() {
       // Update 158/159: clear the banner, icon number and any lock straight away
       try { window.dispatchEvent(new Event('ws-badges')) } catch { /* ignore */ }
       setDone(true)
+      setBlankIds(new Set())
       setForm({ waist: '', notes: '' })
       setAnswers({})
       setPhotos({ Front: null, Side: null, Back: null })
@@ -211,7 +218,8 @@ export default function ClientCheckin() {
           </div>
         )}
         {questions.map(q => (
-          <div key={q.id}>
+          <div key={q.id} data-blank={blankIds.has(q.id) && blankQuestions([q], answers).length ? 'true' : undefined}
+            style={blankIds.has(q.id) && blankQuestions([q], answers).length ? { borderLeft: '3px solid var(--red)', paddingLeft: 10 } : undefined}>
             <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 4 }}>
               {q.label}{q.qtype === 'scale' && <span style={{ color: 'var(--orange-hot)', marginLeft: 8 }}>{answers[q.id] || 5}/10</span>}
             </div>
@@ -275,17 +283,27 @@ export default function ClientCheckin() {
       </div>
       </>)}
 
+      {history[0] && clientCanEdit(history[0]) && editingId !== history[0].id && (
+        <div className="card" data-can-edit style={{ marginBottom: 14, padding: '12px 14px', borderLeft: '4px solid var(--green)', display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+          <span style={{ flex: 1, minWidth: 200, fontSize: 14 }}>
+            <strong>Sent ✓ {new Date(history[0].submitted_at).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}.</strong>{' '}
+            <span className="muted">Missed something? You can edit it until your coach replies.</span>
+          </span>
+          <button className="btn" style={{ padding: '7px 14px', fontSize: 13.5 }} onClick={() => { setEditingId(history[0].id); setTimeout(() => document.getElementById('ck-' + history[0].id)?.scrollIntoView?.({ behavior: 'smooth', block: 'start' }), 50) }}>Edit check-in</button>
+        </div>
+      )}
+
       {history.length > 0 && (
         <div>
           <div className="eyebrow" style={{ marginBottom: 10 }}>History</div>
           {history.map(c => (
-            <div className="card" key={c.id} style={{ marginBottom: 10, padding: '14px 16px' }}>
+            <div className="card" key={c.id} id={'ck-' + c.id} style={{ marginBottom: 10, padding: '14px 16px' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13.5, fontWeight: 700 }}>
                 <span>{new Date(c.submitted_at).toLocaleDateString()}</span>
                 <span className="muted">{c.weight ? `${c.weight} lbs${c.period_start ? ' (7-day avg)' : ''}` : ''}</span>
               </div>
-              {/* Editable until the coach marks it reviewed, e.g. sent before it was finished or without photos */}
-              {(c.status || 'pending') !== 'done' && editingId !== c.id && (
+              {/* Editable until the coach replies (Update 199), e.g. a question left blank by accident */}
+              {clientCanEdit(c) && editingId !== c.id && (
                 <button className="btn-ghost" style={{ marginTop: 8, padding: '5px 10px', fontSize: 12 }} onClick={() => setEditingId(c.id)}>Edit answers & photos</button>
               )}
               {editingId === c.id && (
