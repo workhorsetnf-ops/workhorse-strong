@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabase'
+import { toNum } from '../../lib/num'
 import CheckinEditor from '../CheckinEditor'
 import { notifyEvent } from '../../lib/push'
 import { useAuth } from '../../context/AuthContext'
@@ -124,8 +125,8 @@ export default function ClientCheckin() {
       }))
       .filter(r => String(r.value).trim() !== '')
     const nowBody = bodyNow ? answers[bodyNow.id] : null
-    const waist = +(nowBody?.waist ?? form.waist) || null
-    const weight = summary.weight ?? (+nowBody?.weight || null)
+    const waist = toNum(nowBody?.waist ?? form.waist) || null
+    const weight = summary.weight ?? (toNum(nowBody?.weight) || null)
     const { error } = await supabase.from('checkins').insert({
       client_id: profile.id,
       weight, waist, sleep_avg: summary.sleep_avg,

@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { dash, effortText, effortMeaning } from '../../lib/targets'
 import { CALL_STYLE } from '../../lib/progression'
 import { supabase } from '../../lib/supabase'
+import { toNum } from '../../lib/num'
 import { resolveAssignment, rotationForWeek, dayShowsInWeek, localDateStr, logDate, mondayOf } from '../../lib/weeks'
 import { weekGuide, blockWeeks as weekByWeek } from '../../lib/weekPlan'
 import { useAuth } from '../../context/AuthContext'
@@ -85,7 +86,7 @@ export function buildLastSession(logs, today) {
 // More weight than last time, or the same weight for more reps.
 export function beatLast(cur, last) {
   if (!cur || !last) return false
-  const w = parseFloat(cur.weight), r = parseFloat(cur.reps)
+  const w = toNum(cur.weight) ?? NaN, r = toNum(cur.reps) ?? NaN
   const lw = parseFloat(last.weight), lr = parseFloat(last.reps)
   if (isNaN(w) || isNaN(r) || isNaN(lw) || isNaN(lr)) return false
   return w > lw || (w === lw && r > lr)
@@ -863,7 +864,7 @@ export default function ClientTraining() {
       setSavingSets(prev => new Set(prev).add(key))
       const res = await saveSet(supabase, {
         client_id: profile.id, exercise_id: exId, exercise_name: exerciseName,
-        set_number: setNumber, weight: s.weight || null, reps: s.reps || null, rir: s.rir || null,
+        set_number: setNumber, weight: toNum(s.weight), reps: toNum(s.reps), rir: toNum(s.rir),
         logged_date: todayStr(), session_track: track,
       })
       setSavingSets(prev => { const n = new Set(prev); n.delete(key); return n })
@@ -923,7 +924,7 @@ export default function ClientTraining() {
       (log[ex.id] || []).forEach((s, i) => {
         if (s.weight || s.reps) rows.push({
           client_id: profile.id, exercise_id: ex.id, exercise_name: ex.name,
-          set_number: i + 1, weight: s.weight || null, reps: s.reps || null, rir: s.rir || null,
+          set_number: i + 1, weight: toNum(s.weight), reps: toNum(s.reps), rir: toNum(s.rir),
           logged_date: todayStr(), session_track: sessionTrack,
         })
       })

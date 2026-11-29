@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../../lib/supabase'
 import { localDateStr } from '../../lib/weeks'
+import { toNum } from '../../lib/num'
 import { addDays } from '../../lib/dashboard'
 import { quickDone, quickDue } from '../../lib/adherence'
 
@@ -43,10 +44,10 @@ export default function QuickCheckin({ profile }) {
     setBusy(true)
     const patch = { client_id: profile.id, log_date: today, quick_checkin_at: new Date().toISOString() }
     // only write what they filled, so an empty box never wipes a Daily Log value
-    if (filled(f.weight)) patch.weight = Number(f.weight)
-    if (filled(f.sleep_hours)) patch.sleep_hours = Number(f.sleep_hours)
+    if (filled(f.weight)) patch.weight = toNum(f.weight)
+    if (filled(f.sleep_hours)) patch.sleep_hours = toNum(f.sleep_hours)
     if (filled(f.readiness)) patch.readiness = f.readiness
-    if (filled(f.steps)) patch.steps = Math.round(Number(f.steps))
+    if (filled(f.steps)) patch.steps = toNum(f.steps) === null ? null : Math.round(toNum(f.steps))
     if (String(f.note || '').trim()) patch.note = String(f.note).trim()
     const { error } = await supabase.from('daily_logs').upsert(patch, { onConflict: 'client_id,log_date' })
     setBusy(false)
