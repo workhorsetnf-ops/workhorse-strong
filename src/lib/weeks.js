@@ -1,3 +1,4 @@
+import { toNum } from './num'
 // Shared program resolution: weeks, rotations, and per-set targets.
 //
 // One place that answers three questions, so the day tabs, the calendar and the
@@ -227,7 +228,7 @@ export function lastNDays(n = 7, end = localDateStr()) {
 
 export const DAILY_FIELDS = ['weight', 'steps', 'sleep_hours', 'nutrition_hit', 'trained', 'cardio_min', 'energy', 'hunger', 'stress', 'digestion']
 
-const num = v => (v === '' || v === null || v === undefined || Number.isNaN(Number(v)) ? null : Number(v))
+const num = toNum
 const round = (v, dp) => (v === null ? null : Math.round(v * 10 ** dp) / 10 ** dp)
 function avg(values, dp) {
   const xs = values.map(num).filter(v => v !== null)

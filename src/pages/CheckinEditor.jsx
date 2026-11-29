@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
+import { toNum } from '../lib/num'
 
 // Merge the questions a form asks with the answers a check-in stored, so a
 // check-in sent half-done shows its unanswered questions as blanks to fill in.
@@ -65,7 +66,8 @@ export function nextPhotos(existing, uploaded, removed) {
   return { photos, photo_urls: photos.map(p => p.path) }
 }
 
-const num = v => (String(v ?? '').trim() === '' ? null : Number(v))
+// '' -> null; anything typed but unreadable -> NaN so save() still flags it
+const num = v => (String(v ?? '').trim() === '' ? null : (toNum(v) ?? NaN))
 
 // photosEditable: only the client who owns the check-in can upload into their
 // photo folder (storage rules), so the coach-side editor leaves photos alone.

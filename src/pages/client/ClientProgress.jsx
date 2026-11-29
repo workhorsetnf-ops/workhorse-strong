@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabase'
 import { useAuth } from '../../context/AuthContext'
 import Sparkline from '../../lib/Sparkline'
+import { toNum } from '../../lib/num'
 import { localDateStr, lastNDays, summarizeWeek, dayHasData, DAILY_FIELDS } from '../../lib/weeks'
 
 // Local date, not toISOString() — that's UTC and logged tonight's entry as tomorrow.
@@ -16,7 +17,7 @@ function toDb(row) {
   for (const k of DAILY_FIELDS) {
     const v = row?.[k]
     if (BOOL_FIELDS.includes(k)) out[k] = typeof v === 'boolean' ? v : null
-    else out[k] = v === '' || v === null || v === undefined || Number.isNaN(Number(v)) ? null : Number(v)
+    else out[k] = toNum(v)
   }
   return out
 }
