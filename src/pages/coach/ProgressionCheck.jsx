@@ -5,6 +5,8 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../../lib/supabase'
 import { checkPrograms, fillGaps } from '../../lib/progressionCheck'
+import { rulesChanges, CLASS_LABEL } from '../../lib/rirRules'
+import { weeksPreview } from '../../lib/nextBlock'
 
 async function all(table, cols) {
   const out = []
@@ -21,17 +23,20 @@ export default function ProgressionCheck({ onOpen, onClose }) {
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState('')
   const [showOk, setShowOk] = useState(false)
+  const [rules, setRules] = useState(null)   // pending RIR-rule changes
+  const [showRules, setShowRules] = useState(false)
 
   async function load() {
     const [p, b, d, e, r] = await Promise.all([
       all('programs', 'id, name'), all('program_blocks', 'id, program_id, name, weeks, position'),
       all('program_days', 'id, block_id, day_label, day_number, track, rotation_id'),
-      all('program_exercises', 'id, day_id, name, sets, reps, rir, kind, week_targets'),
+      all('program_exercises', 'id, day_id, name, sets, reps, rir, kind, metric, progression_type, position, week_targets'),
       all('program_rotations', 'id, block_id, position'),
     ])
     const bad = [p, b, d, e].find(x => x.error)
     if (bad) { setErr('Could not read your programs: ' + bad.error.message); return }
     setRes(checkPrograms({ programs: p.data, blocks: b.data, days: d.data, exercises: e.data, rotations: r.error ? [] : r.data }))
+    setRules(rulesChanges({ programs: p.data, blocks: b.data, days: d.data, exercises: e.data }))
   }
   useEffect(() => { load() }, [])
 
@@ -46,6 +51,19 @@ export default function ProgressionCheck({ onOpen, onClose }) {
     setBusy(''); await load()
   }
 
+  // Write the RIR rules onto existing exercises (only after the preview)
+  async function applyRules(list, key) {
+    if (!window.confirm(`Update ${list.length} exercise${list.length === 1 ? '' : 's'} to the RIR rules? Clients see the new targets right away.`)) return
+    setBusy(key); setErr('')
+    for (const c of list) {
+      const { error } = await supabase.from('program_exercises').update(c.patch).eq('id', c.ex.id)
+      if (error) { setErr('Could not save: ' + error.message); break }
+    }
+    setBusy(''); await load()
+  }
+  const rulesBy = {}
+  for (const c of rules || []) (rulesBy[c.program.id] ||= { program: c.program, list: [] }).list.push(c)
+
   const withProblems = (res || []).filter(x => x.problems)
   const clean = (res || []).filter(x => !x.problems)
   return (
@@ -59,6 +77,35 @@ export default function ProgressionCheck({ onOpen, onClose }) {
         </div>
         <button className="btn-ghost" onClick={onClose} style={{ padding: '5px 10px', fontSize: 12 }}>Close</button>
       </div>
+      {rules && (
+        <div style={{ padding: '10px 12px', background: 'var(--coal)', borderRadius: 10, display: 'flex', flexDirection: 'column', gap: 8 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+            <strong style={{ fontSize: 14, flex: 1 }}>RIR rules</strong>
+            {rules.length > 0 ? <>
+              <button className="btn-ghost" style={{ padding: '4px 10px', fontSize: 12 }} onClick={() => setShowRules(v => !v)}>{showRules ? 'Hide' : 'Preview'} {rules.length} change{rules.length === 1 ? '' : 's'}</button>
+              <button className="btn" style={{ padding: '4px 10px', fontSize: 12 }} disabled={!!busy} onClick={() => applyRules(rules, 'rules-all')}>{busy === 'rules-all' ? 'Applying…' : 'Apply to all programs'}</button>
+            </> : <span style={{ fontSize: 12.5, color: 'var(--green)', fontWeight: 700 }}>✓ Every program follows them</span>}
+          </div>
+          <div className="muted" style={{ fontSize: 12 }}>
+            Deadlift / RDL / squat: RIR 2, 2, then 1 (never 0). Everything else: 2, 1, 1, then 0. Plyos / speed: 3-5 reps, RIR 4+, max intent. % lifts, cardio and timed work are left alone. Sets and reps don't change.
+          </div>
+          {showRules && Object.values(rulesBy).map(({ program, list }) => (
+            <div key={program.id} style={{ borderTop: '1px solid var(--line)', paddingTop: 8, display: 'flex', flexDirection: 'column', gap: 6 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <strong style={{ fontSize: 13.5, flex: 1 }}>{program.name}</strong>
+                <button className="btn-ghost" style={{ padding: '2px 8px', fontSize: 11.5 }} disabled={!!busy} onClick={() => applyRules(list, 'rules-' + program.id)}>{busy === 'rules-' + program.id ? '…' : `Apply ${list.length}`}</button>
+              </div>
+              {list.map(c => (
+                <div key={c.ex.id} style={{ fontSize: 12.5, display: 'flex', flexDirection: 'column', gap: 1, paddingLeft: 8 }}>
+                  <span><strong>{c.ex.name}</strong> <span className="muted">· {c.block.name} · {c.day.day_label || `Day ${c.day.day_number}`} · {CLASS_LABEL[c.cls]}</span></span>
+                  <span className="muted" style={{ textDecoration: 'line-through' }}>{weeksPreview({ ...c.ex, week_targets: (c.ex.week_targets || []).slice(0, Number(c.block.weeks) || 4) }) || 'no weekly targets'}</span>
+                  <span style={{ color: 'var(--orange-hot)' }}>{weeksPreview({ ...c.ex, ...c.patch })}</span>
+                </div>
+              ))}
+            </div>
+          ))}
+        </div>
+      )}
       {!res && !err && <p className="muted" style={{ fontSize: 13, margin: 0 }}>Checking every program…</p>}
       {res && !withProblems.length && <p style={{ fontSize: 14, color: 'var(--green)', fontWeight: 700, margin: 0 }}>✓ All {res.length} programs have targets for every week.</p>}
 

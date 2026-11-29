@@ -2,6 +2,7 @@ import TrainingDays from '../../components/TrainingDays'
 import { useAuth } from '../../context/AuthContext'
 import ViewOnlyBanner from '../../components/ViewOnlyBanner'
 import { useEffect, useRef, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { supabase } from '../../lib/supabase'
 import { normalizeTarget, normalizeReps, dash, effortText, effortMeaning } from '../../lib/targets'
 import { rotationForWeek, weeksForRotation, defaultRotationName, overallWeek, resolveBlockWeek, setTargets, compactSetRows, repsSummary, targetSummary, hasVariedSets, localDateStr, WEEKDAY_SHORT } from '../../lib/weeks'
@@ -11,6 +12,7 @@ import NotesBox from './NotesBox'
 import ProgressionCheck from './ProgressionCheck'
 import RoutineBox from './RoutineBox'
 import NextBlockBuilder from './NextBlockBuilder'
+import { withRules } from '../../lib/rirRules'
 import { resolveRoutine } from '../../lib/routines'
 
 // Paste preview: shows whether a line matched a library exercise and what it
@@ -715,6 +717,21 @@ export default function CoachPrograms() {
     ])
     setPrograms(p || []); setClients(c || []); setAssignments(a || [])
   }
+  // Coach Home's "Review" on a drafted next block: /coach/programs?nextBlock=<programId>
+  const [params, setParams] = useSearchParams()
+  useEffect(() => {
+    const pid = params.get('nextBlock')
+    if (!pid || locked) return
+    ;(async () => {
+      setOpen(pid); setSelected({})
+      const bs = await loadBlocks(pid)
+      const last = bs[bs.length - 1]
+      if (last) { await openBlockView(last); setNextFrom(last.id) }
+      setParams({}, { replace: true })
+      setTimeout(() => document.getElementById('program-' + pid)?.scrollIntoView({ behavior: 'smooth' }), 400)
+    })()
+  }, [params.get('nextBlock')])
+
   useEffect(() => {
     load()
     supabase.auth.getUser().then(({ data }) => setCoachUserId(data?.user?.id || null))
@@ -898,7 +915,7 @@ export default function CoachPrograms() {
     const sets = cond ? 4 : 3
     const target = cond ? '' : '2'
     const weeks = block.weeks || 4
-    await supabase.from('program_exercises').insert({
+    const newRow = {
       day_id: dayId, name: text, kind, description: desc,
       tracking_type: fromLib?.tracking_type || '',
       letter: nextFreeLetter(list),
@@ -906,7 +923,9 @@ export default function CoachPrograms() {
       metric, rest: cond ? '90s' : '', progression_type: 'rir', sets, reps: defaultReps(metric), rir: target,
       week_targets: Array.from({ length: weeks }, () => ({ sets, reps: defaultReps(metric), target })),
       position: list.length,
-    })
+    }
+    // RIR rules (rirRules.js) fill the week-by-week targets for lifting days
+    await supabase.from('program_exercises').insert(cond ? newRow : withRules(newRow, weeks))
     setQuickAdd(q => ({ ...q, [dayId]: '' }))
     loadDay(dayId)
   }
@@ -955,7 +974,7 @@ export default function CoachPrograms() {
     })
     // strip the undefined setRows key so it never lands in the JSON as null
     for (const p of payload) p.week_targets = p.week_targets.map(w => (w.setRows ? w : (({ setRows, ...rest }) => rest)(w)))
-    await supabase.from('program_exercises').insert(payload)
+    await supabase.from('program_exercises').insert(cond ? payload : payload.map(r => withRules(r, weeks)))
     setPasteBusy(false)
     setPasteDay(null)
     setPasteText('')
@@ -992,6 +1011,7 @@ export default function CoachPrograms() {
       }
       if (d.good.length) {
         const rows = blockExerciseRows(d.good, weeks).map(r => withLibrary({ ...r, day_id: newDay.id }, findInLibrary(libIndex, r.name)))
+          .map(r => ((d.track || 'exercise') === 'exercise' ? withRules(r, weeks) : r))
         const { error: exErr } = await supabase.from('program_exercises').insert(rows)
         if (exErr) {
           alert(`"${d.label}" was created but its exercises didn't save: ${exErr.message}.\n${made} workout(s) before it were added in full.`)
