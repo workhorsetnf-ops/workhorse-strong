@@ -11,7 +11,6 @@ import { EQUIPMENT, toggleEquipment } from '../../lib/clientRx'
 import { GOAL_OPTIONS, toggleGoal, templateToNotes } from '../../lib/workspace'
 import { toNum } from '../../lib/num'
 import ClientTrends from '../client/ClientTrends'
-import TrainingDays from '../../components/TrainingDays'
 import { TrainingSchedule } from './CoachClientDay'
 
 export const PANELS = [
@@ -507,20 +506,13 @@ function GoalsPanel({ client, onClientChange }) {
 }
 
 // ---------------------------------------------------------------- training schedule
-function SchedulePanel({ client }) {
+// When the client can train (AM / PM per day). No program needed: this is
+// what the program gets built around.
+function SchedulePanel({ client, onClientChange }) {
   const [a, setA] = useState(undefined)
-  useEffect(() => { supabase.from('program_assignments').select('*').eq('client_id', client.id).maybeSingle().then(({ data }) => setA(data || null)) }, [client.id])
+  useEffect(() => { supabase.from('program_assignments').select('id, train_times').eq('client_id', client.id).then(({ data }) => setA(data?.[0] || null)) }, [client.id])
   if (a === undefined) return <span className="muted">Loading…</span>
-  if (!a) return <p className="muted">Assign a program first (Programs page) to set their training days.</p>
-  return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-      <TrainingDays programId={a.program_id} initialMap={a.day_map} asCoach assignmentId={a.id} clientName={client.full_name || ''} />
-      <div>
-        <strong style={{ fontSize: 14, display: 'block', marginBottom: 6 }}>Time of day</strong>
-        <TrainingSchedule assignment={a} onSaved={tt => setA(x => ({ ...x, train_times: tt }))} />
-      </div>
-    </div>
-  )
+  return <TrainingSchedule key={client.id} client={client} assignment={a} bare onSaved={() => onClientChange?.()} />
 }
 
 // ---------------------------------------------------------------- equipment

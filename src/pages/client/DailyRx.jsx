@@ -132,7 +132,7 @@ export default function DailyRx({ profile }) {
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
             {daySessions.map((s, i) => (
-              <SessionRx key={s.id} s={s} time={sessionTime(data.schedule?.assignment?.train_times, String(weekdayNumber(selected)), i, daySessions.length)} exercises={exByDay[s.id]} done={doneSelected}
+              <SessionRx key={s.id} s={s} time={sessionTime(profile?.train_times ?? data.schedule?.assignment?.train_times, String(weekdayNumber(selected)), i, daySessions.length)} exercises={exByDay[s.id]} done={doneSelected}
                 canStart={selected <= today} onStart={() => open(s, true)} onOpen={() => open(s, false)} />
             ))}
             {cardio && (

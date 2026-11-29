@@ -91,7 +91,7 @@ export default function CoachClientDay({ embedded = false } = {}) {
   const logsOn = (exId, d) => (data?.logs || []).filter(l => l.exercise_id === exId && logDate(l) === d)
   const missedOn = (exId, d) => (data?.missed || []).some(m => m.exercise_id === exId && m.missed_date === d)
   const feedbackFor = (dayId, d) => (data?.feedback || []).find(f => f.day_id === dayId && f.session_date === d)
-  const times = data?.schedule?.assignment?.train_times || null
+  const times = client?.train_times ?? data?.schedule?.assignment?.train_times ?? null
 
   async function deleteOneOff(s) {
     if (!confirm(`Delete "${s.day_label}" for this client? Anything they logged on it stays in their history.`)) return
@@ -126,10 +126,9 @@ export default function CoachClientDay({ embedded = false } = {}) {
         <button type="button" onClick={() => setCalOpen(true)} style={{ background: 'none', border: 'none', color: 'var(--orange-hot)', fontWeight: 800, letterSpacing: '.06em', fontSize: 13, cursor: 'pointer' }}>CALENDAR</button>
       </div>
 
-      {schedOpen && data?.schedule?.assignment && (
-        <TrainingSchedule assignment={data.schedule.assignment} onSaved={tt => setData(d => ({ ...d, schedule: { ...d.schedule, assignment: { ...d.schedule.assignment, train_times: tt } } }))} />
+      {schedOpen && client && (
+        <TrainingSchedule client={client} assignment={data?.schedule?.assignment} onSaved={tt => setClient(c => ({ ...c, train_times: tt }))} />
       )}
-      {schedOpen && !data?.schedule?.assignment && <p className="muted" style={{ fontSize: 14 }}>Assign a program first to set their training schedule.</p>}
 
       <div role="tablist" aria-label="Week" style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: 6 }}>
         {week.map((d, i) => {
@@ -282,20 +281,23 @@ export function MonthCalendar({ selected, today, statusFor, onPick, onClose }) {
 }
 
 // CoachRx's Training Schedule: AM / PM per weekday, saved on the assignment.
-export function TrainingSchedule({ assignment, onSaved }) {
-  const [tt, setTt] = useState(cleanTrainTimes(assignment.train_times))
+// CoachRx's Training Schedule: WHEN the client can train, AM / PM per weekday.
+// Lives on the client (Update 196), so it's there before any program is built.
+// Falls back to the old per-assignment value until the migration has run.
+export function TrainingSchedule({ client, assignment = null, onSaved, bare = false }) {
+  const [tt, setTt] = useState(cleanTrainTimes(client?.train_times ?? assignment?.train_times))
   const [state, setState] = useState('')
   const on = (wd, half) => { const v = tt[wd]; return v === half || v === 'both' }
   async function save() {
     setState('saving')
     const value = Object.keys(tt).length ? tt : null
-    const { error } = await supabase.from('program_assignments').update({ train_times: value }).eq('id', assignment.id)
-    if (error) return setState('Couldn’t save: ' + error.message)
-    setState('Saved'); onSaved(value)
+    const { error } = await supabase.from('profiles').update({ train_times: value }).eq('id', client.id)
+    if (error) return setState(/train_times/.test(error.message) ? 'Run migration_update196_train_availability.sql in Supabase first.' : 'Couldn’t save: ' + error.message)
+    setState('Saved'); onSaved?.(value)
   }
   return (
-    <div style={{ ...card, display: 'flex', flexDirection: 'column', gap: 8 }}>
-      <strong style={{ fontSize: 19, display: 'flex', alignItems: 'center', gap: 8 }}><Clock size={18} /> Training Schedule</strong>
+    <div style={{ ...(bare ? {} : card), display: 'flex', flexDirection: 'column', gap: 10 }}>
+      {!bare && <strong style={{ fontSize: 19, display: 'flex', alignItems: 'center', gap: 8 }}><Clock size={18} /> Training Schedule</strong>}
       {WEEKDAY_SHORT.map((w, i) => {
         const wd = String(i + 1)
         return (
@@ -303,17 +305,17 @@ export function TrainingSchedule({ assignment, onSaved }) {
             <span style={{ flex: 1, fontSize: 16 }}>{['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'][i]}</span>
             {['am', 'pm'].map(h => (
               <button key={h} type="button" aria-pressed={on(wd, h)} aria-label={`${w} ${h.toUpperCase()}`} onClick={() => { setTt(cur => toggleTrainTime(cur, wd, h) || {}); setState('') }}
-                style={{ width: 64, height: 40, borderRadius: 8, fontWeight: 700, fontSize: 15, cursor: 'pointer', border: '1px solid ' + (on(wd, h) ? 'var(--orange)' : 'var(--line)'),
-                  background: on(wd, h) ? 'var(--orange)' : 'var(--steel)', color: on(wd, h) ? '#140A02' : 'var(--muted)' }}>{h.toUpperCase()}</button>
+                style={{ width: 56, height: 38, borderRadius: 8, fontWeight: 700, fontSize: 14.5, cursor: 'pointer', border: '1px solid ' + (on(wd, h) ? 'var(--blue)' : 'var(--line)'),
+                  background: on(wd, h) ? 'var(--blue)' : 'var(--steel)', color: on(wd, h) ? '#04121c' : 'var(--muted)' }}>{h.toUpperCase()}</button>
             ))}
           </div>
         )
       })}
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 6 }}>
-        <button className="btn" onClick={save} disabled={state === 'saving'}>{state === 'saving' ? 'Saving…' : 'Save schedule'}</button>
-        {state && state !== 'saving' && <span style={{ fontSize: 13, color: state === 'Saved' ? 'var(--green)' : 'var(--red)' }}>{state}</span>}
+        <button className="btn" onClick={save} disabled={state === 'saving'} style={{ background: 'var(--blue)', color: '#04121c', fontWeight: 800 }}>{state === 'saving' ? 'Saving…' : 'Save schedule'}</button>
+        {state && state !== 'saving' && <span role="status" style={{ fontSize: 13, color: state === 'Saved' ? 'var(--green)' : 'var(--red)' }}>{state}</span>}
       </div>
-      <p className="muted" style={{ fontSize: 12.5 }}>Shows as AM / PM on their Daily Rx. Which days each workout lands on is still set by their training days.</p>
+      <p className="muted" style={{ fontSize: 12.5 }}>When they’re free to train, so you can build the program around it. It also shows as AM / PM on their Daily Rx.</p>
     </div>
   )
 }
