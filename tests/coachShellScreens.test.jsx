@@ -114,8 +114,8 @@ test('Programs tab opens the Index menu with Programs picked; Dashboard has no s
 
 test('Dashboard feed: Weekly Check-Ins cards with bars, Q&A and a comment box; client filter', async () => {
   const el = await mount(<Routes><Route path="/coach/*" element={<CoachDashboard />} /></Routes>, '/coach')
-  await act(async () => [...el.querySelectorAll('[role="tab"]')].find(b => b.textContent === 'Weekly Check-Ins').click()); for (let i = 0; i < 4; i++) await tick()
-  const card = el.querySelector('[data-feed="Weekly check-in"]')
+  await act(async () => [...el.querySelectorAll('[role="tab"]')].find(b => b.textContent.startsWith('Weekly Check-Ins')).click()); for (let i = 0; i < 4; i++) await tick()
+  const card = el.querySelector('[data-checkin-card]')
   expect(card.textContent).toContain('Kenneth Cooper')
   expect(card.querySelector('[data-bar="Energy this week"]').textContent).toContain('9/10')
   expect(card.querySelector('[data-bar="Training quality this week"]').textContent).toContain('5/10')
@@ -123,14 +123,14 @@ test('Dashboard feed: Weekly Check-Ins cards with bars, Q&A and a comment box; c
   expect(card.textContent).toContain('Completed all the workouts for the week')
   expect(card.textContent).toContain('Comments')
   const box = card.querySelector('textarea')
-  await act(async () => { box.focus(); box.dispatchEvent(new FocusEvent('focusin', { bubbles: true })) })
   await act(async () => { Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(box, 'Huge week'); box.dispatchEvent(new Event('input', { bubbles: true })) })
   await act(async () => btn(card, 'Send').click()); await tick()
-  expect(sb.db.messages.some(m => m.recipient_id === 'c2' && m.body.includes('Huge week'))).toBe(true)
+  // Update 198: the reply lands on the check-in itself (reviewed, client sees it there)
+  expect(sb.db.checkins.find(c => c.client_id === 'c2').coach_feedback).toBe('Huge week')
   // filter to a client with no check-ins
   const sel = el.querySelector('[aria-label="Filter feed by client"]')
   await act(async () => { sel.value = 'c1'; sel.dispatchEvent(new Event('change', { bubbles: true })) })
-  expect(el.querySelector('[data-feed="Weekly check-in"]')).toBe(null)
+  expect(el.querySelector('[data-checkin-card]')).toBe(null)
 })
 
 test('Clients table: stats strip, due pills, compliance, tags, search, archive', async () => {

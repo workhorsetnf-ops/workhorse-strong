@@ -1,6 +1,7 @@
 // Instant notifications the app triggers after something happens:
 //   { type: 'message', to: <user id> }  new message (coach <-> client only)
 //   { type: 'checkin' }                  client submitted a check-in -> coach
+//   { type: 'checkin_reply', to, checkin } coach replied on a check-in -> that client (Update 198)
 //   { type: 'paperwork', to: [ids], kind: 'contract'|'form', title }  coach sent a contract/form -> those clients
 //   { type: 'group', group: <group id> }  new group-chat message -> the other members
 //   { type: 'broadcast', to: [ids] }      coach sent the same 1-on-1 message to many clients
@@ -43,6 +44,17 @@ export default async function handler(req, res) {
       const prefs = await prefsFor(sb, ids)
       const want = ids.filter(id => !prefs[id] || prefs[id].checkin !== false)
       return res.json(await sendToUsers(sb, want, { title: `${first} checked in`, body: 'Their weekly check-in is ready to review.', url: `/coach/review/${me.id}`, tag: `checkin-${me.id}` }))
+    }
+
+    if (type === 'checkin_reply') {
+      if (!(me.role === 'coach' || (me.role === 'assistant' && (me.status || 'active') === 'active'))) return res.status(403).json({ error: 'Not allowed' })
+      const { data: ck } = await sb.from('checkins').select('id, client_id, coach_feedback').eq('id', req.body.checkin).maybeSingle()
+      if (!ck || ck.client_id !== to || !String(ck.coach_feedback || '').trim()) return res.json({ skipped: 'no reply on that check-in' })
+      const prefs = await prefsFor(sb, [to])
+      if (prefs[to] && prefs[to].messages === false) return res.json({ skipped: 'muted' })
+      return res.json(await sendToUsers(sb, [to], {
+        title: `${first} replied to your check-in`, body: String(ck.coach_feedback).slice(0, 120), url: '/app/checkin', tag: `checkin-reply-${ck.id}`,
+      }))
     }
 
     if (type === 'paperwork') {

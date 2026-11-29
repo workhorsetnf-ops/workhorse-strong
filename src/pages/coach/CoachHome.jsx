@@ -9,6 +9,8 @@ import { complianceStart, countedDays, pctSince } from '../../lib/compliance'
 import { countedLogs } from '../../lib/foodlog'
 import { checkinCard } from '../../lib/coachRoster'
 import Avatar from '../Avatar'
+import { useAuth } from '../../context/AuthContext'
+import CheckinFeedCard, { needsReply } from './CheckinFeedCard'
 import TodayAgenda from './TodayAgenda'
 import ClientEventsCard from './ClientEventsCard'
 import SetupStatusCard from './SetupStatusCard'
@@ -54,6 +56,9 @@ export default function CoachHome() {
   const [feedClient, setFeedClient] = useState('')
   const [feedTab, setFeedTab] = useState('exercises')
   const [feed, setFeed] = useState([])
+  const [toReply, setToReply] = useState(0)          // check-ins still waiting on a reply (Update 198)
+  const [onlyToReply, setOnlyToReply] = useState(true)
+  const { inboxId } = useAuth() || {}
   const [openItem, setOpenItem] = useState(null)
   const [comment, setComment] = useState('')
   const [moreMenu, setMoreMenu] = useState(null)
@@ -128,6 +133,7 @@ export default function CoachHome() {
       supabase.from('exercise_flags').select('*, program_exercises(name)').eq('resolved', false).order('created_at', { ascending: false }),
     ])
     setClients(cl || [])
+    setToReply((checkins || []).filter(c => (cl || []).some(x => x.id === c.client_id) && needsReply(c)).length)
     const ratingsMap = Object.fromEntries((ratingsData || []).map(r => [r.client_id, r]))
     setRatings(ratingsMap)
     setFlags(flagsData || [])
@@ -344,9 +350,11 @@ export default function CoachHome() {
         title: 'Daily log', body: [d.weight ? `${d.weight} lbs` : null, d.steps ? `${d.steps.toLocaleString()} steps` : null].filter(Boolean).join(' · ') || 'Logged',
       })))
     } else {
-      setFeed(checkins.slice(0, 15).map(c => ({
-        id: c.client_id + c.submitted_at, client_id: c.client_id, name: nameOf(c.client_id), date: c.submitted_at,
-        title: 'Weekly check-in', body: '', checkin: checkinCard(c),
+      // Update 198: waiting-for-a-reply first, then the newest
+      const sorted = [...checkins].sort((a, b) => (needsReply(b) - needsReply(a)) || String(b.submitted_at).localeCompare(String(a.submitted_at)))
+      setFeed(sorted.slice(0, 30).map(c => ({
+        id: c.id || c.client_id + c.submitted_at, client_id: c.client_id, name: nameOf(c.client_id), date: c.submitted_at,
+        title: 'Weekly check-in', body: '', checkin: checkinCard(c), raw: c,
       })))
     }
   }
@@ -635,13 +643,22 @@ export default function CoachHome() {
           </select>
           <div className="rx-tabs" role="tablist" style={{ border: 'none', margin: 0 }}>
             {[['exercises','Exercises'],['lifestyle','Lifestyle'],['checkins','Weekly Check-Ins']].map(([k,l]) => (
-              <button key={k} role="tab" aria-selected={feedTab === k} style={{ fontSize: 16 }} onClick={() => { setFeedTab(k); load(k) }}>{l}</button>
+              <button key={k} role="tab" aria-selected={feedTab === k} style={{ fontSize: 16 }} onClick={() => { setFeedTab(k); load(k) }}>{l}{k === 'checkins' && toReply > 0 && <span className="nav-count" style={{ marginLeft: 6, background: 'var(--orange)', color: '#140A02', borderRadius: 999, padding: '0 7px', fontSize: 12, fontWeight: 800 }}>{toReply}</span>}</button>
             ))}
           </div>
         </div>
+        {feedTab === 'checkins' && (
+          <div style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
+            {[[true, `Needs reply (${toReply})`], [false, 'All']].map(([v, l]) => (
+              <button key={l} type="button" onClick={() => setOnlyToReply(v)} className="cw-pill"
+                style={{ border: '1px solid ' + (onlyToReply === v ? 'var(--blue)' : 'var(--line)'), background: onlyToReply === v ? 'rgba(63,169,232,0.15)' : 'transparent', color: onlyToReply === v ? 'var(--blue)' : 'var(--muted)', cursor: 'pointer' }}>{l}</button>
+            ))}
+          </div>
+        )}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-          {feed.filter(item => !feedClient || item.client_id === feedClient).map(item => {
+          {feed.filter(item => !feedClient || item.client_id === feedClient).filter(item => !(feedTab === 'checkins' && onlyToReply && item.raw && !needsReply(item.raw))).map(item => {
             const cl = clients.find(c => c.id === item.client_id)
+            if (item.raw) return <CheckinFeedCard key={item.id} c={item.raw} client={cl} me={inboxId} onChanged={() => load('checkins')} />
             return (
             <div key={item.id} className="card" style={{ padding: 0, overflow: 'hidden' }} data-feed={item.title}>
               <div style={{ padding: '18px 20px' }}>
@@ -668,6 +685,7 @@ export default function CoachHome() {
             )
           })}
           {feed.length === 0 && <p className="muted" style={{ fontSize: 13 }}>Nothing logged yet.</p>}
+          {feedTab === 'checkins' && onlyToReply && feed.length > 0 && toReply === 0 && <p style={{ fontSize: 14, color: 'var(--green)', fontWeight: 700 }}>✓ Every check-in has a reply.</p>}
         </div>
       </div>
         </div>
