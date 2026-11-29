@@ -141,3 +141,23 @@ test('rail: consultation from a template, private note, goals and equipment all 
   await act(async () => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))); await tick()
   expect(el.querySelector('.cw-panel')).toBeNull()
 })
+
+test('empty month says why: no program / starts later / two assignments', async () => {
+  sb.db.program_assignments = []
+  let el = await mount('/coach/client/c1')
+  expect(el.querySelector('[data-empty-reason]').textContent).toContain('No program assigned')
+
+  document.body.innerHTML = ''; sb = world()
+  sb.db.program_assignments[0].start_date = addDays(today, 70)
+  el = await mount('/coach/client/c1')
+  expect(el.querySelector('[data-empty-reason]').textContent).toContain('Their program starts')
+
+  document.body.innerHTML = ''; sb = world()
+  sb.db.program_assignments.push({ id: 'as2', client_id: 'c1', program_id: 'p1', week_mode: 'manual' })
+  el = await mount('/coach/client/c1')
+  expect(el.querySelector('[data-empty-reason]').textContent).toContain('2 program assignments')
+
+  document.body.innerHTML = ''; sb = world()
+  el = await mount('/coach/client/c1')
+  expect(el.querySelector('[data-empty-reason]')).toBeNull()
+})
