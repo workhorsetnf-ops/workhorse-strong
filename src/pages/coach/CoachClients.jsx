@@ -118,7 +118,7 @@ export default function CoachClients() {
     const { data: r } = await supabase.from('client_ratings').select('*').eq('client_id', c.id).maybeSingle()
     setRating({ retention: r?.retention || null, mindset: r?.mindset || null, notes: r?.notes || '' })
     setCalcResult(null)
-    setForm({ full_name: c.full_name, phase: c.phase, protein_g: c.protein_g, carbs_g: c.carbs_g, fat_g: c.fat_g, calories: c.calories, email: c.email || '', checkin_day: c.checkin_day ?? null, checkin_frequency: c.checkin_frequency || 'weekly', status: c.status || 'active', payment_plan: c.payment_plan || '', payment_type: c.payment_type || '', payment_amount: c.payment_amount ?? '', contract_ends: c.contract_ends || '', split_ends: c.split_ends || '', start_date: c.start_date || '', payment_date: c.payment_date || '', goal: c.goal || '', target_weight: c.target_weight ?? '', age: c.age ?? '', height_ft: c.height_in ? Math.floor(c.height_in / 12) : '', height_inch: c.height_in ? c.height_in % 12 : '', steps_target: c.steps_target ?? '', water_oz: c.water_oz ?? '', limitations: c.limitations || '', phone: c.phone || '', event_name: c.event_name || '', event_date: c.event_date || '', checkin_lock: !!c.checkin_lock })
+    setForm({ full_name: c.full_name, phase: c.phase, protein_g: c.protein_g, carbs_g: c.carbs_g, fat_g: c.fat_g, calories: c.calories, email: c.email || '', checkin_day: c.checkin_day ?? null, checkin_frequency: c.checkin_frequency || 'weekly', status: c.status || 'active', payment_plan: c.payment_plan || '', payment_type: c.payment_type || '', payment_amount: c.payment_amount ?? '', contract_ends: c.contract_ends || '', split_ends: c.split_ends || '', start_date: c.start_date || '', payment_date: c.payment_date || '', goal: c.goal || '', target_weight: c.target_weight ?? '', age: c.age ?? '', height_ft: c.height_in ? Math.floor(c.height_in / 12) : '', height_inch: c.height_in ? c.height_in % 12 : '', steps_target: c.steps_target ?? '', water_oz: c.water_oz ?? '', limitations: c.limitations || '', phone: c.phone || '', event_name: c.event_name || '', event_date: c.event_date || '', checkin_lock: !!c.checkin_lock, compliance_start: c.compliance_start || '' })
     setOriginalEmail(c.email || '')
     // Pull their pre-sale timeline in if they came through the pipeline.
     const hist = leadHistory[c.id]
@@ -168,6 +168,8 @@ export default function CoachClients() {
       event_date: form.event_date || null,
       // Update 159: only sent once the column exists, so saving still works before the migration
       ...(current && 'checkin_lock' in current ? { checkin_lock: !!form.checkin_lock } : {}),
+      // Update 194: same pattern, so saving still works before that migration
+      ...(current && 'compliance_start' in current ? { compliance_start: form.compliance_start || null } : {}),
       // Only restamp when the status genuinely moved, so "12d paused" stays honest.
       ...(statusChanged ? { status_changed_at: new Date().toISOString() } : {}),
     }).eq('id', id)
@@ -378,6 +380,12 @@ export default function CoachClients() {
                     <div>
                       <label className="muted" style={{ fontSize: 11.5 }}>Start date</label>
                       <input type="date" value={form.start_date} onChange={e => setForm({ ...form, start_date: e.target.value })} />
+                    </div>
+                    <div>
+                      <label className="muted" style={{ fontSize: 11.5 }} title="Days before this don't count toward compliance">Compliance counts from</label>
+                      <input type="date" value={form.compliance_start || ''} onChange={e => setForm({ ...form, compliance_start: e.target.value })} />
+                      <button type="button" onClick={() => setForm({ ...form, compliance_start: localDateStr() })}
+                        style={{ background: 'none', border: 'none', padding: 0, marginTop: 3, color: 'var(--orange-hot)', fontSize: 11.5, cursor: 'pointer', textDecoration: 'underline' }}>Restart from today</button>
                     </div>
                     <div>
                       <label className="muted" style={{ fontSize: 11.5 }}>Contract ends</label>

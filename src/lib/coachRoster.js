@@ -27,10 +27,12 @@ export function businessStats({ stages = [], leads = [], clients = [], contracts
 
 // Exercise compliance over the last `days`: scheduled sessions with a workout
 // logged that day ÷ scheduled sessions. Today counts only once it's logged.
-// null when nothing was scheduled (shown as "–").
-export function compliancePct(countsByDate, logged, today, days) {
+// null when nothing was scheduled (shown as "–"). Days before startDate
+// (their compliance start) don't count.
+export function compliancePct(countsByDate, logged, today, days, startDate) {
   let due = 0, hit = 0
   for (const d of dateRange(today, days)) {
+    if (startDate && d < startDate) continue
     const n = countsByDate[d] || 0
     if (!n) continue
     if (d === today && !logged.has(d)) continue

@@ -39,7 +39,7 @@ export default function CoachScorecard() {
 
   async function load() {
     const { data: cl } = await supabase.from('profiles')
-      .select('id, full_name, avatar_url, status, adherence_tier, tier_since, start_date, checkin_day, checkin_frequency')
+      .select('*')
       .eq('role', 'client').eq('status', 'active').neq('plan', 'group').order('full_name')
     const ids = (cl || []).map(c => c.id)
     if (!ids.length) { setClients([]); setData({}); return }
@@ -84,6 +84,8 @@ export default function CoachScorecard() {
       const scored = weeks.map(ws => {
         const days = weekDays(ws)
         if (c.start_date && c.start_date > days[6]) return { weekStart: ws, total: null, band: null, parts: [] }
+        // Update 194: weeks that began before their compliance start aren't scored
+        if (c.compliance_start && String(c.compliance_start).slice(0, 10) > ws) return { weekStart: ws, total: null, band: null, parts: [] }
         const habitIds = d.habits.filter(h => String(h.created_at).slice(0, 10) <= ws).map(h => h.id)
         return {
           weekStart: ws,

@@ -5,6 +5,7 @@ import { supabase } from '../../lib/supabase'
 import { localDateStr, logDate, mondayOf } from '../../lib/weeks'
 import { checkinDueDate, daysBetween, addDays } from '../../lib/dashboard'
 import { EFFORT, effortOf, loadByDate, dateRange } from '../../lib/clientRx'
+import { complianceStart, countedDays, pctSince } from '../../lib/compliance'
 import { countedLogs } from '../../lib/foodlog'
 import { checkinCard } from '../../lib/coachRoster'
 import Avatar from '../Avatar'
@@ -36,9 +37,9 @@ function Ring({ pct, color, label }) {
       <svg width="72" height="72" viewBox="0 0 72 72">
         <circle cx="36" cy="36" r={r} fill="none" stroke="var(--line)" strokeWidth="6" />
         <circle cx="36" cy="36" r={r} fill="none" stroke={color} strokeWidth="6" strokeLinecap="round"
-          strokeDasharray={c} strokeDashoffset={c - (Math.min(100, pct) / 100) * c}
+          strokeDasharray={c} strokeDashoffset={c - (Math.min(100, pct ?? 0) / 100) * c}
           transform="rotate(-90 36 36)" />
-        <text x="36" y="41" textAnchor="middle" fontSize="16" fontWeight="800" fill="var(--white)">{pct}%</text>
+        <text x="36" y="41" textAnchor="middle" fontSize="16" fontWeight="800" fill="var(--white)">{pct === null || pct === undefined ? '–' : `${pct}%`}</text>
       </svg>
       <div className="muted" style={{ fontSize: 10.5, marginTop: 2 }}>{label}</div>
     </div>
@@ -165,10 +166,15 @@ export default function CoachHome() {
       const checkinLateDays = lateBy >= 1 && lateBy < 999 ? lateBy : 0
       const consultDue = !lastContact[c.id] || daysAgo(lastContact[c.id]) >= 5
 
+      // ~4x/wk expected, only over days since their compliance start (Update 194);
+      // under 4 counted days is too little to judge, so no badge yet
+      const cStart = complianceStart(c)
+      const win14 = dateRange(localDateStr(), 14)
+      const counted14 = countedDays(win14, cStart)
       const last14Days = new Set(
-        liftLogs.filter(w => w.client_id === c.id && daysAgo(w.logged_at) <= 14).map(w => logDate(w))
+        liftLogs.filter(w => w.client_id === c.id && daysAgo(w.logged_at) <= 14).map(w => logDate(w)).filter(d => !cStart || d >= cStart)
       ).size
-      const compliancePct = hasAssignment ? Math.round((last14Days / 8) * 100) : null // ~4x/wk expected over 2 weeks
+      const compliancePct = hasAssignment && counted14 >= 4 ? Math.round((last14Days / (8 * counted14 / 14)) * 100) : null
 
       st[c.id] = { exercise: exerciseDue, lifestyle: lifestyleDue, checkin: checkinDue, checkinLateDays, consult: consultDue, compliancePct }
     }
@@ -209,14 +215,15 @@ export default function CoachHome() {
         return workoutDates.has(localDateStr(d))
       }).length
 
-      const last30Workouts = [...workoutDates].filter(iso => daysAgo(iso) <= 30).length
-      const last30Lifestyle = [...lifestyleDates].filter(iso => daysAgo(iso) <= 30).length
+      // 30-day rings count only days since their compliance start (Update 194)
+      const win30 = dateRange(localDateStr(today), 30)
+      const exP = pctSince(workoutDates, win30, complianceStart(c))
+      const lsP = pctSince(lifestyleDates, win30, complianceStart(c))
 
       cs[c.id] = {
         grid, totalWorkouts: workoutDates.size, bestStreak: streak, last7Hit,
-        exercisePct30: Math.round((last30Workouts / 30) * 100),
-        lifestylePct30: Math.round((last30Lifestyle / 30) * 100),
-        compliancePct30: Math.round((((last30Workouts / 30) + (last30Lifestyle / 30)) / 2) * 100),
+        exercisePct30: exP, lifestylePct30: lsP,
+        compliancePct30: exP === null ? null : Math.round((exP + lsP) / 2),
       }
     }
     setClientStats(cs)
