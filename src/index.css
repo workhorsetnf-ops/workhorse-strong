@@ -402,8 +402,8 @@ table.data tr:hover td { background: rgba(255,255,255,0.04); }
 }
 @media print { .coach-bar, .coach-menu { display: none !important; } }
 .rx-dash { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 22px; align-items: start; }
-.rx-dash-side { display: flex; flex-direction: column; gap: 14px; position: sticky; top: 80px; }
-@media (max-width: 1100px) { .rx-dash { grid-template-columns: 1fr; } .rx-dash-side { position: static; order: -1; } }
+.rx-dash-side { display: flex; flex-direction: column; gap: 14px; position: sticky; top: 80px; max-height: calc(100vh - 96px); overflow-y: auto; overscroll-behavior: contain; padding-right: 4px; }
+@media (max-width: 1100px) { .rx-dash { grid-template-columns: 1fr; } .rx-dash-side { position: static; order: -1; max-height: none; overflow: visible; padding-right: 0; } }
 .rx-count { display: inline-grid; place-items: center; min-width: 24px; height: 22px; padding: 0 7px; margin-left: 6px; border-radius: 11px; background: var(--steel); color: var(--muted); font-size: 12.5px; }
 .rx-prog-head, .rx-prog-row { display: grid; grid-template-columns: minmax(0, 1fr) 70px 100px 520px; gap: 16px; align-items: center; }
 .rx-prog-row > div:last-child { justify-content: flex-end; flex-wrap: nowrap !important; }
