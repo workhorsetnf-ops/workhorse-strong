@@ -151,11 +151,16 @@ export function dayNumberOn(date, startDate) {
   return mondayIndex(date) + 1
 }
 // dayMap: the client's own training days (Update 164); null = program as written.
+// A day card the coach labelled as a rest day ("Rest day", "REST", "Off day",
+// "Rest - 10k steps") isn't a training session, so it doesn't count toward
+// planned workouts in the weekly review, compliance or the check-in view.
+export const isRestDay = d => /^\s*(rest\b|off\s*(day)?\s*$)/i.test(String(d?.day_label || ''))
+
 export function splitForWeek(weekDays, { startDate, blockDays, rotations = [], weekInBlock = 1, showsInWeek, dayMap = null }) {
   return weekDays.map(date => {
     const dn = dayNumberOn(date, startDate)
     const sessions = (blockDays || [])
-      .filter(d => (d.track || 'exercise') === 'exercise' && dayWeekday(d.day_number, dayMap) === dn && (!showsInWeek || showsInWeek(d, rotations, weekInBlock)))
+      .filter(d => (d.track || 'exercise') === 'exercise' && !isRestDay(d) && dayWeekday(d.day_number, dayMap) === dn && (!showsInWeek || showsInWeek(d, rotations, weekInBlock)))
       .sort((a, b) => (a.position ?? 0) - (b.position ?? 0))
     return { date, dayNumber: dn, sessions }
   })
