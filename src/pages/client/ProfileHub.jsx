@@ -4,7 +4,7 @@
 // Home quick link, as one tidy list. The old edit form lives at /app/profile/edit.
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Settings, Pencil, ChevronRight, Zap, Flame, ClipboardCheck, Video, Dumbbell, Calendar, HeartPulse, BarChart3, Camera, Ruler,
+import { Settings, Gauge, Pencil, ChevronRight, Zap, Flame, ClipboardCheck, Video, Dumbbell, Calendar, HeartPulse, BarChart3, Camera, Ruler,
   Medal, Award, Trophy, CalendarCheck, Pill, Droplet, ClipboardSignature, FileText, MapPin, HelpCircle, Users2, List, Clock, Bookmark,
   PhoneCall, Bell, LogOut, Activity, ClipboardList, Bike, Link2, NotebookPen } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
@@ -151,6 +151,7 @@ export default function ProfileHub({ badges = {} }) {
         <Row to="/app/progress" icon={Activity} label="Log weight & steps" />
         <Row to="/app/measurements" icon={Ruler} label="Measurements" />
         <Row to="/app/records" icon={Award} label="Personal records" />
+        <Row to="/app/tests" icon={Gauge} label="Performance tests" />
         <Row to="/app/cardio" icon={Bike} label="Cardio plan" />
         <Row to="/app/habits" icon={CalendarCheck} label="Habits" />
         <Row to="/app/supplements" icon={Pill} label="Supplements" />

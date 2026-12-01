@@ -12,6 +12,7 @@ import { GOAL_OPTIONS, toggleGoal, templateToNotes } from '../../lib/workspace'
 import { toNum } from '../../lib/num'
 import ClientTrends from '../client/ClientTrends'
 import { TrainingSchedule } from './CoachClientDay'
+import MetricTests from '../MetricTests'
 
 export const PANELS = [
   { id: 'chat', label: 'Chat', Icon: MessageCircle, color: 'var(--blue)', key: 'C' },
@@ -435,8 +436,10 @@ function MetricsPanel({ client }) {
         <div style={{ ...box, borderTop: '3px solid var(--blue)' }}><div className="muted" style={{ fontSize: 12 }}>Latest weigh-in</div><strong style={{ fontSize: 22 }}>{latest?.[0] ? `${latest[0].weight} lb` : '–'}</strong><div className="muted" style={{ fontSize: 11.5 }}>{latest?.[0] ? fmtD(latest[0].log_date, { month: 'short', day: 'numeric' }) : ''}</div></div>
         <div style={{ ...box, borderTop: '3px solid var(--purple)' }}><div className="muted" style={{ fontSize: 12 }}>Average (last {latest?.length || 0})</div><strong style={{ fontSize: 22 }}>{avg ? `${avg} lb` : '–'}</strong></div>
       </div>
-      <strong style={{ fontSize: 14 }}>1-rep maxes</strong>
-      <p className="muted" style={{ fontSize: 12 }}>Used for % based programming and load suggestions.</p>
+      <strong style={{ fontSize: 14, marginTop: 4 }}>Tests</strong>
+      <MetricTests clientId={client.id} coach />
+      <strong style={{ fontSize: 14, marginTop: 8 }}>Maxes for % loads</strong>
+      <p className="muted" style={{ fontSize: 12 }}>Used for % based programming and load suggestions. 1RM tests above update these automatically.</p>
       {maxes === null ? <span className="muted">Loading…</span> : maxes.map(m => (
         <MaxRow key={m.id} m={m} onSave={save} onDelete={() => del(m)} />
       ))}
