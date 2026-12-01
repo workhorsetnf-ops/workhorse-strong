@@ -22,10 +22,12 @@ vi.mock('../src/lib/supabase', () => ({ supabase: {
 const pushed = []
 vi.mock('../src/lib/push', () => ({ notifyEvent: (t, x) => pushed.push([t, x]), callApi: async () => ({}) }))
 vi.mock('../src/lib/coachBadges', () => ({ coachBadgesChanged: () => {} }))
+vi.mock('../src/context/AuthContext', () => ({ useAuth: () => ({ profile: { id: 'coach1', role: 'coach' } }) }))
 
 import { replyPatch, pickMimeType, extFor, sendReplyMedia, isMediaLabel, MAX_UPLOAD_BYTES } from '../src/lib/checkinMedia'
 import CheckinFeedCard, { needsReply } from '../src/pages/coach/CheckinFeedCard'
 import ReplyMedia from '../src/lib/ReplyMedia'
+import AiCheckinCard from '../src/pages/coach/AiCheckinCard'
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 const tick = (ms = 20) => act(async () => { await new Promise(r => setTimeout(r, ms)) })
 const btn = (el, t) => [...el.querySelectorAll('button')].find(b => b.textContent.trim() === t || b.textContent.includes(t))
@@ -179,4 +181,18 @@ test('screen button is hidden where screen sharing isn\'t possible (phones)', as
   const el = await mountCard()
   expect(btn(el, '🎥 Video')).toBeTruthy()
   expect(btn(el, '🖥 Screen')).toBeFalsy()
+})
+
+test('Week review page: record a voice reply under the AI draft', async () => {
+  sb = makeSb({ checkins: [{ id: 'k1', client_id: 'c1', coach_feedback: null, feedback_media: [] }], ai_replies: [], coach_voice: [] })
+  let saved = null
+  const el = document.createElement('div'); document.body.appendChild(el)
+  await act(async () => { createRoot(el).render(<AiCheckinCard profile={{ id: 'c1', full_name: 'Devin R' }} review={{}} checkin={sb.db.checkins[0]} weekStart="2026-11-23" onFeedbackSaved={fb => { saved = fb }} />) })
+  expect(el.querySelector('[data-record-reply]')).toBeTruthy()
+  await act(async () => btn(el, '🎙 Voice').click()); await tick()
+  await act(async () => btn(el, 'Stop').click()); await tick()
+  await act(async () => btn(el, 'Send voice note').click()); for (let i = 0; i < 4; i++) await tick()
+  expect(sb.db.checkins[0]).toMatchObject({ coach_feedback: '🎙 Voice reply', status: 'done' })
+  expect(saved).toBe('🎙 Voice reply')
+  expect(el.textContent).toContain('Voice note sent')
 })
