@@ -4,6 +4,8 @@ import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { MessageCircle, LineChart, ClipboardCheck, StickyNote, ListChecks, Gauge, Target, CalendarClock, Dumbbell, UserCog, Check, Trash2, Pencil, ExternalLink, Plus } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
+import ReplyMedia from '../../lib/ReplyMedia'
+import { asList, isMediaLabel } from '../../lib/checkinMedia'
 import { useAuth } from '../../context/AuthContext'
 import { notifyEvent } from '../../lib/push'
 import { localDateStr } from '../../lib/weeks'
@@ -132,7 +134,9 @@ function CheckinList({ client }) {
                 <div key={i}><span className="muted">{r.label}</span><div style={{ whiteSpace: 'pre-wrap' }}>{String(r.value ?? '')}</div></div>
               ))}
               {c.notes && <div><span className="muted">Notes</span><div style={{ whiteSpace: 'pre-wrap' }}>{c.notes}</div></div>}
-              {c.coach_feedback && <div><span className="muted">Your reply</span><div style={{ whiteSpace: 'pre-wrap' }}>{c.coach_feedback}</div></div>}
+              {c.coach_feedback && <div><span className="muted">Your reply</span>
+                {!(isMediaLabel(c.coach_feedback) && asList(c.feedback_media).length) && <div style={{ whiteSpace: 'pre-wrap' }}>{c.coach_feedback}</div>}
+                <ReplyMedia items={c.feedback_media} /></div>}
             </div>
           )}
         </div>
