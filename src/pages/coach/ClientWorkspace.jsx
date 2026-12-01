@@ -17,6 +17,7 @@ import { localDateStr, logDate, WEEKDAY_SHORT, weekdayNumber } from '../../lib/w
 import { addDays } from '../../lib/dashboard'
 import { CONDITIONING_COLOR, loadProgramSchedule, sessionsOnDate, scheduledSessions, skippedOn } from '../../lib/conditioning'
 import { rxGroups, sessionStreak, dateRange, exerciseMark } from '../../lib/clientRx'
+import { complianceStart } from '../../lib/compliance'
 import { rxLine } from '../client/DailyRx'
 import Avatar from '../Avatar'
 import CoachClientDay, { OneOffBuilder } from './CoachClientDay'
@@ -139,13 +140,15 @@ function MonthView({ clientId }) {
       supabase.from('daily_logs').select('log_date, weight, steps, sleep_hours, nutrition_hit, trained, readiness').eq('client_id', clientId).gte('log_date', first).lte('log_date', last),
       supabase.from('workout_logs').select('logged_date, logged_at, session_track').eq('client_id', clientId).gte('logged_at', addDays(today, -60) + 'T00:00:00').limit(20000),
       supabase.from('program_assignments').select('*').eq('client_id', clientId),
-    ]).then(([schedule, mv, lg, ms, dl, recent, asg]) => {
+      supabase.from('profiles').select('id, compliance_start, created_at, start_date').eq('id', clientId).maybeSingle(),
+    ]).then(([schedule, mv, lg, ms, dl, recent, asg, pr]) => {
       if (gone) return
       setData({
         schedule, moves: mv.data || [], logs: (lg.data || []).filter(l => l.session_track !== 'lifestyle'),
         missed: ms.error ? [] : ms.data || [], daily: Object.fromEntries((dl.data || []).map(r => [r.log_date, r])),
         recent: new Set((recent.data || []).filter(l => l.session_track !== 'lifestyle').map(logDate).filter(Boolean)),
         assignments: asg.data || [],
+        profile: pr?.data || null,
       })
     })
     return () => { gone = true }
@@ -222,7 +225,7 @@ function MonthView({ clientId }) {
     if (!data) return null
     const dates = dateRange(today, 60)
     const counts = Object.fromEntries(dates.map(d => [d, sessionsFor(d).filter(s => (s.track || 'exercise') !== 'lifestyle').length]))
-    return sessionStreak(dates, today, counts, data.recent)
+    return sessionStreak(dates, today, counts, data.recent, complianceStart(data.profile))
   }, [data])
 
   const [y, m] = ym.split('-').map(Number)

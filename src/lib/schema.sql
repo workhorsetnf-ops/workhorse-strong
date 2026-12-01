@@ -3740,3 +3740,9 @@ create policy "client plays own check-in replies" on storage.objects for select
 -- day, so it doesn't count as missed. It's stored as a session move that's
 -- marked skipped; Undo deletes it. A client moving that session clears it.
 alter table session_moves add column if not exists skipped boolean not null default false;
+
+-- ===== COMPLIANCE RESET TO DEC 1 (Update 205) =====
+-- Safe to re-run. Every current client's compliance counts from Dec 1, 2026,
+-- overwriting any earlier date. Change one client later in Clients > Edit.
+alter table profiles add column if not exists compliance_start date;
+update profiles set compliance_start = date '2026-12-01' where role = 'client';

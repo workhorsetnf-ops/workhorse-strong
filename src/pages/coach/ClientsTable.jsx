@@ -11,7 +11,7 @@ import { localDateStr, logDate, mondayOf } from '../../lib/weeks'
 import { addDays, checkinDueDate } from '../../lib/dashboard'
 import { loadProgramSchedule, sessionsOnDate } from '../../lib/conditioning'
 import { dateRange, sessionStreak } from '../../lib/clientRx'
-import { complianceStart } from '../../lib/compliance'
+import { complianceStart, dueSince } from '../../lib/compliance'
 import { compliancePct, foodPct, exerciseDue, dueLabel, cleanTags, matchesSearch, toCsv } from '../../lib/coachRoster'
 import { countedLogs } from '../../lib/foodlog'
 import Avatar from '../Avatar'
@@ -61,12 +61,13 @@ export default function ClientsTable({ clients, onEdit, addPanel, onTagsChanged,
         const counts = {}
         if (sched) for (const d of [...dates60, ...dateRange(addDays(today, 28), 28)]) counts[d] = sessionsOnDate(d, sched, mv).filter(s => (s.track || 'exercise') !== 'lifestyle').length
         const last = (checkins.data || []).find(x => x.client_id === id)
-        const due = checkinDueDate({ checkinDay: c.checkin_day, frequency: c.checkin_frequency, lastCheckin: last ? localDateStr(new Date(last.submitted_at)) : null, today, startDate: c.start_date })
+        const cs = complianceStart(c)
+        const due = dueSince(checkinDueDate({ checkinDay: c.checkin_day, frequency: c.checkin_frequency, lastCheckin: last ? localDateStr(new Date(last.submitted_at)) : null, today, startDate: c.start_date }), cs, c.checkin_day)
         const past = (bookings.data || []).filter(b => b.client_id === id && b.status !== 'cancelled' && new Date(b.starts_at) <= new Date()).sort((a, b) => b.starts_at.localeCompare(a.starts_at))
         out[id] = {
-          streak: sched ? sessionStreak(dates60, today, counts, logged) : 0,
+          streak: sched ? sessionStreak(dates60, today, counts, logged, cs) : 0,
           lastConsult: past[0]?.starts_at || null,
-          exDue: sched ? exerciseDue(counts, logged, today) : null,
+          exDue: sched ? exerciseDue(counts, logged, today, cs) : null,
           hasProgram: !!sched,
           checkinDue: due || null,
           ex: [7, 14, 30].map(n => (sched ? compliancePct(counts, logged, today, n, complianceStart(c)) : null)),

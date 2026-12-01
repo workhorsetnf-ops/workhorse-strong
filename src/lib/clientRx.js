@@ -57,10 +57,11 @@ export function dayStatus(ymd, today, sessionsByDate, loggedDates) {
 // over days that had a session; a logged day adds one, a missed one ends it.
 // Today only counts once it's logged (an unlogged today doesn't break it).
 // Unscheduled days that were trained anyway add one and never break it.
-export function sessionStreak(dates, today, sessionsByDate, loggedDates) {
+export function sessionStreak(dates, today, sessionsByDate, loggedDates, since = null) {
   let n = 0
   for (const d of [...dates].sort().reverse()) {
     if (d > today) continue
+    if (since && d < since) break   // nothing before their compliance start (Update 205)
     const had = (sessionsByDate[d] || 0) > 0
     if (loggedDates.has(d)) { n++; continue }
     if (!had || d === today) continue

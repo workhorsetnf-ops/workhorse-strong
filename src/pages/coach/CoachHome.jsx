@@ -5,7 +5,7 @@ import { supabase } from '../../lib/supabase'
 import { localDateStr, logDate, mondayOf } from '../../lib/weeks'
 import { checkinDueDate, daysBetween, addDays } from '../../lib/dashboard'
 import { EFFORT, effortOf, loadByDate, dateRange } from '../../lib/clientRx'
-import { complianceStart, countedDays, pctSince } from '../../lib/compliance'
+import { complianceStart, countedDays, pctSince, dueSince, daysSinceCounted } from '../../lib/compliance'
 import { countedLogs } from '../../lib/foodlog'
 import { checkinCard, missedInARow } from '../../lib/coachRoster'
 import { loadProgramSchedule, sessionsOnDate } from '../../lib/conditioning'
@@ -59,7 +59,8 @@ function startOfWeek(d = new Date()) {
 function checkinLate(c, checkins) {
   const last = checkins?.find(ci => ci.client_id === c.id)
   const today = localDateStr()
-  const due = checkinDueDate({ checkinDay: c.checkin_day, frequency: c.checkin_frequency, lastCheckin: last ? localDateStr(new Date(last.submitted_at)) : null, today, startDate: c.start_date })
+  // nothing before their compliance start counts as late (Update 205)
+  const due = dueSince(checkinDueDate({ checkinDay: c.checkin_day, frequency: c.checkin_frequency, lastCheckin: last ? localDateStr(new Date(last.submitted_at)) : null, today, startDate: c.start_date }), complianceStart(c), c.checkin_day)
   return due ? daysBetween(due, today) : 999
 }
 function daysAgo(dateStr) { return Math.floor((Date.now() - new Date(dateStr).getTime()) / 864e5) }
@@ -196,9 +197,12 @@ export default function CoachHome() {
       // a paused program (Update 197) isn't due and doesn't drag compliance down
       const hasAssignment = assigns?.some(a => a.client_id === c.id && a.week_mode !== 'paused')
       const lastWorkout = liftLogs.find(w => w.client_id === c.id)
-      const exerciseDue = hasAssignment && (!lastWorkout || daysAgo(lastWorkout.logged_at) >= 3)
+      // counted from their compliance start (Update 205): someone who hasn't
+      // trained since before it is only due once the start is 3 days back
+      const cStartDue = complianceStart(c)
+      const exerciseDue = hasAssignment && daysSinceCounted(lastWorkout ? logDate(lastWorkout) : null, cStartDue) >= 3
       const lastDaily = dailyLogs?.find(d => d.client_id === c.id)
-      const lifestyleDue = !lastDaily || daysAgo(lastDaily.log_date) >= 2
+      const lifestyleDue = daysSinceCounted(lastDaily?.log_date || null, cStartDue) >= 2
       const lateBy = checkinLate(c, checkins)
       const checkinDue = lateBy >= 0
       // Update 159: a day or more past their check-in date (999 = no schedule, not "late")
@@ -225,7 +229,9 @@ export default function CoachHome() {
     // per-client expanded-view stats: last-28-day compliance grid, totals, streak, 30d percentages
     const cs = {}
     for (const c of cl || []) {
-      const workoutDates = new Set(liftLogs.filter(w => w.client_id === c.id).map(w => logDate(w)))
+      // only days from their compliance start count (Update 205)
+      const cStart = complianceStart(c)
+      const workoutDates = new Set(liftLogs.filter(w => w.client_id === c.id).map(w => logDate(w)).filter(d => !cStart || d >= cStart))
       const lifestyleDates = new Set((dailyLogs || []).filter(d => d.client_id === c.id).map(d => d.log_date))
 
       const today = new Date(); today.setHours(0, 0, 0, 0)
@@ -239,7 +245,7 @@ export default function CoachHome() {
         for (let day = 0; day < 7; day++) {
           const d = new Date(gridStart); d.setDate(gridStart.getDate() + week * 7 + day)
           const iso = localDateStr(d)
-          row.push({ date: iso, isToday: iso === localDateStr(today), isFuture: d > today, hit: workoutDates.has(iso) })
+          row.push({ date: iso, isToday: iso === localDateStr(today), isFuture: d > today || (cStart && iso < cStart), hit: workoutDates.has(iso) })
         }
         grid.push(row)
       }

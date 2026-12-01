@@ -10,6 +10,7 @@ import { localDateStr, mondayOf, weekDaysFrom, weekdayNumber, logDate, WEEKDAY_S
 import { addDays } from '../../lib/dashboard'
 import { CONDITIONING_COLOR, loadProgramSchedule, sessionsOnDate } from '../../lib/conditioning'
 import { dayStatus, rxGroups, sessionStreak, dateRange, EFFORT, effortOf, videoLinks, lettersFor, exerciseMark, cleanTrainTimes, toggleTrainTime, sessionTime } from '../../lib/clientRx'
+import { complianceStart } from '../../lib/compliance'
 import { rxLine } from '../client/DailyRx'
 import Avatar from '../Avatar'
 import { parseOneOffText } from '../../lib/parse'
@@ -52,9 +53,10 @@ export default function CoachClientDay({ embedded = false } = {}) {
       supabase.from('workout_logs').select('exercise_id, exercise_name, set_number, weight, reps, result_text, logged_date, logged_at, session_track').eq('client_id', clientId).gte('logged_at', since + 'T00:00:00').limit(20000),
       supabase.from('exercise_missed').select('*').eq('client_id', clientId).gte('missed_date', since),
       supabase.from('session_feedback').select('*').eq('client_id', clientId).gte('session_date', since),
-    ]).then(([schedule, mv, lg, ms, fb]) => {
+      supabase.from('profiles').select('id, compliance_start, created_at, start_date').eq('id', clientId).maybeSingle(),
+    ]).then(([schedule, mv, lg, ms, fb, pr]) => {
       if (gone) return
-      setData({ schedule, moves: mv.data || [], logs: (lg.data || []).filter(l => l.session_track !== 'lifestyle'), missed: ms.error ? [] : ms.data || [], feedback: fb.error ? [] : fb.data || [] })
+      setData({ schedule, moves: mv.data || [], logs: (lg.data || []).filter(l => l.session_track !== 'lifestyle'), missed: ms.error ? [] : ms.data || [], feedback: fb.error ? [] : fb.data || [], profile: pr?.data || null })
     })
     return () => { gone = true }
   }, [clientId, reload])
@@ -67,7 +69,7 @@ export default function CoachClientDay({ embedded = false } = {}) {
   const streak = useMemo(() => {
     if (!data) return null
     const dates = dateRange(today, 60)
-    return sessionStreak(dates, today, countsFor(dates), logged)
+    return sessionStreak(dates, today, countsFor(dates), logged, complianceStart(data.profile))
   }, [data, logged])
   const daySessions = useMemo(() => sessionsFor(selected), [data, selected])
 

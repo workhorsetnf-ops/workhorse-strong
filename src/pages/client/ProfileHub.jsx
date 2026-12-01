@@ -13,6 +13,7 @@ import { localDateStr, logDate } from '../../lib/weeks'
 import { addDays } from '../../lib/dashboard'
 import { loadProgramSchedule, sessionsOnDate } from '../../lib/conditioning'
 import { dateRange, sessionStreak } from '../../lib/clientRx'
+import { complianceStart } from '../../lib/compliance'
 import { isGroup } from './GroupMembership'
 import Avatar from '../Avatar'
 
@@ -77,7 +78,10 @@ export default function ProfileHub({ badges = {} }) {
       const counts = {}
       if (schedule) for (const d of dates) counts[d] = sessionsOnDate(d, schedule, moves || []).filter(s => (s.track || 'exercise') !== 'lifestyle').length
       const recent = new Set([...logged].filter(d => d >= since))
-      if (!gone) setStats({ total: logged.size, streak: sessionStreak(dates, today, counts, recent) })
+      // counted from their compliance start (Update 205)
+      const cs = complianceStart(profile)
+      const counted = new Set([...logged].filter(d => !cs || d >= cs))
+      if (!gone) setStats({ total: counted.size, streak: sessionStreak(dates, today, counts, recent, cs) })
     })()
     return () => { gone = true }
   }, [profile?.id])

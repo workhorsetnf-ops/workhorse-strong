@@ -57,9 +57,10 @@ export function foodPct(foodDates, today, days, startDate) {
 
 // CoachRx's "Exercise Due" pill: the oldest scheduled-but-unlogged session in
 // the last 7 days (red, "Last Tuesday"), else the next scheduled one (green).
-export function exerciseDue(countsByDate, logged, today) {
+export function exerciseDue(countsByDate, logged, today, since = null) {
   for (let i = 7; i >= 1; i--) {
     const d = addDays(today, -i)
+    if (since && d < since) continue   // before their compliance start: not late (Update 205)
     if ((countsByDate[d] || 0) > 0 && !logged.has(d)) return { date: d, late: true }
   }
   for (let i = 0; i <= 28; i++) {
