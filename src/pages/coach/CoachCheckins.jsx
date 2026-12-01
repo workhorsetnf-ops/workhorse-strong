@@ -2,6 +2,10 @@ import { useEffect, useMemo, useState } from 'react'
 import { Plus, X } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { coachBadgesChanged } from '../../lib/coachBadges'
+import { notifyEvent } from '../../lib/push'
+import ReplyRecorder from '../../lib/ReplyRecorder'
+import ReplyMedia from '../../lib/ReplyMedia'
+import { sendReplyMedia, asList, isMediaLabel } from '../../lib/checkinMedia'
 import { supabase } from '../../lib/supabase'
 import { WeekTable } from '../client/ClientProgress'
 import CheckinEditor from '../CheckinEditor'
@@ -430,6 +434,15 @@ export default function CoachCheckins() {
     await loadPhotos(earlier)
   }
 
+  async function sendMedia(c, rec) {
+    const res = await sendReplyMedia(supabase, c, rec)
+    if (res.error) return res
+    notifyEvent('checkin_reply', { to: c.client_id, checkin: c.id })
+    coachBadgesChanged()
+    load()
+    return res
+  }
+
   async function sendFeedback(id) {
     if (!feedback[id]?.trim()) return
     await supabase.from('checkins').update({ coach_feedback: feedback[id].trim() }).eq('id', id)
@@ -716,12 +729,21 @@ export default function CoachCheckins() {
                           </div>
                         </div>
 
-                        {c.coach_feedback
-                          ? <div style={{ marginTop: 10, borderLeft: '3px solid var(--green)', paddingLeft: 10, fontSize: 13.5 }} className="muted">Feedback sent: {c.coach_feedback}</div>
-                          : <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
-                              <input placeholder="Write feedback…" value={feedback[c.id] || ''} onChange={e => setFeedback(f => ({ ...f, [c.id]: e.target.value }))} onKeyDown={e => e.key === 'Enter' && sendFeedback(c.id)} />
-                              <button className="btn" style={{ whiteSpace: 'nowrap' }} onClick={() => sendFeedback(c.id)}>Send</button>
-                            </div>}
+                        {c.coach_feedback && (
+                          <div style={{ marginTop: 10, borderLeft: '3px solid var(--green)', paddingLeft: 10, fontSize: 13.5 }} className="muted">
+                            {!(isMediaLabel(c.coach_feedback) && asList(c.feedback_media).length) && <>Feedback sent: {c.coach_feedback}</>}
+                            <ReplyMedia items={c.feedback_media} />
+                          </div>
+                        )}
+                        <div style={{ display: 'flex', gap: 8, marginTop: 12, flexWrap: 'wrap', alignItems: 'flex-start' }}>
+                          {!c.coach_feedback && <>
+                            <input placeholder="Write feedback…" value={feedback[c.id] || ''} onChange={e => setFeedback(f => ({ ...f, [c.id]: e.target.value }))} onKeyDown={e => e.key === 'Enter' && sendFeedback(c.id)} style={{ flex: '1 1 220px' }} />
+                            <button className="btn" style={{ whiteSpace: 'nowrap' }} onClick={() => sendFeedback(c.id)}>Send</button>
+                          </>}
+                          {/* voice / video reply, saved on the check-in (Update 202) */}
+                          <ReplyRecorder kind="audio" onSend={rec => sendMedia(c, rec)} />
+                          <ReplyRecorder kind="video" onSend={rec => sendMedia(c, rec)} />
+                        </div>
                       </div>
                     )
                   })}

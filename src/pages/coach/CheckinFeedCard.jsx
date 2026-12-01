@@ -2,8 +2,9 @@
 // One card per check-in: who, when it was due / sent, a Needs reply / Replied
 // pill, ratings as bars, then each of Anthony's own questions with the answer.
 // The reply box saves straight onto the check-in (so it's reviewed, the client
-// sees it under their check-in and gets a push), with a voice note, a file /
-// photo / video, or the AI draft if one's been made in Weekly review.
+// sees it under their check-in and gets a push), with a voice or video reply
+// recorded right here (Update 202, also saved on the check-in), a file / photo
+// for their Messages, or the AI draft if one's been made in Weekly review.
 import { useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Paperclip, Sparkles, CheckCircle2, Camera } from 'lucide-react'
@@ -12,7 +13,9 @@ import { notifyEvent } from '../../lib/push'
 import { localDateStr } from '../../lib/weeks'
 import { checkinCard } from '../../lib/coachRoster'
 import { coachBadgesChanged } from '../../lib/coachBadges'
-import VoiceRecorder from '../../lib/VoiceRecorder'
+import ReplyRecorder from '../../lib/ReplyRecorder'
+import ReplyMedia from '../../lib/ReplyMedia'
+import { sendReplyMedia, asList, isMediaLabel } from '../../lib/checkinMedia'
 import Avatar from '../Avatar'
 
 const md = ymd => new Date(ymd + 'T00:00:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
@@ -35,6 +38,9 @@ export const barGood = b => { const r = b.value / b.max; return /stress/i.test(b
 export default function CheckinFeedCard({ c, client, me, onChanged }) {
   const card = checkinCard(c)
   const [text, setText] = useState('')
+  // recordings sent from this card show straight away, before the feed reloads
+  const [sentNow, setSentNow] = useState(null)   // { coach_feedback, status, feedback_media }
+  c = sentNow ? { ...c, ...sentNow } : c
   const [busy, setBusy] = useState('')
   const [note, setNote] = useState(null)
   const fileRef = useRef(null)
@@ -66,11 +72,17 @@ export default function CheckinFeedCard({ c, client, me, onChanged }) {
     onChanged?.()
   }
 
-  async function sendVoice(path) {
-    const { error } = await supabase.from('messages').insert({ sender_id: me, recipient_id: c.client_id, body: '🎙 Voice note about your check-in', msg_type: 'audio', audio_path: path })
-    if (error) return setNote({ ok: false, text: 'Couldn’t send the voice note: ' + error.message })
-    notifyEvent('message', { to: c.client_id })
-    setNote({ ok: true, text: 'Voice note sent to their Messages.' })
+  // a voice or video reply goes on the check-in itself (Update 202)
+  async function sendMedia(rec) {
+    setNote(null)
+    const res = await sendReplyMedia(supabase, c, rec)
+    if (res.error) return res
+    setSentNow(s => ({ ...(s || {}), ...res.patch }))
+    notifyEvent('checkin_reply', { to: c.client_id, checkin: c.id })
+    coachBadgesChanged()
+    setNote({ ok: true, text: `${rec.kind === 'video' ? 'Video' : 'Voice note'} sent. ${first} sees it under their check-in.` })
+    onChanged?.()
+    return res
   }
   async function attach(file) {
     if (!file) return
@@ -141,12 +153,15 @@ export default function CheckinFeedCard({ c, client, me, onChanged }) {
         <div style={{ fontSize: 14, fontWeight: 600, borderBottom: '2px solid var(--blue)', alignSelf: 'flex-start', paddingBottom: 4 }}>Comments</div>
         {replied && (
           <div data-reply style={{ background: 'var(--steel)', borderRadius: 10, padding: '10px 12px', fontSize: 14, whiteSpace: 'pre-wrap' }}>
-            <div className="muted" style={{ fontSize: 11.5, marginBottom: 3 }}>Your reply</div>{c.coach_feedback}
+            <div className="muted" style={{ fontSize: 11.5, marginBottom: 3 }}>Your reply</div>
+            {!(isMediaLabel(c.coach_feedback) && asList(c.feedback_media).length) && c.coach_feedback}
+            <ReplyMedia items={c.feedback_media} />
           </div>
         )}
         <textarea rows={3} placeholder={replied ? `Add a follow-up (goes to ${first}’s Messages)…` : `Reply to ${first}’s check-in…`} value={text} onChange={e => setText(e.target.value)} aria-label="Check-in reply" />
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-          <VoiceRecorder userId={me} onSent={sendVoice} />
+          <ReplyRecorder kind="audio" onSend={sendMedia} disabled={!!busy} />
+          <ReplyRecorder kind="video" onSend={sendMedia} disabled={!!busy} />
           <button type="button" className="btn-ghost" title="Send a photo, video or file" aria-label="Attach a file" onClick={() => fileRef.current?.click()} disabled={!!busy} style={{ padding: 7, display: 'flex' }}><Paperclip size={17} /></button>
           <input ref={fileRef} type="file" hidden onChange={e => { attach(e.target.files?.[0]); e.target.value = '' }} />
           {!replied && (aiDraft

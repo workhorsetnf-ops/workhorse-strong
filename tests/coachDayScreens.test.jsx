@@ -143,6 +143,9 @@ test('coach day view: marks, effort + minutes, comments, calendar, schedule', as
   if (past) {
     await act(async () => tabs[wd - 2].click()); for (let i = 0; i < 3; i++) await tick()
     expect(el.querySelector('[data-ex="Bench"]').dataset.mark).toBe('missed')
+    // back to today, so the calendar opens on today's month even when
+    // yesterday was in last month (this failed on the 1st of every month)
+    await act(async () => el.querySelectorAll('[role="tab"]')[wd - 1].click()); for (let i = 0; i < 3; i++) await tick()
   }
 
   // calendar pop-up: today marked, TODAY jumps back

@@ -4,6 +4,8 @@ import { supabase } from '../../lib/supabase'
 import { toNum } from '../../lib/num'
 import CheckinEditor from '../CheckinEditor'
 import { clientCanEdit, blankQuestions } from '../../lib/checkinEdit'
+import ReplyMedia from '../../lib/ReplyMedia'
+import { asList, isMediaLabel } from '../../lib/checkinMedia'
 import { notifyEvent } from '../../lib/push'
 import { useAuth } from '../../context/AuthContext'
 import { localDateStr, lastNDays, summarizeWeek } from '../../lib/weeks'
@@ -313,7 +315,9 @@ export default function ClientCheckin() {
               {c.coach_feedback && (
                 <div style={{ marginTop: 8, borderLeft: '3px solid var(--orange)', paddingLeft: 10, fontSize: 13.5 }}>
                   <span className="eyebrow" style={{ fontSize: 10 }}>Coach feedback</span>
-                  <p style={{ marginTop: 3 }}>{c.coach_feedback}</p>
+                  {!(isMediaLabel(c.coach_feedback) && asList(c.feedback_media).length) && <p style={{ marginTop: 3 }}>{c.coach_feedback}</p>}
+                  {/* voice / video from the coach (Update 202) */}
+                  <ReplyMedia items={c.feedback_media} />
                 </div>
               )}
             </div>
