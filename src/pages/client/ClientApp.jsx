@@ -43,6 +43,7 @@ import ClientTrends from './ClientTrends'
 import { tabFor } from '../../lib/clientRx'
 import StepsSync from './StepsSync'
 import ClientRecords from './ClientRecords'
+import ClientTests from './ClientTests'
 import { useOnboardingContracts, ContractGate } from './Onboarding'
 import { isGroup, groupHasAccess, hiddenForGroup, GroupPaywall, GroupPaymentBanner } from './GroupMembership'
 
@@ -177,6 +178,7 @@ export default function ClientApp() {
           <Route path="trends" element={<ClientTrends />} />
           <Route path="steps-sync" element={<StepsSync />} />
           <Route path="records" element={<ClientRecords />} />
+          <Route path="tests" element={<ClientTests />} />
           <Route path="*" element={<Navigate to="/app" replace />} />
         </Routes>
         )}
