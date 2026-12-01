@@ -851,9 +851,11 @@ export function WorkoutStats({ w, clientId }) {
           <Link to={`/coach/day/${clientId}`} style={{ color: 'var(--orange-hot)', textDecoration: 'none' }}>DAY VIEW →</Link>
         </div>
         <div aria-label="Load trend" style={{ display: 'flex', alignItems: 'flex-end', gap: 4, height: 40, background: 'var(--steel)', borderRadius: 8, padding: '6px 8px' }}>
-          {w.trend.map(p => (
-            <span key={p.date} title={`${p.date}: ${Math.round(p.value).toLocaleString()} lb moved`}
-              style={{ flex: 1, height: p.value ? `${Math.max(12, (p.value / top) * 100)}%` : 2, background: p.value ? 'var(--white)' : 'var(--line)', borderRadius: 2 }} />
+          {/* brand orange, newest day brightest (white bars were too loud) */}
+          {w.trend.map((p, i) => (
+            <span key={p.date} data-bar-day={p.date} title={`${p.date}: ${Math.round(p.value).toLocaleString()} lb moved`}
+              style={{ flex: 1, height: p.value ? `${Math.max(12, (p.value / top) * 100)}%` : 2, borderRadius: 2,
+                background: !p.value ? 'var(--line)' : i === w.trend.length - 1 ? 'var(--orange-hot)' : 'rgba(255, 122, 51, 0.5)' }} />
           ))}
         </div>
       </div>
