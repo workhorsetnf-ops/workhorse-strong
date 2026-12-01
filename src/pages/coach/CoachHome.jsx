@@ -28,6 +28,14 @@ const TAG = {
   late:      { color: '#E05555', Icon: CalendarCheck },
   low:       { color: '#E05555', Icon: Target },
 }
+// Left stripe on a Needs Attention card: red only for the worst (check-in 14+
+// days late), orange for 7+ days late or under 50% compliance, grey otherwise,
+// so the red ones still stand out when most of the roster is behind.
+export function urgencyColor(lateDays, lowCompliance) {
+  if ((lateDays || 0) >= 14) return TAG.late.color
+  if ((lateDays || 0) >= 7 || lowCompliance) return 'var(--orange)'
+  return '#4A4A4A'
+}
 function Tag({ kind, children, small }) {
   const { color, Icon } = TAG[kind]
   return (
@@ -482,37 +490,34 @@ export default function CoachHome() {
         {filtered.map((c, i) => {
           const s = statuses[c.id]
           const lowCompliance = s.compliancePct !== null && s.compliancePct < 50
+          const stripe = urgencyColor(s.checkinLateDays, lowCompliance)
           return (
-            <div key={c.id} className="card" style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: '16px 18px',
-              borderLeft: `3px solid ${s.checkinLateDays || lowCompliance ? TAG.late.color : 'var(--orange)'}` }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+            <div key={c.id} className="card" style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: '14px 18px',
+              borderLeft: `3px solid ${stripe}` }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                 <div style={{ position: 'relative', flexShrink: 0 }}>
                   <Avatar url={c.avatar_url} name={c.full_name} size={34} />
                   {healthPoints[c.id] && (
                     <span title={`Health Points: ${healthPoints[c.id].overall}`} style={{ position: 'absolute', bottom: -1, right: -1, width: 12, height: 12, borderRadius: '50%', background: { red: '#D64545', yellow: '#E0B23E', green: '#4CAF6D' }[healthPoints[c.id].overall], border: '2px solid var(--coal)' }} />
                   )}
                 </div>
-                <strong onClick={() => setExpandedClient(ec => ec === c.id ? null : c.id)} style={{ fontSize: 14, minWidth: 110, cursor: 'pointer' }}>{c.full_name || 'Client'}</strong>
-                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                  {s.exercise && <Tag kind="exercise">Exercise due</Tag>}
-                  {s.lifestyle && <Tag kind="lifestyle">Lifestyle due</Tag>}
-                  {s.checkin && (s.checkinLateDays
-                    ? <Tag kind="late">Check-in {s.checkinLateDays} day{s.checkinLateDays === 1 ? '' : 's'} late{c.checkin_lock ? ' · 🔒 locked' : ''}</Tag>
-                    : <Tag kind="checkin">Check-in due</Tag>)}
-                  {s.consult && <Tag kind="consult">Consult due</Tag>}
-                </div>
-                <div style={{ marginLeft: 'auto', display: 'flex', gap: 4, alignItems: 'center' }}>
+                <strong onClick={() => setExpandedClient(ec => ec === c.id ? null : c.id)} style={{ fontSize: 14, cursor: 'pointer', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{c.full_name || 'Client'}</strong>
+                <div style={{ marginLeft: 'auto', display: 'flex', gap: 4, alignItems: 'center', flexShrink: 0 }}>
                   <Link to="/coach/messages" className="btn-ghost" style={{ padding: '6px 8px', display: 'flex' }} title="Message"><MessageCircle size={16} /></Link>
                   <Link to={`/coach/day/${c.id}`} className="btn-ghost" style={{ padding: '6px 8px', display: 'flex' }} title="Day view"><CalendarDays size={16} /></Link>
                   <Link to={`/coach/logs/${c.id}`} className="btn-ghost" style={{ padding: '6px 8px', display: 'flex' }} title="View logs"><ClipboardList size={16} /></Link>
                   <button className="btn-ghost" style={{ padding: '6px 8px', display: 'flex' }} title="More" onClick={() => setMoreMenu(m => m === c.id ? null : c.id)}><MoreVertical size={16} /></button>
                 </div>
               </div>
-              {lowCompliance && (
-                <span style={{ alignSelf: 'flex-start', marginLeft: 44 }}>
-                  <Tag kind="low">{s.compliancePct}% exercise compliance</Tag>
-                </span>
-              )}
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginLeft: 44 }}>
+                  {s.exercise && <Tag kind="exercise">Exercise due</Tag>}
+                  {s.lifestyle && <Tag kind="lifestyle">Lifestyle due</Tag>}
+                  {s.checkin && (s.checkinLateDays
+                    ? <Tag kind="late">Check-in {s.checkinLateDays} day{s.checkinLateDays === 1 ? '' : 's'} late{c.checkin_lock ? ' · 🔒 locked' : ''}</Tag>
+                    : <Tag kind="checkin">Check-in due</Tag>)}
+                  {s.consult && <Tag kind="consult">Consult due</Tag>}
+                  {lowCompliance && <Tag kind="low">{s.compliancePct}% exercise compliance</Tag>}
+              </div>
               {expandedClient === c.id && clientStats[c.id] && (() => {
                 const cst = clientStats[c.id]
                 return (
