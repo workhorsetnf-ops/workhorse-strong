@@ -20,7 +20,7 @@ vi.mock('../src/lib/supabase', () => ({ supabase: {
   storage: { from: () => loose({}) }, channel: () => loose({ subscribe: () => ({}) }), removeChannel: () => {},
 }, setProgramsLocked: () => {} }))
 let badges = {}
-vi.mock('../src/lib/coachBadges', () => ({ loadCoachBadges: async () => badges, markSectionSeen: async () => {} }))
+vi.mock('../src/lib/coachBadges', () => ({ loadCoachBadges: async () => badges, markSectionSeen: async () => {}, coachBadgesChanged: () => {} }))
 vi.mock('../src/lib/push', () => ({ callApi: async () => ({}), notifyEvent: () => {}, clearShownNotifications: () => {}, pushStatus: () => 'unsupported', isSubscribed: async () => false }))
 const auth = { profile: { id: 'coach1', role: 'coach', full_name: 'Anthony Henry' }, inboxId: 'coach1', isHeadCoach: true, programsLocked: false, signOut: vi.fn() }
 vi.mock('../src/context/AuthContext', () => ({ useAuth: () => auth }))
