@@ -373,6 +373,8 @@ table.data tr:hover td { background: rgba(255,255,255,0.04); }
 .rx-tabs button[aria-selected="true"] { color: var(--orange-hot); border-bottom-color: var(--orange); }
 .rx-chip { display: inline-flex; align-items: center; gap: 6px; padding: 6px 13px; border-radius: 999px; border: 1px solid var(--line); background: var(--coal); color: var(--white); font-size: 14px; font-weight: 600; cursor: pointer; }
 .rx-chip[aria-pressed="true"] { background: var(--white); color: #000; border-color: var(--white); }
+.rx-chip[data-tone] { border-color: color-mix(in srgb, var(--chip) 40%, var(--line)); }
+.rx-chip[data-tone][aria-pressed="true"] { background: color-mix(in srgb, var(--chip) 22%, var(--coal)); color: var(--white); border-color: var(--chip); }
 .rx-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; background: var(--coal); border: 1px solid var(--line); border-radius: 14px; padding: 22px 16px; text-align: center; margin-bottom: 22px; }
 .rx-stats .num { font-size: 34px; font-weight: 900; color: var(--orange-hot); line-height: 1.1; }
 .rx-stats .lbl { font-size: 15px; font-weight: 800; letter-spacing: .02em; text-transform: uppercase; margin-top: 4px; }

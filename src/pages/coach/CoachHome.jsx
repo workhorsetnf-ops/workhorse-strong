@@ -17,6 +17,27 @@ import SetupStatusCard from './SetupStatusCard'
 import ProgramsEndingCard from './ProgramsEndingCard'
 import CheckinTexts from './CheckinTexts'
 
+// One color per kind of thing that needs attention, used on the filter chips,
+// the row badges and the touchpoint pop-up so a color always means the same thing.
+// Orange stays the brand color; red is only for late / falling behind.
+const TAG = {
+  exercise:  { color: '#3FA9E8', Icon: Dumbbell },
+  lifestyle: { color: '#3DBFA8', Icon: Leaf },
+  checkin:   { color: '#E0B341', Icon: CalendarCheck },
+  consult:   { color: '#9B87F5', Icon: Users },
+  late:      { color: '#E05555', Icon: CalendarCheck },
+  low:       { color: '#E05555', Icon: Target },
+}
+function Tag({ kind, children, small }) {
+  const { color, Icon } = TAG[kind]
+  return (
+    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: small ? 10.5 : 11.5, fontWeight: 700,
+      padding: small ? '2px 8px' : '3px 10px', borderRadius: 20, background: color + '24', border: `1px solid ${color}66`, color }}>
+      <Icon size={small ? 11 : 12.5} strokeWidth={2.5} />{children}
+    </span>
+  )
+}
+
 function startOfWeek(d = new Date()) {
   const day = (d.getDay() + 6) % 7 // Monday = 0
   const monday = new Date(d); monday.setDate(d.getDate() - day); monday.setHours(0,0,0,0)
@@ -427,10 +448,14 @@ export default function CoachHome() {
       {view === 'attention' && <>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 16 }}>
         <button className="rx-chip" aria-pressed={filter === 'all'} onClick={() => setFilter('all')}>All</button>
-        <button className="rx-chip" aria-pressed={filter === 'exercise'} onClick={() => setFilter('exercise')}><Dumbbell size={15} color="#42A5F5" /> Exercise due ({counts.exercise})</button>
-        <button className="rx-chip" aria-pressed={filter === 'lifestyle'} onClick={() => setFilter('lifestyle')}><Leaf size={15} color="#3DD9A8" /> Lifestyle due ({counts.lifestyle})</button>
-        <button className="rx-chip" aria-pressed={filter === 'checkin'} onClick={() => setFilter('checkin')}><CalendarCheck size={15} color="#9B7FE0" /> Check-in due ({counts.checkin})</button>
-        <button className="rx-chip" aria-pressed={filter === 'consult'} onClick={() => setFilter('consult')}><Users size={15} color="#B49EE8" /> Consult due ({counts.consult})</button>
+        {[['exercise', 'Exercise due'], ['lifestyle', 'Lifestyle due'], ['checkin', 'Check-in due'], ['consult', 'Consult due']].map(([k, label]) => {
+          const { color, Icon } = TAG[k]
+          return (
+            <button key={k} className="rx-chip" data-tone aria-pressed={filter === k} onClick={() => setFilter(k)} style={{ '--chip': color }}>
+              <Icon size={15} color={color} strokeWidth={2.5} /> {label} <span style={{ color, fontWeight: 800 }}>{counts[k]}</span>
+            </button>
+          )
+        })}
       </div>
 
       {view === 'attention' && flags.length > 0 && (
@@ -458,7 +483,8 @@ export default function CoachHome() {
           const s = statuses[c.id]
           const lowCompliance = s.compliancePct !== null && s.compliancePct < 50
           return (
-            <div key={c.id} className="card" style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: '16px 18px' }}>
+            <div key={c.id} className="card" style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: '16px 18px',
+              borderLeft: `3px solid ${s.checkinLateDays || lowCompliance ? TAG.late.color : 'var(--orange)'}` }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
                 <div style={{ position: 'relative', flexShrink: 0 }}>
                   <Avatar url={c.avatar_url} name={c.full_name} size={34} />
@@ -468,12 +494,12 @@ export default function CoachHome() {
                 </div>
                 <strong onClick={() => setExpandedClient(ec => ec === c.id ? null : c.id)} style={{ fontSize: 14, minWidth: 110, cursor: 'pointer' }}>{c.full_name || 'Client'}</strong>
                 <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                  {s.exercise && <span style={{ fontSize: 11, fontWeight: 700, padding: '3px 9px', borderRadius: 20, background: 'rgba(255,85,0,0.18)', color: 'var(--orange-hot)' }}>Exercise due</span>}
-                  {s.lifestyle && <span style={{ fontSize: 11, fontWeight: 700, padding: '3px 9px', borderRadius: 20, background: 'rgba(62,142,126,0.18)', color: '#3E8E7E' }}>Lifestyle due</span>}
+                  {s.exercise && <Tag kind="exercise">Exercise due</Tag>}
+                  {s.lifestyle && <Tag kind="lifestyle">Lifestyle due</Tag>}
                   {s.checkin && (s.checkinLateDays
-                    ? <span style={{ fontSize: 11, fontWeight: 800, padding: '3px 9px', borderRadius: 20, background: 'rgba(214,69,69,0.2)', color: 'var(--red)' }}>Check-in {s.checkinLateDays} day{s.checkinLateDays === 1 ? '' : 's'} late{c.checkin_lock ? ' · 🔒 locked' : ''}</span>
-                    : <span style={{ fontSize: 11, fontWeight: 700, padding: '3px 9px', borderRadius: 20, background: 'rgba(124,92,191,0.18)', color: '#9B7FE0' }}>Check-in due</span>)}
-                  {s.consult && <span style={{ fontSize: 11, fontWeight: 700, padding: '3px 9px', borderRadius: 20, background: 'rgba(124,92,191,0.28)', color: '#B49EE8' }}>Consult due</span>}
+                    ? <Tag kind="late">Check-in {s.checkinLateDays} day{s.checkinLateDays === 1 ? '' : 's'} late{c.checkin_lock ? ' · 🔒 locked' : ''}</Tag>
+                    : <Tag kind="checkin">Check-in due</Tag>)}
+                  {s.consult && <Tag kind="consult">Consult due</Tag>}
                 </div>
                 <div style={{ marginLeft: 'auto', display: 'flex', gap: 4, alignItems: 'center' }}>
                   <Link to="/coach/messages" className="btn-ghost" style={{ padding: '6px 8px', display: 'flex' }} title="Message"><MessageCircle size={16} /></Link>
@@ -483,8 +509,8 @@ export default function CoachHome() {
                 </div>
               </div>
               {lowCompliance && (
-                <span style={{ fontSize: 11, fontWeight: 700, padding: '3px 9px', borderRadius: 20, background: 'rgba(214,69,69,0.16)', color: 'var(--red)', alignSelf: 'flex-start', marginLeft: 44 }}>
-                  {s.compliancePct}% exercise compliance
+                <span style={{ alignSelf: 'flex-start', marginLeft: 44 }}>
+                  <Tag kind="low">{s.compliancePct}% exercise compliance</Tag>
                 </span>
               )}
               {expandedClient === c.id && clientStats[c.id] && (() => {
@@ -587,7 +613,7 @@ export default function CoachHome() {
               <div key={c.id} style={{ textAlign: 'center', position: 'relative' }}>
                 <button onClick={() => setOpenTouchpoint(openTouchpoint === c.id ? null : c.id)}
                   style={{ background: 'none', padding: 0, cursor: 'pointer' }}>
-                  <Avatar url={c.avatar_url} name={c.full_name} size={44} ring={contacted.has(c.id) ? '2px solid var(--green)' : '2px solid var(--line)'} />
+                  <Avatar url={c.avatar_url} name={c.full_name} size={44} ring={`3px solid ${contacted.has(c.id) ? 'var(--green)' : daysSince !== null && daysSince >= 10 ? TAG.late.color : daysSince !== null && daysSince >= 5 ? TAG.checkin.color : 'var(--orange)'}`} />
                 </button>
                 <div className="muted" style={{ fontSize: 10.5, marginTop: 4, maxWidth: 60, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{c.full_name}</div>
                 {daysSince !== null && daysSince >= 10 && (
@@ -618,9 +644,9 @@ export default function CoachHome() {
                     </p>
                     {s_ && (s_.exercise || s_.lifestyle || s_.checkin) && (
                       <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap', marginTop: 8 }}>
-                        {s_.exercise && <span style={{ fontSize: 10.5, fontWeight: 700, padding: '2px 8px', borderRadius: 20, background: 'rgba(255,85,0,0.18)', color: 'var(--orange-hot)' }}>Exercise due</span>}
-                        {s_.lifestyle && <span style={{ fontSize: 10.5, fontWeight: 700, padding: '2px 8px', borderRadius: 20, background: 'rgba(62,142,126,0.18)', color: '#3E8E7E' }}>Lifestyle due</span>}
-                        {s_.checkin && <span style={{ fontSize: 10.5, fontWeight: 700, padding: '2px 8px', borderRadius: 20, background: 'rgba(124,92,191,0.18)', color: '#9B7FE0' }}>Check-in due</span>}
+                        {s_.exercise && <Tag kind="exercise" small>Exercise due</Tag>}
+                        {s_.lifestyle && <Tag kind="lifestyle" small>Lifestyle due</Tag>}
+                        {s_.checkin && <Tag kind="checkin" small>Check-in due</Tag>}
                       </div>
                     )}
                     <Link to="/coach/messages" onClick={() => setOpenTouchpoint(null)} className="btn" style={{ display: 'block', textAlign: 'center', marginTop: 10, padding: '8px 0', fontSize: 12, textDecoration: 'none' }}>Message</Link>
