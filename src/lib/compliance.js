@@ -18,6 +18,27 @@ export function complianceStart(c) {
   return [added, start].filter(Boolean).sort().pop() || null
 }
 
+// A due date from before the start doesn't count against them (Update 205):
+// it moves up to their first check-in day on/after the start (or the start
+// itself if they have no fixed day). checkinDay: 0 = Monday … 6 = Sunday.
+export function dueSince(due, start, checkinDay = null) {
+  if (!due || !start || due >= start) return due
+  if (checkinDay === null || checkinDay === undefined || checkinDay === '') return start
+  const [y, m, d] = start.split('-').map(Number)
+  const dow = (new Date(y, m - 1, d).getDay() + 6) % 7
+  const add = (Number(checkinDay) - dow + 7) % 7
+  return localDateStr(new Date(y, m - 1, d + add))
+}
+
+// Days since the later of `date` and the start: a client who hasn't trained
+// since before their start date is only "due" once the start is that far back.
+export function daysSinceCounted(date, start, today = localDateStr()) {
+  const ref = [date, start].filter(Boolean).sort().pop()
+  if (!ref) return Infinity
+  const [a, b] = [ref, today].map(s => { const [y, m, d] = s.slice(0, 10).split('-').map(Number); return new Date(y, m - 1, d) })
+  return Math.round((b - a) / 864e5)
+}
+
 // Of the `days` dates ending today, how many are on/after the start.
 export function countedDays(dates, start) {
   return start ? dates.filter(d => d >= start).length : dates.length

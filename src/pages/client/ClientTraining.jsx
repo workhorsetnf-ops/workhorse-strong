@@ -19,6 +19,7 @@ import SessionFeel, { EffortOptions, saveFeedback } from './SessionFeel'
 import SessionThread from '../SessionThread'
 import { loadThread } from '../../lib/sessionComments'
 import { videoLinks, sessionStreak, dateRange } from '../../lib/clientRx'
+import { complianceStart } from '../../lib/compliance'
 import { alternativesFor, applySwap, activeSwap, scopeForReason, SCOPES, REASONS } from '../../lib/swaps'
 import { addDays as addDaysStr } from '../../lib/dashboard'
 import { Thermometer, Snowflake, X as XIcon, Check as CheckIcon, History as HistoryIcon, Play, MessageSquare } from 'lucide-react'
@@ -327,7 +328,7 @@ export default function ClientTraining() {
         const dates = dateRange(today, 60)
         const counts = {}
         if (schedule) for (const d of dates) counts[d] = sessionsOnDate(d, schedule, moves).filter(x => (x.track || 'exercise') !== 'lifestyle').length
-        setRecap({ total: logged.size, streak: sessionStreak(dates, today, counts, logged) })
+        setRecap({ total: logged.size, streak: sessionStreak(dates, today, counts, logged, complianceStart(profile)) })
       })
   }, [screen])
   // ...unless it was opened with START WORKOUT on Home (Update 189): straight to step 1, once
