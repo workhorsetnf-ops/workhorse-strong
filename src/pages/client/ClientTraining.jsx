@@ -16,6 +16,8 @@ import { CONDITIONING_COLOR, LIFESTYLE_COLOR, trackColor, programWeekDates, sche
 import { eventAdvice, eventIcons } from '../../lib/clientEvents'
 import { bestOf, prFor, nameKey } from '../../lib/prs'
 import SessionFeel, { EffortOptions, saveFeedback } from './SessionFeel'
+import SessionThread from '../SessionThread'
+import { loadThread } from '../../lib/sessionComments'
 import { videoLinks, sessionStreak, dateRange } from '../../lib/clientRx'
 import { alternativesFor, applySwap, activeSwap, scopeForReason, SCOPES, REASONS } from '../../lib/swaps'
 import { addDays as addDaysStr } from '../../lib/dashboard'
@@ -1921,12 +1923,36 @@ export default function ClientTraining() {
       {!calMode && !awayMode && activeDay && showList && exercises.length > 0 && (activeDay.track || 'exercise') !== 'lifestyle' && (
         <SessionFeel profile={profile} day={activeDay} logged={anyLogged} />
       )}
+      {/* Update 201: anything the coach said about today's session, right under it */}
+      {!calMode && !awayMode && activeDay && showList && exercises.length > 0 && profile?.id && (
+        <TodayComments profile={profile} />
+      )}
       {!calMode && !awayMode && activeDay && showList && exercises.length > 0 && (
         <button className="btn" onClick={saveWorkout}>{saved ? 'Workout saved ✓' : 'Save workout'}</button>
       )}
       {!calMode && !awayMode && activeDay && showList && exercises.length > 0 && (
         <p className="muted" style={{ fontSize: 11, textAlign: 'center', marginTop: -8 }}>Every set saves automatically a moment after you enter it — this button is just a final confirmation.</p>
       )}
+    </div>
+  )
+}
+
+// Update 201: the coach's comments on today's workout, shown only if there are any
+function TodayComments({ profile }) {
+  const [coachId, setCoachId] = useState(null)
+  const [rows, setRows] = useState(null)
+  const date = todayStr()
+  useEffect(() => {
+    let live = true
+    loadThread(profile.id, 'workout', date).then(r => { if (live) setRows(r) })
+    supabase.from('profiles').select('id').eq('role', 'coach').limit(1).maybeSingle().then(({ data }) => { if (live) setCoachId(data?.id || null) })
+    return () => { live = false }
+  }, [profile.id, date])
+  if (!rows || !rows.some(r => r.author_id !== profile.id)) return null
+  return (
+    <div className="card" data-today-comments style={{ borderLeft: '3px solid var(--orange)' }}>
+      <span className="eyebrow" style={{ fontSize: 10, display: 'block', marginBottom: 8 }}>Coach comments</span>
+      <SessionThread side="client" me={profile.id} clientId={profile.id} recipientId={coachId} kind="workout" refDate={date} initial={rows} />
     </div>
   )
 }

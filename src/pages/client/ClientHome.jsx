@@ -13,6 +13,7 @@ import { OnboardingCard } from './Onboarding'
 import GroupCallCard from './GroupCallCard'
 import SetupChecklist from './SetupChecklist'
 import WinsCard from './WinsCard'
+import CoachCommentsCard from './CoachCommentsCard'
 import ShowFuelCard from './ShowFuelCard'
 import { countedLogs } from '../../lib/foodlog'
 
@@ -102,6 +103,7 @@ export default function ClientHome() {
       <DailyRx profile={profile} />
 
       <AnnouncementBanner profile={profile} />
+      <CoachCommentsCard profile={profile} />
       <OnboardingCard profile={profile} />
       {profile?.plan !== 'group' && <NextCallCard profile={profile} />}
       <GroupCallCard profile={profile} />

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Square, MessageCircle, ClipboardList, MoreVertical, Target, CalendarDays, Dumbbell, Leaf, CalendarCheck, Users } from 'lucide-react'
+import { Square, MessageCircle, MessageSquare, ClipboardList, MoreVertical, Target, CalendarDays, Dumbbell, Leaf, CalendarCheck, Users } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
 import { localDateStr, logDate, mondayOf } from '../../lib/weeks'
 import { checkinDueDate, daysBetween, addDays } from '../../lib/dashboard'
@@ -11,6 +11,7 @@ import { checkinCard } from '../../lib/coachRoster'
 import Avatar from '../Avatar'
 import { useAuth } from '../../context/AuthContext'
 import CheckinFeedCard, { needsReply } from './CheckinFeedCard'
+import SessionThread from '../SessionThread'
 import TodayAgenda from './TodayAgenda'
 import ClientEventsCard from './ClientEventsCard'
 import SetupStatusCard from './SetupStatusCard'
@@ -88,8 +89,8 @@ export default function CoachHome() {
   const [toReply, setToReply] = useState(0)          // check-ins still waiting on a reply (Update 198)
   const [onlyToReply, setOnlyToReply] = useState(true)
   const { inboxId } = useAuth() || {}
-  const [openItem, setOpenItem] = useState(null)
-  const [comment, setComment] = useState('')
+  const [threads, setThreads] = useState(undefined)   // Update 201: 'client|kind|date' -> comments; null before migration 201
+  const [insightOpen, setInsightOpen] = useState(null)
   const [moreMenu, setMoreMenu] = useState(null)
   const [clientStats, setClientStats] = useState({})
   const [expandedClient, setExpandedClient] = useState(null)
@@ -364,7 +365,7 @@ export default function CoachHome() {
       setFeed(Object.values(byDay).slice(0, 15).map(d => {
         const fb = feedback.filter(f => f.client_id === d.client_id && f.session_date === d.day)
         return {
-          id: d.client_id + d.date, client_id: d.client_id, name: nameOf(d.client_id), date: d.date,
+          id: d.client_id + d.date, client_id: d.client_id, name: nameOf(d.client_id), date: d.date, kind: 'workout', refDate: d.day,
           title: fb.map(f => f.day_label).filter(Boolean).join(' + ') || 'Workout logged', body: [...new Set(d.items)].slice(0,5).join(', '),
           workout: {
             effort: fb.map(effortOf).filter(Boolean).pop() || null,
@@ -375,7 +376,7 @@ export default function CoachHome() {
       }))
     } else if (tab === 'lifestyle') {
       setFeed(dailyLogs.slice(0, 15).map(d => ({
-        id: d.client_id + d.log_date, client_id: d.client_id, name: nameOf(d.client_id), date: d.log_date,
+        id: d.client_id + d.log_date, client_id: d.client_id, name: nameOf(d.client_id), date: d.log_date, kind: 'lifestyle', refDate: d.log_date,
         title: 'Daily log', body: [d.weight ? `${d.weight} lbs` : null, d.steps ? `${d.steps.toLocaleString()} steps` : null].filter(Boolean).join(' · ') || 'Logged',
       })))
     } else {
@@ -390,12 +391,26 @@ export default function CoachHome() {
 
   useEffect(() => { load(); loadPipeline() }, [])
 
-  async function sendComment(item) {
-    if (!comment.trim()) return
-    await supabase.from('messages').insert({ sender_id: (await supabase.auth.getUser()).data.user.id, recipient_id: item.client_id, body: `Re: ${item.title} (${new Date(item.date).toLocaleDateString()}) — ${comment.trim()}` })
-    setComment(''); setOpenItem(null)
-    load()
-  }
+  // Update 201: one query for every comment thread on the visible feed cards
+  useEffect(() => {
+    const items = feed.filter(i => i.kind && i.refDate)
+    if (!items.length) { setThreads({}); return }
+    setThreads(undefined)
+    let live = true
+    supabase.from('session_comments').select('*')
+      .in('client_id', [...new Set(items.map(i => i.client_id))])
+      .in('kind', [...new Set(items.map(i => i.kind))])
+      .in('ref_date', [...new Set(items.map(i => i.refDate))])
+      .order('created_at', { ascending: true })
+      .then(({ data, error }) => {
+        if (!live) return
+        if (error) return setThreads(null)
+        const m = {}
+        for (const r of data || []) (m[`${r.client_id}|${r.kind}|${r.ref_date}`] ||= []).push(r)
+        setThreads(m)
+      })
+    return () => { live = false }
+  }, [feed])
 
   const counts = {
     exercise: clients.filter(c => statuses[c.id]?.exercise).length,
@@ -447,6 +462,16 @@ export default function CoachHome() {
                     return <span key={i} style={{ fontSize: 12, fontWeight: 600, padding: '4px 11px', borderRadius: 20, background: colors.bg, color: colors.c }}>{chip.text}</span>
                   })}
                 </div>
+                <button type="button" className="btn-ghost" aria-expanded={insightOpen === c.id} onClick={() => setInsightOpen(o => o === c.id ? null : c.id)}
+                  style={{ padding: '5px 12px', fontSize: 13, display: 'flex', alignItems: 'center', gap: 5 }}>
+                  <MessageSquare size={14} /> {insightOpen === c.id ? 'Close' : 'Comment'}
+                </button>
+                {insightOpen === c.id && (
+                  <div style={{ flexBasis: '100%', marginLeft: 0, paddingTop: 4 }}>
+                    <SessionThread me={inboxId} clientId={c.id} recipientId={c.id} kind="insights" refDate={localDateStr()}
+                      title={`Your insights (${insights[c.id].map(x => x.text).slice(0, 3).join(', ')})`} clientName={c.full_name} />
+                  </div>
+                )}
               </div>
             ))}
           </div>
@@ -706,11 +731,11 @@ export default function CoachHome() {
               </div>
               <div style={{ borderTop: '1px solid var(--line)', background: 'rgba(255,255,255,.02)', padding: '14px 20px' }}>
                 <div style={{ fontSize: 14, fontWeight: 600, borderBottom: '2px solid var(--orange)', display: 'inline-block', paddingBottom: 4, marginBottom: 10 }}>Comments</div>
-                <textarea rows={2} placeholder="Write a comment…" value={openItem === item.id ? comment : ''} onFocus={() => { if (openItem !== item.id) { setOpenItem(item.id); setComment('') } }} onChange={e => { setOpenItem(item.id); setComment(e.target.value) }} />
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 8 }}>
-                  <span className="muted" style={{ fontSize: 12 }}>Sends to {item.name?.split(' ')[0] || 'them'} as a message</span>
-                  <button className="btn" disabled={openItem !== item.id || !comment.trim()} style={{ padding: '8px 18px', fontSize: 14 }} onClick={() => sendComment(item)}>Send</button>
-                </div>
+                {threads !== undefined && (
+                  <SessionThread key={item.id + (threads ? 'on' : 'off')} me={inboxId} clientId={item.client_id} recipientId={item.client_id}
+                    kind={item.kind} refDate={item.refDate} title={item.kind === 'workout' ? item.title : 'Daily log'} clientName={item.name}
+                    initial={threads === null ? null : threads[`${item.client_id}|${item.kind}|${item.refDate}`] || []} />
+                )}
               </div>
             </div>
             )
