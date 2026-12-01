@@ -743,6 +743,7 @@ export default function CoachCheckins() {
                           {/* voice / video reply, saved on the check-in (Update 202) */}
                           <ReplyRecorder kind="audio" onSend={rec => sendMedia(c, rec)} />
                           <ReplyRecorder kind="video" onSend={rec => sendMedia(c, rec)} />
+                          <ReplyRecorder kind="screen" onSend={rec => sendMedia(c, rec)} />
                         </div>
                       </div>
                     )

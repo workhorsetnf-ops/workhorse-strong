@@ -133,3 +133,50 @@ test('client side: replies play from signed links', async () => {
   expect(el.querySelector('audio').getAttribute('src')).toBe('https://signed/c1/a.m4a')
   expect(el.querySelector('video').getAttribute('src')).toBe('https://signed/c1/v.mp4')
 })
+
+// ---------- screen recording, Loom-style ----------
+function fakeTrack() {
+  const t = { listeners: {}, stop() {}, addEventListener(e, f) { this.listeners[e] = f } }
+  return t
+}
+function fakeStream(tracks) { return { getTracks: () => tracks, getVideoTracks: () => tracks.filter(t => t.v), getAudioTracks: () => tracks.filter(t => t.a) } }
+async function mountCard(row) {
+  sb = makeSb({ checkins: [{ id: 'k1', client_id: 'c1', submitted_at: '2026-11-28T15:00:00', coach_feedback: '', feedback_media: [], form_responses: [], ...row }], messages: [], ai_replies: [] })
+  const el = document.createElement('div'); document.body.appendChild(el)
+  await act(async () => { createRoot(el).render(<MemoryRouter><CheckinFeedCard c={sb.db.checkins[0]} client={{ id: 'c1', full_name: 'Devin R' }} me="coach1" /></MemoryRouter>) })
+  return el
+}
+
+test('screen: face bubble pops out, pick a screen, browser "Stop sharing" ends it, sends as a screen recording', async () => {
+  const screenTrack = { ...fakeTrack(), v: true }
+  let pipped = false
+  globalThis.MediaStream = class { constructor(tracks) { this.tracks = tracks } getTracks() { return this.tracks } }
+  Object.defineProperty(document, 'pictureInPictureEnabled', { configurable: true, value: true })
+  HTMLVideoElement.prototype.requestPictureInPicture = async function () { pipped = true; return {} }
+  Object.defineProperty(globalThis.navigator, 'mediaDevices', { configurable: true, value: {
+    getUserMedia: async c => fakeStream(c.video ? [{ ...fakeTrack(), v: true }] : [{ ...fakeTrack(), a: true }]),
+    getDisplayMedia: async () => fakeStream([screenTrack]),
+  } })
+  const el = await mountCard()
+  await act(async () => btn(el, '🖥 Screen').click()); await tick()
+  expect(el.textContent).toContain('Entire screen')
+  await act(async () => btn(el, 'Pop out face bubble').click()); await tick()
+  expect(pipped).toBe(true)
+  await act(async () => btn(el, 'Choose screen & record').click()); await tick()
+  // the recording gets the screen video and the mic, not the camera (that's in the bubble)
+  const rec = FakeRecorder.last
+  expect(rec.mimeType).toBe('video/mp4')
+  await act(async () => screenTrack.listeners.ended()); await tick()          // browser's own Stop sharing bar
+  await act(async () => btn(el, 'Send screen recording').click()); for (let i = 0; i < 4; i++) await tick()
+  expect(sb.db.checkins[0].feedback_media[0]).toMatchObject({ kind: 'video', source: 'screen' })
+  expect(sb.db.checkins[0].coach_feedback).toBe('🎥 Video reply')
+  expect(el.textContent).toContain('Screen recording sent')
+  expect(el.querySelector('[data-reply-media]').textContent).toContain('🖥 Screen recording')
+})
+
+test('screen button is hidden where screen sharing isn\'t possible (phones)', async () => {
+  Object.defineProperty(globalThis.navigator, 'mediaDevices', { configurable: true, value: { getUserMedia: async () => fakeStream([]) } })
+  const el = await mountCard()
+  expect(btn(el, '🎥 Video')).toBeTruthy()
+  expect(btn(el, '🖥 Screen')).toBeFalsy()
+})

@@ -24,12 +24,12 @@ export default function ReplyMedia({ items }) {
       {list.map(it => (
         <div key={it.path} data-reply-media={it.kind}>
           <div className="muted" style={{ fontSize: 11.5, marginBottom: 3 }}>
-            {it.kind === 'video' ? '🎥 Video' : '🎙 Voice note'}{it.seconds ? ` · ${fmtSeconds(it.seconds)}` : ''}
+            {it.source === 'screen' ? '🖥 Screen recording' : it.kind === 'video' ? '🎥 Video' : '🎙 Voice note'}{it.seconds ? ` · ${fmtSeconds(it.seconds)}` : ''}
           </div>
           {!urls[it.path]
             ? <div className="muted" style={{ fontSize: 12.5 }}>Loading…</div>
             : it.kind === 'video'
-              ? <video src={urls[it.path]} controls playsInline preload="metadata" style={{ width: '100%', maxWidth: 420, borderRadius: 8, background: '#000' }} />
+              ? <video src={urls[it.path]} controls playsInline preload="metadata" style={{ width: '100%', maxWidth: it.source === 'screen' ? 720 : 420, borderRadius: 8, background: '#000' }} />
               : <audio src={urls[it.path]} controls preload="metadata" style={{ width: '100%', maxWidth: 420 }} />}
         </div>
       ))}

@@ -80,7 +80,7 @@ export default function CheckinFeedCard({ c, client, me, onChanged }) {
     setSentNow(s => ({ ...(s || {}), ...res.patch }))
     notifyEvent('checkin_reply', { to: c.client_id, checkin: c.id })
     coachBadgesChanged()
-    setNote({ ok: true, text: `${rec.kind === 'video' ? 'Video' : 'Voice note'} sent. ${first} sees it under their check-in.` })
+    setNote({ ok: true, text: `${rec.source === 'screen' ? 'Screen recording' : rec.kind === 'video' ? 'Video' : 'Voice note'} sent. ${first} sees it under their check-in.` })
     onChanged?.()
     return res
   }
@@ -162,6 +162,7 @@ export default function CheckinFeedCard({ c, client, me, onChanged }) {
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
           <ReplyRecorder kind="audio" onSend={sendMedia} disabled={!!busy} />
           <ReplyRecorder kind="video" onSend={sendMedia} disabled={!!busy} />
+          <ReplyRecorder kind="screen" onSend={sendMedia} disabled={!!busy} />
           <button type="button" className="btn-ghost" title="Send a photo, video or file" aria-label="Attach a file" onClick={() => fileRef.current?.click()} disabled={!!busy} style={{ padding: 7, display: 'flex' }}><Paperclip size={17} /></button>
           <input ref={fileRef} type="file" hidden onChange={e => { attach(e.target.files?.[0]); e.target.value = '' }} />
           {!replied && (aiDraft
