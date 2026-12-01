@@ -37,7 +37,16 @@ function dropPending(uid, row) {
 
 async function upsert(sb, rows) {
   try {
-    const { error } = await sb.from('workout_logs').upsert(rows.map(({ queued_at, ...r }) => r), { onConflict: UPSERT_KEY })
+    // a cleared set (Update 201) is a delete, queued the same way so it still
+    // happens if the phone had no signal when the client wiped the numbers
+    if (rows.length === 1 && rows[0]._delete) {
+      const r = rows[0]
+      const { error } = await sb.from('workout_logs').delete()
+        .eq('client_id', r.client_id).eq('exercise_id', r.exercise_id)
+        .eq('set_number', r.set_number).eq('logged_date', r.logged_date)
+      return error ? { ok: false, error } : { ok: true }
+    }
+    const { error } = await sb.from('workout_logs').upsert(rows.map(({ queued_at, _delete, ...r }) => r), { onConflict: UPSERT_KEY })
     return error ? { ok: false, error } : { ok: true }
   } catch (error) {
     return { ok: false, error } // network failures can throw instead of returning
@@ -52,6 +61,13 @@ export async function saveSet(sb, row) {
   if (res.ok) dropPending(row.client_id, row)
   else addPending(row.client_id, row)
   return res
+}
+
+// Remove one saved set: the client cleared its numbers (fixing a mistake).
+// Same queue-on-failure rule as saveSet, so an offline delete isn't lost.
+export async function deleteSet(sb, row) {
+  const { client_id, exercise_id, set_number, logged_date } = row
+  return saveSet(sb, { client_id, exercise_id, set_number, logged_date, _delete: true })
 }
 
 // Try everything still waiting. Returns how many are left.
@@ -75,6 +91,9 @@ export function flushPending(sb, uid) {
 export function withPending(serverRows, pendingRows) {
   const k = r => `${r.exercise_id}|${r.set_number}`
   const out = new Map((serverRows || []).map(r => [k(r), r]))
-  for (const p of pendingRows || []) out.set(k(p), { ...(out.get(k(p)) || {}), ...p })
+  for (const p of pendingRows || []) {
+    if (p._delete) out.delete(k(p))   // cleared on the phone, not sent yet
+    else out.set(k(p), { ...(out.get(k(p)) || {}), ...p })
+  }
   return [...out.values()]
 }

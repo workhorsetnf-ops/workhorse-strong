@@ -66,7 +66,8 @@ export default function ClientCalendar() {
   const selDate = selected ? new Date(y, m, selected) : null
 
   function openWorkout(s) {
-    navigate('/app/training', { state: { targetBlockId: s.block_id, targetWeek: s.wk, targetDayNumber: s.day_number, targetDayId: s.id } })
+    // the date goes too, so a past session opens on what was logged that day (Update 201)
+    navigate('/app/training', { state: { targetBlockId: s.block_id, targetWeek: s.wk, targetDayNumber: s.day_number, targetDayId: s.id, targetDate: selDate ? localDateStr(selDate) : undefined } })
   }
 
   return (

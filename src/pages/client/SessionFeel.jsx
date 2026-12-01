@@ -41,8 +41,8 @@ export function EffortOptions({ value, onChange }) {
   )
 }
 
-export default function SessionFeel({ profile, day, logged }) {
-  const date = localDateStr()
+export default function SessionFeel({ profile, day, logged, date: forDate }) {
+  const date = forDate || localDateStr()   // a past day when they're fixing an old workout (Update 201)
   const [row, setRow] = useState(undefined)   // undefined = loading, null = not answered
   const [effort, setEffort] = useState(null)
   const [minutes, setMinutes] = useState('')

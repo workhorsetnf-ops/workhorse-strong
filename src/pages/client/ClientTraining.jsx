@@ -11,7 +11,7 @@ import RestTimer from '../../lib/RestTimer'
 import IntervalTimer from '../../lib/IntervalTimer'
 import PlateCalc from '../../lib/PlateCalc'
 import TrainingDays from '../../components/TrainingDays'
-import { saveSet, flushPending, readPending, withPending } from '../../lib/saveQueue'
+import { saveSet, deleteSet, flushPending, readPending, withPending } from '../../lib/saveQueue'
 import { CONDITIONING_COLOR, LIFESTYLE_COLOR, trackColor, programWeekDates, scheduledDate, effectiveDate, loadProgramSchedule, sessionsOnDate, workUnit, UNIT_LABEL, secondsToUnit } from '../../lib/conditioning'
 import { eventAdvice, eventIcons } from '../../lib/clientEvents'
 import { bestOf, prFor, nameKey } from '../../lib/prs'
@@ -83,6 +83,32 @@ export function buildLastSession(logs, today) {
     if (!sets[l.set_number]) sets[l.set_number] = { weight: l.weight || '', reps: l.reps || '', rir: l.rir || '' }
   }
   return out
+}
+
+// Which date a session's sets belong to (Update 201), so a client can go back
+// into a workout and fix what they logged.
+//   picked   — a date they tapped on a calendar (may be in the past), or null
+//   today    — local today
+//   logDates — dates that already have sets logged for this session's exercises
+// A tapped past date wins, snapping to the day it was actually logged that week
+// if it was done on a different day. Opened normally (no date): today, unless
+// nothing is logged today and it was already logged earlier this week, which
+// means they're coming back to fix it.
+export function pickSessionDate({ picked, today, logDates, addDays }) {
+  const dates = [...new Set(logDates || [])].filter(d => d && d <= today).sort()
+  const weekOf = d => { const dt = new Date(d + 'T00:00:00'); const mon = addDays(d, -((dt.getDay() + 6) % 7)); return [mon, addDays(mon, 6)] }
+  if (picked && picked < today) {
+    if (dates.includes(picked)) return picked
+    const [mon, sun] = weekOf(picked)
+    const near = dates.filter(d => d >= mon && d <= sun)
+      .sort((a, b) => Math.abs(Date.parse(a) - Date.parse(picked)) - Math.abs(Date.parse(b) - Date.parse(picked)))
+    return near[0] || picked
+  }
+  if (picked) return today   // tapped today (or a future day) on purpose
+  if (dates.includes(today)) return today
+  const [mon] = weekOf(today)
+  const earlier = dates.filter(d => d >= mon && d < today)
+  return earlier.length ? earlier[earlier.length - 1] : today
 }
 
 // More weight than last time, or the same weight for more reps.
@@ -214,6 +240,12 @@ export default function ClientTraining() {
   const [saved, setSaved] = useState(false)
   const [savingSets, setSavingSets] = useState(new Set()) // exerciseId-setNumber currently being auto-saved
   const [pendingSets, setPendingSets] = useState(new Set()) // saved on the phone, not on the server yet (Update 165)
+  // the date these sets are logged under (Update 201): today, or a past day the
+  // client went back into to fix. Every save, swap, missed mark and rating uses it.
+  const [sessionDate, setSessionDate] = useState(todayStr)
+  const pickedDate = useRef(null)      // a date tapped on a calendar, read once by the loader below
+  const loaded = useRef({ ids: [], init: {}, logs: [] })
+  const fixingPast = sessionDate < todayStr()
 
   // debounce timers for auto-save, keyed per set (or per conditioning result)
   const saveTimers = useRef({})
@@ -272,10 +304,10 @@ export default function ClientTraining() {
   // what was marked Missed today comes back when the session is reopened (Update 190)
   useEffect(() => {
     if (!profile || !activeDay || !baseExercises.length) return
-    supabase.from('exercise_missed').select('exercise_id').eq('client_id', profile.id).eq('missed_date', todayStr())
+    supabase.from('exercise_missed').select('exercise_id').eq('client_id', profile.id).eq('missed_date', sessionDate)
       .in('exercise_id', baseExercises.map(e => e.id))
-      .then(({ data, error }) => { if (!error && data?.length) setMissed(new Set(data.map(r => r.exercise_id))) })
-  }, [activeDay?.id, baseExercises.length])
+      .then(({ data, error }) => { if (!error) setMissed(new Set((data || []).map(r => r.exercise_id))) })
+  }, [activeDay?.id, baseExercises.length, sessionDate])
   // a one-off workout the coach added (Update 190) isn't in any program block: open it by id
   useEffect(() => {
     const t = location.state || {}
@@ -514,14 +546,14 @@ export default function ClientTraining() {
     const on = !missed.has(ex.id)
     setMissed(m => { const n = new Set(m); if (on) n.add(ex.id); else n.delete(ex.id); return n })
     if (!profile) return
-    const key = { client_id: profile.id, exercise_id: ex.id, missed_date: todayStr() }
+    const key = { client_id: profile.id, exercise_id: ex.id, missed_date: sessionDate }
     if (on) await supabase.from('exercise_missed').upsert(key, { onConflict: 'client_id,exercise_id,missed_date' })
     else await supabase.from('exercise_missed').delete().eq('client_id', profile.id).eq('exercise_id', ex.id).eq('missed_date', key.missed_date)
   }
   // ticking it Completed un-misses it
   function clearMissed(ex) {
     if (!missed.has(ex.id) || !profile) return
-    supabase.from('exercise_missed').delete().eq('client_id', profile.id).eq('exercise_id', ex.id).eq('missed_date', todayStr()).then(() => {})
+    supabase.from('exercise_missed').delete().eq('client_id', profile.id).eq('exercise_id', ex.id).eq('missed_date', sessionDate).then(() => {})
   }
 
   // In focus mode, ticking a set starts the rest timer — but in a superset only
@@ -675,6 +707,7 @@ export default function ClientTraining() {
     const t = location.state || {}
     if (t.targetDayId) {
       autoOpened.current = true
+      if (t.targetDate) pickedDate.current = t.targetDate
       if (t.targetBlockId && t.targetBlockId !== block.id) {
         const nb = allBlocks.find(b => b.id === t.targetBlockId)
         if (!nb) return
@@ -709,9 +742,9 @@ export default function ClientTraining() {
   }, [profile?.id])
   useEffect(() => {
     if (!profile) return
-    supabase.from('exercise_swaps').select('*').eq('client_id', profile.id).eq('swap_date', todayStr())
+    supabase.from('exercise_swaps').select('*').eq('client_id', profile.id).eq('swap_date', sessionDate)
       .then(({ data, error }) => { if (!error) setSwaps(Object.fromEntries((data || []).map(w => [w.exercise_id, w]))) })
-  }, [profile?.id, activeDay?.id])
+  }, [profile?.id, activeDay?.id, sessionDate])
   useEffect(() => {
     if (!profile) return
     supabase.from('exercise_block_swaps').select('*').eq('client_id', profile.id)
@@ -726,11 +759,11 @@ export default function ClientTraining() {
       setBlockSwaps(m => ({ ...m, [ex.id]: base }))
       setSwaps(m => { const n = { ...m }; delete n[ex.id]; return n })
       const { error } = await supabase.from('exercise_block_swaps').upsert(base, { onConflict: 'client_id,exercise_id' })
-      await supabase.from('exercise_swaps').delete().eq('client_id', profile.id).eq('exercise_id', ex.id).eq('swap_date', todayStr())
+      await supabase.from('exercise_swaps').delete().eq('client_id', profile.id).eq('exercise_id', ex.id).eq('swap_date', sessionDate)
       if (error) alert('Swap shows for now but wasn’t saved: ' + error.message)
       return
     }
-    const row = { ...base, swap_date: todayStr() }
+    const row = { ...base, swap_date: sessionDate }
     setSwaps(m => ({ ...m, [ex.id]: row }))
     const { error } = await supabase.from('exercise_swaps').upsert(row, { onConflict: 'client_id,exercise_id,swap_date' })
     if (error) alert('Swap shows for now but wasn’t saved: ' + error.message)
@@ -740,7 +773,7 @@ export default function ClientTraining() {
     const drop = m => { const n = { ...m }; delete n[ex.id]; return n }
     setSwaps(drop); setBlockSwaps(drop); setSwapFor(null)
     await Promise.all([
-      supabase.from('exercise_swaps').delete().eq('client_id', profile.id).eq('exercise_id', ex.id).eq('swap_date', todayStr()),
+      supabase.from('exercise_swaps').delete().eq('client_id', profile.id).eq('exercise_id', ex.id).eq('swap_date', sessionDate),
       supabase.from('exercise_block_swaps').delete().eq('client_id', profile.id).eq('exercise_id', ex.id),
     ])
   }
@@ -772,50 +805,28 @@ export default function ClientTraining() {
         setResults({})
         setDoneSets(new Set())
         const ids = (data || []).map(ex => ex.id)
+        const picked = pickedDate.current
+        pickedDate.current = null
+        loaded.current = { ids, init, logs: [] }
+        if (!ids.length) { setLastSession({}); setHistory({}); setSessionDate(todayStr()); return }
 
-        // last session per exercise, set by set: the newest day before today that
-        // has anything logged, and every set from that day. Older rows from before
+        // Every set ever logged for these exercises, newest first. It gives
+        // "last session" / history, and tells us which date this session's sets
+        // belong to: a client coming back to fix a workout lands on the day it
+        // was logged, not on a blank today (Update 201). Older rows from before
         // logged_date existed fall back to the date part of logged_at.
-        if (ids.length) {
-          supabase.from('workout_logs').select('exercise_id, set_number, weight, reps, rir, logged_date, logged_at')
-            .eq('client_id', profile.id).in('exercise_id', ids)
-            .order('logged_at', { ascending: false }).limit(600)
-            .then(({ data: logs }) => {
-              setLastSession(buildLastSession(logs || [], todayStr()))
-              setHistory(buildHistory(logs || [], todayStr(), 3))
+        supabase.from('workout_logs').select('exercise_id, set_number, weight, reps, rir, logged_date, logged_at')
+          .eq('client_id', profile.id).in('exercise_id', ids)
+          .order('logged_at', { ascending: false }).limit(600)
+          .then(({ data: logs }) => {
+            loaded.current.logs = logs || []
+            const waiting = readPending(profile.id).filter(r => !r._delete && ids.includes(r.exercise_id))
+            const date = pickSessionDate({
+              picked, today: todayStr(), addDays: addDaysStr,
+              logDates: [...(logs || []).filter(l => l.weight || l.reps).map(logDate), ...waiting.map(r => r.logged_date)],
             })
-        } else { setLastSession({}); setHistory({}) }
-
-        // rehydrate anything ALREADY saved for TODAY — so switching away and back
-        // shows what was actually saved, not a blank form
-        if (ids.length) {
-          supabase.from('workout_logs').select('exercise_id, set_number, weight, reps, rir, result_text')
-            .eq('client_id', profile.id).eq('logged_date', todayStr()).in('exercise_id', ids)
-            .then(({ data: serverLogs }) => {
-              // anything still waiting on the phone wins: it's newer (Update 165)
-              const waiting = readPending(profile.id).filter(r => r.logged_date === todayStr() && ids.includes(r.exercise_id))
-              const todayLogs = withPending(serverLogs || [], waiting)
-              if (!todayLogs?.length) return
-              setLog(prev => {
-                const next = { ...prev }
-                for (const row of todayLogs) {
-                  if (!next[row.exercise_id]) continue
-                  const idx = row.set_number - 1
-                  if (idx >= 0 && idx < next[row.exercise_id].length) {
-                    next[row.exercise_id] = next[row.exercise_id].map((s, j) =>
-                      j === idx ? { weight: row.weight || '', reps: row.reps || '', rir: row.rir || '' } : s)
-                  }
-                }
-                return next
-              })
-              // anything already saved today counts as done, so the ticks survive a refresh
-              setDoneSets(new Set(todayLogs.filter(r => r.weight || r.reps).map(r => `${r.exercise_id}-${r.set_number}`)))
-              const resultsInit = {}
-              for (const row of todayLogs) if (row.result_text) resultsInit[row.exercise_id] = row.result_text
-              if (Object.keys(resultsInit).length) setResults(r => ({ ...r, ...resultsInit }))
-            })
-        }
-
+            openSessionDate(date)
+          })
         if (ids.length) {
           supabase.from('exercise_comments').select('exercise_id').in('exercise_id', ids)
             .then(({ data }) => {
@@ -830,6 +841,47 @@ export default function ClientTraining() {
         }
       })
   }, [activeDay, week])
+
+  // Show the sets saved for `date` (and anything still waiting on the phone for
+  // it), with "last time" / history counted from the day before it.
+  function openSessionDate(date) {
+    const { ids, init, logs } = loaded.current
+    setSessionDate(date)
+    setLog(init)
+    setResults({})
+    setDoneSets(new Set())
+    setLastSession(buildLastSession(logs, date))
+    setHistory(buildHistory(logs, date, 3))
+    if (!ids.length) return
+    supabase.from('workout_logs').select('exercise_id, set_number, weight, reps, rir, result_text')
+      .eq('client_id', profile.id).eq('logged_date', date).in('exercise_id', ids)
+      .then(({ data: serverLogs }) => {
+        if (loaded.current.ids !== ids) return   // they've moved on to another workout
+        // anything still waiting on the phone wins: it's newer (Update 165)
+        const waiting = readPending(profile.id).filter(r => r.logged_date === date && ids.includes(r.exercise_id))
+        const dayLogs = withPending(serverLogs || [], waiting)
+        if (!dayLogs?.length) return
+        setLog(prev => {
+          const next = { ...prev }
+          for (const row of dayLogs) {
+            if (!next[row.exercise_id]) continue
+            const idx = row.set_number - 1
+            if (idx < 0) continue
+            // a set logged beyond what's programmed (an extra set) still shows, so it can be fixed
+            const rows = [...next[row.exercise_id]]
+            while (rows.length <= idx) rows.push({ weight: '', reps: '', rir: '' })
+            rows[idx] = { weight: row.weight ?? '', reps: row.reps ?? '', rir: row.rir ?? '' }
+            next[row.exercise_id] = rows
+          }
+          return next
+        })
+        // anything already saved counts as done, so the ticks survive a refresh
+        setDoneSets(new Set(dayLogs.filter(r => r.weight || r.reps).map(r => `${r.exercise_id}-${r.set_number}`)))
+        const resultsInit = {}
+        for (const row of dayLogs) if (row.result_text) resultsInit[row.exercise_id] = row.result_text
+        if (Object.keys(resultsInit).length) setResults(r => ({ ...r, ...resultsInit }))
+      })
+  }
 
   async function openExerciseComments(exId) {
     if (openComments === exId) { setOpenComments(null); return }
@@ -860,18 +912,27 @@ export default function ClientTraining() {
   function autoSaveSet(exId, setNumber, s, exerciseName) {
     const key = `${exId}-${setNumber}`
     const track = sessionTrack
+    const date = sessionDate
     clearTimeout(saveTimers.current[key])
     saveTimers.current[key] = setTimeout(async () => {
-      if (!s.weight && !s.reps) return // nothing worth saving yet
       setSavingSets(prev => new Set(prev).add(key))
-      const res = await saveSet(supabase, {
-        client_id: profile.id, exercise_id: exId, exercise_name: exerciseName,
-        set_number: setNumber, weight: toNum(s.weight), reps: toNum(s.reps), rir: toNum(s.rir),
-        logged_date: todayStr(), session_track: track,
-      })
+      // weight AND reps wiped = take the set off the log (fixing a mistake, Update 201)
+      const res = (!s.weight && !s.reps)
+        ? await deleteSet(supabase, { client_id: profile.id, exercise_id: exId, set_number: setNumber, logged_date: date })
+        : await saveSet(supabase, {
+          client_id: profile.id, exercise_id: exId, exercise_name: exerciseName,
+          set_number: setNumber, weight: toNum(s.weight), reps: toNum(s.reps), rir: toNum(s.rir),
+          logged_date: date, session_track: track,
+        })
       setSavingSets(prev => { const n = new Set(prev); n.delete(key); return n })
       markPending(key, !res.ok)
-      if (res.ok && track !== 'conditioning') checkPr(key, exerciseName, s).catch(() => {})
+      if (!s.weight && !s.reps) {
+        setDoneSets(prev => { if (!prev.has(key)) return prev; const n = new Set(prev); n.delete(key); return n })
+        setPrSets(m => { if (!(key in m)) return m; const n = { ...m }; delete n[key]; return n })
+        return
+      }
+      // PRs are for today's lifting, not for corrections to an old session
+      if (res.ok && track !== 'conditioning' && date === todayStr()) checkPr(key, exerciseName, s).catch(() => {})
     }, 900)
   }
 
@@ -899,15 +960,18 @@ export default function ClientTraining() {
   function autoSaveResult(exId, value, exerciseName) {
     const key = `result-${exId}`
     const track = sessionTrack
+    const date = sessionDate
     clearTimeout(saveTimers.current[key])
     saveTimers.current[key] = setTimeout(async () => {
-      if (!value?.toString().trim()) return
       setSavingSets(prev => new Set(prev).add(key))
-      const res = await saveSet(supabase, {
-        client_id: profile.id, exercise_id: exId, exercise_name: exerciseName,
-        set_number: 1, result_text: value.toString().trim(),
-        logged_date: todayStr(), session_track: track,
-      })
+      const text = (value ?? '').toString().trim()
+      const res = !text
+        ? await deleteSet(supabase, { client_id: profile.id, exercise_id: exId, set_number: 1, logged_date: date })
+        : await saveSet(supabase, {
+          client_id: profile.id, exercise_id: exId, exercise_name: exerciseName,
+          set_number: 1, result_text: text,
+          logged_date: date, session_track: track,
+        })
       setSavingSets(prev => { const n = new Set(prev); n.delete(key); return n })
       markPending(`${exId}-1`, !res.ok)
     }, 900)
@@ -927,7 +991,7 @@ export default function ClientTraining() {
         if (s.weight || s.reps) rows.push({
           client_id: profile.id, exercise_id: ex.id, exercise_name: ex.name,
           set_number: i + 1, weight: toNum(s.weight), reps: toNum(s.reps), rir: toNum(s.rir),
-          logged_date: todayStr(), session_track: sessionTrack,
+          logged_date: sessionDate, session_track: sessionTrack,
         })
       })
     }
@@ -935,7 +999,7 @@ export default function ClientTraining() {
       if (ex.kind === 'conditioning' && (results[ex.id] || '').toString().trim()) {
         rows.push({
           client_id: profile.id, exercise_id: ex.id, exercise_name: ex.name, set_number: 1,
-          result_text: results[ex.id].toString().trim(), logged_date: todayStr(), session_track: sessionTrack,
+          result_text: results[ex.id].toString().trim(), logged_date: sessionDate, session_track: sessionTrack,
         })
       }
     }
@@ -1393,7 +1457,7 @@ export default function ClientTraining() {
       async function submit() {
         if (!effortPick) return
         setEffortErr('saving')
-        const { error } = await saveFeedback(profile, activeDay, { effort: effortPick, minutes: effortMins })
+        const { error } = await saveFeedback(profile, activeDay, { effort: effortPick, minutes: effortMins }, sessionDate)
         if (error) return setEffortErr('Could not save: ' + error.message)
         setEffortErr(''); setScreen('done')
       }
@@ -1732,6 +1796,8 @@ export default function ClientTraining() {
           onClick={() => setAwayMode(!awayMode)} title="Traveling / no equipment">✈️</button>
         <button className={daysOpen ? 'btn' : 'btn-ghost'} style={{ padding: '10px 14px', fontSize: 12.5 }}
           onClick={() => setDaysOpen(!daysOpen)} title="Pick which days you train">🗓 My days</button>
+        <button className="btn-ghost" style={{ padding: '10px 14px', fontSize: 12.5 }}
+          onClick={() => { setAwayMode(false); setCalMode(true) }} title="Go back into a past workout and fix what you logged">✎ Fix a past workout</button>
         {activeDay && !calMode && !awayMode && (
           <button className="btn-ghost" style={{ padding: '10px 14px', fontSize: 12.5 }}
             onClick={() => setViewMode(viewMode === 'focus' ? 'list' : 'focus')}
@@ -1771,6 +1837,16 @@ export default function ClientTraining() {
         )
       })()}
       </>}
+
+      {!calMode && !awayMode && activeDay && fixingPast && (
+        <div className="card" role="status" style={{ padding: '10px 12px', borderLeft: '3px solid var(--orange)', display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+          <span style={{ flex: 1, fontSize: 13.5 }}>
+            <strong>✎ Editing {new Date(sessionDate + 'T00:00:00').toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' })}.</strong>{' '}
+            <span className="muted">Changes save to that day. Clear a set's weight and reps to remove it.</span>
+          </span>
+          <button className="btn-ghost" style={{ padding: '6px 12px', fontSize: 12.5 }} onClick={() => openSessionDate(todayStr())}>Log it as today instead</button>
+        </div>
+      )}
 
       {!calMode && !awayMode && activeDay && showList && (() => {
         const total = exercises.filter(e => e.kind !== 'conditioning').reduce((n, e) => n + (log[e.id] || []).length, 0)
@@ -1855,6 +1931,7 @@ export default function ClientTraining() {
                               setDays(nd || [])
                               setRotations(nr || [])
                             }
+                            pickedDate.current = localDateStr(new Date(y, m, dayNum))
                             setWeek(d.wk); setActiveDay(d); setCalMode(false)
                           }}
                           title={d.day_label}
@@ -1869,7 +1946,7 @@ export default function ClientTraining() {
               })}
             </div>
             <p className="muted" style={{ fontSize: 11.5, marginTop: 8 }}>
-              <span style={{ color: 'var(--orange-hot)', fontWeight: 800 }}>■</span> Training · <span style={{ color: CONDITIONING_COLOR, fontWeight: 800 }}>■</span> Conditioning · <span style={{ color: LIFESTYLE_COLOR, fontWeight: 800 }}>■</span> Lifestyle — tap a session to open it. ↪ = moved
+              <span style={{ color: 'var(--orange-hot)', fontWeight: 800 }}>■</span> Training · <span style={{ color: CONDITIONING_COLOR, fontWeight: 800 }}>■</span> Conditioning · <span style={{ color: LIFESTYLE_COLOR, fontWeight: 800 }}>■</span> Lifestyle — tap a session to open it, including a past one to fix what you logged. ↪ = moved
             </p>
           </div>
         )
@@ -1921,7 +1998,7 @@ export default function ClientTraining() {
       )}
 
       {!calMode && !awayMode && activeDay && showList && exercises.length > 0 && (activeDay.track || 'exercise') !== 'lifestyle' && (
-        <SessionFeel profile={profile} day={activeDay} logged={anyLogged} />
+        <SessionFeel profile={profile} day={activeDay} logged={anyLogged} date={sessionDate} />
       )}
       {/* Update 201: anything the coach said about today's session, right under it */}
       {!calMode && !awayMode && activeDay && showList && exercises.length > 0 && profile?.id && (
