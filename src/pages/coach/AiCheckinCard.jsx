@@ -7,6 +7,9 @@ import { callApi, notifyEvent } from '../../lib/push'
 import { useAuth } from '../../context/AuthContext'
 import { checkinFacts } from '../../lib/aiCheckin'
 import { coachBadgesChanged } from '../../lib/coachBadges'
+import ReplyRecorder from '../../lib/ReplyRecorder'
+import ReplyMedia from '../../lib/ReplyMedia'
+import { sendReplyMedia } from '../../lib/checkinMedia'
 
 export default function AiCheckinCard({ profile, review, checkin, weekStart, onFeedbackSaved }) {
   const { profile: me } = useAuth()
@@ -14,8 +17,22 @@ export default function AiCheckinCard({ profile, review, checkin, weekStart, onF
   const [draft, setDraft] = useState(checkin?.ai_summary?.reply || '')
   const [busy, setBusy] = useState('')
   const [note, setNote] = useState(null)
+  const [media, setMedia] = useState(checkin?.feedback_media || [])
 
-  useEffect(() => { setAi(checkin?.ai_summary || null); setDraft(checkin?.ai_summary?.reply || ''); setNote(null) }, [checkin?.id, weekStart])
+  useEffect(() => { setAi(checkin?.ai_summary || null); setDraft(checkin?.ai_summary?.reply || ''); setNote(null); setMedia(checkin?.feedback_media || []) }, [checkin?.id, weekStart])
+
+  // voice / video / screen reply, saved on the check-in (Update 202)
+  async function sendMedia(rec) {
+    setNote(null)
+    const res = await sendReplyMedia(supabase, { ...checkin, client_id: checkin.client_id || profile?.id }, rec)
+    if (res.error) return res
+    setMedia(res.patch.feedback_media)
+    notifyEvent('checkin_reply', { to: checkin.client_id || profile?.id, checkin: checkin.id })
+    coachBadgesChanged()
+    if (res.patch.coach_feedback) onFeedbackSaved?.(res.patch.coach_feedback)
+    setNote({ ok: true, text: `${rec.source === 'screen' ? 'Screen recording' : rec.kind === 'video' ? 'Video' : 'Voice note'} sent. They see it under their check-in.` })
+    return res
+  }
 
   async function run(refresh = false) {
     setBusy('ai'); setNote(null)
@@ -96,6 +113,17 @@ export default function AiCheckinCard({ profile, review, checkin, weekStart, onF
               <MessageCircle size={14} /> {busy === 'msg' ? 'Sending…' : 'Send as message'}</button>
           </div>
         </>
+      )}
+      {checkin && (
+        <div data-record-reply style={{ borderTop: '1px solid var(--line)', paddingTop: 10 }}>
+          <div className="eyebrow" style={{ marginBottom: 6 }}>Or reply with a recording</div>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'flex-start' }}>
+            <ReplyRecorder kind="audio" onSend={sendMedia} disabled={!!busy} />
+            <ReplyRecorder kind="video" onSend={sendMedia} disabled={!!busy} />
+            <ReplyRecorder kind="screen" onSend={sendMedia} disabled={!!busy} />
+          </div>
+          <ReplyMedia items={media} />
+        </div>
       )}
       {note && <p style={{ fontSize: 13, color: note.ok ? 'var(--green)' : 'var(--red)', margin: 0 }}>{note.text}</p>}
       <VoiceGuide />

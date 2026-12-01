@@ -5,9 +5,11 @@ import { Link } from 'react-router-dom'
 import { MessageCircle, LineChart, ClipboardCheck, StickyNote, ListChecks, Gauge, Target, CalendarClock, Dumbbell, UserCog, Check, Trash2, Pencil, ExternalLink, Plus } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
 import ReplyMedia from '../../lib/ReplyMedia'
-import { asList, isMediaLabel } from '../../lib/checkinMedia'
-import { useAuth } from '../../context/AuthContext'
+import ReplyRecorder from '../../lib/ReplyRecorder'
+import { asList, isMediaLabel, sendReplyMedia } from '../../lib/checkinMedia'
 import { notifyEvent } from '../../lib/push'
+import { coachBadgesChanged } from '../../lib/coachBadges'
+import { useAuth } from '../../context/AuthContext'
 import { localDateStr } from '../../lib/weeks'
 import { EQUIPMENT, toggleEquipment } from '../../lib/clientRx'
 import { GOAL_OPTIONS, toggleGoal, templateToNotes } from '../../lib/workspace'
@@ -116,6 +118,14 @@ function CheckinList({ client }) {
   useEffect(() => {
     supabase.from('checkins').select('*').eq('client_id', client.id).order('submitted_at', { ascending: false }).limit(20).then(({ data }) => setRows(data || []))
   }, [client.id])
+  async function sendMedia(c, rec) {
+    const res = await sendReplyMedia(supabase, c, rec)
+    if (res.error) return res
+    setRows(list => list.map(x => (x.id === c.id ? { ...x, ...res.patch } : x)))
+    notifyEvent('checkin_reply', { to: c.client_id, checkin: c.id })
+    coachBadgesChanged()
+    return res
+  }
   if (rows === null) return <span className="muted">Loading…</span>
   if (!rows.length) return <p className="muted">No check-ins yet.</p>
   return (
@@ -137,6 +147,12 @@ function CheckinList({ client }) {
               {c.coach_feedback && <div><span className="muted">Your reply</span>
                 {!(isMediaLabel(c.coach_feedback) && asList(c.feedback_media).length) && <div style={{ whiteSpace: 'pre-wrap' }}>{c.coach_feedback}</div>}
                 <ReplyMedia items={c.feedback_media} /></div>}
+              {/* reply with a recording right here (Update 202) */}
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'flex-start', marginTop: 4 }}>
+                <ReplyRecorder kind="audio" onSend={rec => sendMedia(c, rec)} />
+                <ReplyRecorder kind="video" onSend={rec => sendMedia(c, rec)} />
+                <ReplyRecorder kind="screen" onSend={rec => sendMedia(c, rec)} />
+              </div>
             </div>
           )}
         </div>
