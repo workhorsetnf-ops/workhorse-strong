@@ -3,16 +3,19 @@
 // Documents, Assessments, Metrics, Goals, Training Schedule, Equipment,
 // Profile) that slides a panel out next to it; keyboard letters open them too.
 // Right: a full month calendar with every session written out inside its day:
-// green = trained, red = missed, orange = coming up. "+ Add" on any day makes a
-// one-off workout for just this client. On a phone the rail becomes a row of
+// green = trained, red = missed, orange = coming up. "+" on any day opens the
+// CoachRx-style day menu (Update 204): Assign program (starting that day),
+// Rest day (skip what's scheduled, so it isn't missed), New workout (a one-off
+// for just this client) and Paste (a copied session onto that day).
+// Every session card has a Copy button for Paste. On a phone the rail becomes a row of
 // chips and the calendar becomes the existing Day view.
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
-import { ArrowLeft, ChevronLeft, ChevronRight, Plus, Check, X, Dumbbell, HeartPulse, ClipboardList } from 'lucide-react'
+import { ArrowLeft, ChevronLeft, ChevronRight, Plus, Check, X, Dumbbell, HeartPulse, ClipboardList, Copy, ClipboardPaste, FilePlus, Footprints, CalendarPlus, Undo2 } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
-import { localDateStr, logDate, WEEKDAY_SHORT } from '../../lib/weeks'
+import { localDateStr, logDate, WEEKDAY_SHORT, weekdayNumber } from '../../lib/weeks'
 import { addDays } from '../../lib/dashboard'
-import { CONDITIONING_COLOR, loadProgramSchedule, sessionsOnDate } from '../../lib/conditioning'
+import { CONDITIONING_COLOR, loadProgramSchedule, sessionsOnDate, scheduledSessions, skippedOn } from '../../lib/conditioning'
 import { rxGroups, sessionStreak, dateRange, exerciseMark } from '../../lib/clientRx'
 import { rxLine } from '../client/DailyRx'
 import Avatar from '../Avatar'
@@ -116,6 +119,10 @@ function MonthView({ clientId }) {
   const [data, setData] = useState(null)
   const [exByDay, setExByDay] = useState({})
   const [adding, setAdding] = useState(null)   // ymd
+  const [menuFor, setMenuFor] = useState(null) // ymd with the day menu open
+  const [assigning, setAssigning] = useState(null) // ymd
+  const [clip, setClip] = useState(null)       // a copied session { s, label }
+  const [flash, setFlash] = useState(null)
   const [reload, setReload] = useState(0)
   const weeks = useMemo(() => monthGrid(ym), [ym])
   const first = weeks[0][0], last = weeks[weeks.length - 1][6]
@@ -145,6 +152,49 @@ function MonthView({ clientId }) {
   }, [clientId, ym, reload])
 
   const sessionsFor = d => (data?.schedule ? sessionsOnDate(d, data.schedule, data.moves) : [])
+  const skippedFor = d => (data?.schedule ? skippedOn(d, scheduledSessions(d, data.schedule), data.moves) : [])
+  const refresh = () => { setExByDay({}); setReload(n => n + 1) }
+  const say = text => { setFlash(text); setTimeout(() => setFlash(f => (f === text ? null : f)), 3500) }
+
+  // Rest day: everything scheduled that day is skipped (not missed). Undo puts it back.
+  async function restDay(d) {
+    setMenuFor(null)
+    const list = sessionsFor(d).filter(s => !s.oneOff && !s.movedFrom && (s.track || 'exercise') !== 'lifestyle')
+    const oneOffs = sessionsFor(d).filter(s => s.oneOff)
+    if (!list.length && !oneOffs.length) return say('Nothing scheduled that day, so it’s already a rest day.')
+    if (oneOffs.length && !confirm(`Delete the one-off workout${oneOffs.length > 1 ? 's' : ''} on this day (${oneOffs.map(s => s.day_label).join(', ')})?`)) return
+    for (const s of oneOffs) await supabase.from('program_days').delete().eq('id', s.id)
+    if (list.length) {
+      const { error } = await supabase.from('session_moves').upsert(
+        list.map(s => ({ client_id: clientId, day_id: s.id, from_date: d, to_date: d, skipped: true })), { onConflict: 'client_id,day_id,from_date' })
+      if (error) return say(/skipped/.test(error.message) ? 'Run the Update 204 migration in Supabase first.' : 'Couldn’t set the rest day: ' + error.message)
+    }
+    refresh(); say('Rest day set. Nothing that day counts as missed.')
+  }
+  async function undoRest(d, s) {
+    await supabase.from('session_moves').delete().eq('client_id', clientId).eq('day_id', s.id).eq('from_date', d)
+    refresh()
+  }
+
+  // Paste: a copy of the session as a one-off on that day, exercises and all
+  async function paste(d) {
+    setMenuFor(null)
+    if (!clip) return
+    const src = clip.s
+    const { data: day, error } = await supabase.from('program_days').insert({
+      client_id: clientId, on_date: d, day_label: src.day_label || 'Workout', day_number: weekdayNumber(d), track: src.track || 'exercise',
+      warmup: src.warmup || '', cooldown: src.cooldown || '', position: 0, program_id: null, block_id: null,
+    }).select().single()
+    if (error) return say(/client_id|on_date|program_id/.test(error.message) ? 'Run the Update 190 migration in Supabase first.' : 'Couldn’t paste: ' + error.message)
+    const { data: exs } = await supabase.from('program_exercises').select('*').eq('day_id', src.id).order('position')
+    if (exs?.length) {
+      // eslint-disable-next-line no-unused-vars
+      const rows = exs.map(({ id, created_at, day_id, ...rest }) => ({ ...rest, day_id: day.id }))
+      const { error: e2 } = await supabase.from('program_exercises').insert(rows)
+      if (e2) { await supabase.from('program_days').delete().eq('id', day.id); return say('Couldn’t paste the exercises: ' + e2.message) }
+    }
+    refresh(); say(`Pasted “${src.day_label}” on ${md(d, { weekday: 'short', month: 'short', day: 'numeric' })}.`)
+  }
   const byDate = useMemo(() => Object.fromEntries(weeks.flat().map(d => [d, sessionsFor(d)])), [data, weeks])
 
   // exercises for every program day showing this month
@@ -211,15 +261,35 @@ function MonthView({ clientId }) {
             <div key={d} className={`cw-day${out ? ' out' : ''}${d === today ? ' today' : ''}`} data-date={d}>
               <div className="cw-dayhead">
                 {tab === 'exercise' && !ss.length && <span className="muted" style={{ fontSize: 11.5, border: '1px solid var(--line)', borderRadius: 999, padding: '0 6px' }}>{loggedDays.has(d) ? 'trained' : 'rest'}</span>}
-                {tab === 'exercise' && <button type="button" className="cw-add" onClick={() => setAdding(d)} aria-label={`Add a workout on ${d}`}><Plus size={12} /> Add</button>}
+                {tab === 'exercise' && <button type="button" className="cw-add" onClick={() => setMenuFor(f => (f === d ? null : d))} aria-expanded={menuFor === d} aria-label={`Options for ${d}`}><Plus size={12} /> Add</button>}
                 <Link className="cw-date" to={`/coach/day/${clientId}?date=${d}`} title="Open this day">{Number(d.slice(8)) === 1 ? md(d, { month: 'short', day: '2-digit' }) : d.slice(8)}</Link>
               </div>
-              {!data ? null : tab === 'exercise' ? ss.map(s => <SessionCard key={s.id + d} s={s} d={d} today={today} exs={exByDay[s.id]} loggedEx={loggedEx} missedEx={missedEx} loggedDay={loggedDays.has(d)} />)
-                : <LifestyleCell sessions={ss} log={dl} />}
+              {menuFor === d && tab === 'exercise' && (
+                <div className="cw-daymenu" role="menu" aria-label={`Options for ${d}`}>
+                  <button type="button" role="menuitem" onClick={() => { setMenuFor(null); setAssigning(d) }}><CalendarPlus size={20} /> Assign program</button>
+                  <button type="button" role="menuitem" onClick={() => restDay(d)}><Footprints size={20} /> Rest day</button>
+                  <button type="button" role="menuitem" onClick={() => { setMenuFor(null); setAdding(d) }}><FilePlus size={20} /> New workout</button>
+                  <button type="button" role="menuitem" disabled={!clip} title={clip ? `Paste “${clip.s.day_label}”` : 'Copy a session first (the copy icon on any session)'} onClick={() => paste(d)}><ClipboardPaste size={20} /> Paste</button>
+                </div>
+              )}
+              {!data ? null : tab === 'exercise' ? <>
+                {ss.map(s => <SessionCard key={s.id + d} s={s} d={d} today={today} exs={exByDay[s.id]} loggedEx={loggedEx} missedEx={missedEx} loggedDay={loggedDays.has(d)}
+                  copied={clip?.s.id === s.id} onCopy={() => { setClip({ s }); say(`Copied “${s.day_label}”. Open + on any day and Paste.`) }} />)}
+                {skippedFor(d).map(s => (
+                  <div key={'skip' + s.id} className="cw-session" data-skipped={s.day_label} style={{ borderColor: 'var(--line)', borderStyle: 'dashed', opacity: 0.8 }}>
+                    <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}><Footprints size={13} /> <strong style={{ flex: 1 }}>Rest day</strong>
+                      <button type="button" className="btn-ghost" onClick={() => undoRest(d, s)} title="Put this session back" style={{ padding: '1px 7px', fontSize: 11, display: 'flex', alignItems: 'center', gap: 3 }}><Undo2 size={11} /> Undo</button></span>
+                    <span className="muted" style={{ fontSize: 11 }}>{s.day_label} skipped</span>
+                  </div>
+                ))}
+              </> : <LifestyleCell sessions={ss} log={dl} />}
             </div>
           )
         })}
       </div>
+      {flash && <div role="status" className="cw-flash">{flash}</div>}
+      {assigning && <AssignProgram clientId={clientId} date={assigning} current={data?.assignments?.[0]} onClose={() => setAssigning(null)}
+        onDone={name => { setAssigning(null); refresh(); say(`${name} starts ${md(assigning, { weekday: 'short', month: 'short', day: 'numeric' })}.`) }} />}
       {adding && (
         <div role="dialog" aria-modal="true" aria-label="Add a workout" onClick={() => setAdding(null)} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.6)', zIndex: 70, display: 'grid', placeItems: 'center', padding: 12 }}>
           <div onClick={e => e.stopPropagation()} style={{ width: '100%', maxWidth: 620, maxHeight: '90vh', overflowY: 'auto' }}>
@@ -255,7 +325,7 @@ function EmptyReason({ data, weeks, byDate, onJump }) {
   return bar('var(--gold)', <>Nothing scheduled between {md(first, { month: 'short', day: 'numeric' })} and {md(last, { month: 'short', day: 'numeric' })}. Check their training days (Training Schedule panel) and that the program has workouts.</>)
 }
 
-function SessionCard({ s, d, today, exs, loggedEx, missedEx, loggedDay }) {
+function SessionCard({ s, d, today, exs, loggedEx, missedEx, loggedDay, onCopy, copied }) {
   const cond = s.track === 'conditioning'
   const anyLogged = (exs || []).some(x => loggedEx.has(`${x.id}|${d}`)) || (!exs?.length && loggedDay)
   const state = sessionState(d, today, anyLogged)
@@ -266,6 +336,8 @@ function SessionCard({ s, d, today, exs, loggedEx, missedEx, loggedDay }) {
       <strong style={{ color, display: 'flex', alignItems: 'center', gap: 5 }}>
         {cond ? <HeartPulse size={13} /> : <Dumbbell size={13} />} <span style={{ flex: 1, minWidth: 0 }}>{s.day_label}</span>
         {state === 'done' && <Check size={14} strokeWidth={3} />}{state === 'missed' && <X size={14} strokeWidth={3} />}
+        {onCopy && <button type="button" onClick={onCopy} aria-label={`Copy ${s.day_label}`} title={copied ? 'Copied: open + on any day and Paste' : 'Copy this session'}
+          style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', color: copied ? 'var(--orange-hot)' : 'var(--muted)', display: 'flex' }}><Copy size={12.5} /></button>}
       </strong>
       {s.warmup && <div className="cw-ex"><span><span className="nm">Warmup</span><span className="rx">{s.warmup.split('\n')[0].slice(0, 60)}</span></span></div>}
       {exs === undefined ? <span className="muted" style={{ fontSize: 11.5 }}>Loading…</span> : rxGroups(exs).map((grp, gi) => {
@@ -309,3 +381,53 @@ function LifestyleCell({ sessions, log }) {
   )
 }
 
+
+// Assign a program starting on a day (Update 204). Week 1 is that week; nothing
+// shows before that day. Replaces whatever program they're on now, and their
+// logs stay with them.
+function AssignProgram({ clientId, date, current, onClose, onDone }) {
+  const [programs, setPrograms] = useState(null)
+  const [pick, setPick] = useState('')
+  const [q, setQ] = useState('')
+  const [state, setState] = useState('')
+  useEffect(() => {
+    supabase.from('programs').select('id, name, weeks').order('name').then(({ data }) => setPrograms(data || []))
+  }, [])
+  const currentName = programs?.find(p => p.id === current?.program_id)?.name
+  const shown = (programs || []).filter(p => !q.trim() || (p.name || '').toLowerCase().includes(q.trim().toLowerCase()))
+  async function save() {
+    if (!pick) return
+    setState('saving')
+    const { data: blocks } = await supabase.from('program_blocks').select('id').eq('program_id', pick).order('position')
+    const { error } = await supabase.from('program_assignments').upsert({
+      program_id: pick, client_id: clientId, current_week: 1, current_block_id: blocks?.[0]?.id || null,
+      week_mode: 'auto', start_date: date, paused_at: null, pauses: [],
+    }, { onConflict: 'client_id' })
+    if (error) return setState('Couldn’t assign it: ' + error.message)
+    onDone(programs.find(p => p.id === pick)?.name || 'Program')
+  }
+  return (
+    <div role="dialog" aria-modal="true" aria-label="Assign program" onClick={onClose} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.6)', zIndex: 70, display: 'grid', placeItems: 'center', padding: 12 }}>
+      <div className="card" onClick={e => e.stopPropagation()} style={{ width: '100%', maxWidth: 480, maxHeight: '85vh', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <strong style={{ fontSize: 19 }}>Assign program</strong>
+        <span className="muted" style={{ fontSize: 13.5 }}>Starts {md(date, { weekday: 'long', month: 'short', day: 'numeric' })} as week 1.{currentName ? <> Replaces <b style={{ color: 'var(--white)' }}>{currentName}</b>; their logs stay.</> : null}</span>
+        <input aria-label="Search programs" placeholder="Search programs…" value={q} onChange={e => setQ(e.target.value)} />
+        <div role="listbox" aria-label="Programs" style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+          {programs === null && <span className="muted">Loading…</span>}
+          {programs && !shown.length && <span className="muted">No programs found.</span>}
+          {shown.map(p => (
+            <button key={p.id} type="button" role="option" aria-selected={pick === p.id} onClick={() => setPick(p.id)}
+              style={{ textAlign: 'left', padding: '9px 12px', borderRadius: 8, cursor: 'pointer', border: `1px solid ${pick === p.id ? 'var(--orange)' : 'var(--line)'}`, background: pick === p.id ? 'rgba(255,85,0,.12)' : 'var(--coal)', color: 'inherit' }}>
+              <strong>{p.name}</strong>{p.weeks ? <span className="muted"> · {p.weeks} wk</span> : null}{p.id === current?.program_id ? <span className="muted"> · current</span> : null}
+            </button>
+          ))}
+        </div>
+        {state && state !== 'saving' && <span role="alert" style={{ color: 'var(--red)', fontSize: 13 }}>{state}</span>}
+        <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+          <button type="button" className="btn-ghost" onClick={onClose}>Cancel</button>
+          <button type="button" className="btn" disabled={!pick || state === 'saving'} onClick={save}>{state === 'saving' ? 'Assigning…' : 'Assign'}</button>
+        </div>
+      </div>
+    </div>
+  )
+}

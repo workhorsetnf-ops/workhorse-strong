@@ -412,9 +412,13 @@ export default function ClientTraining() {
     const prev = moves
     const rest = moves.filter(m => !(m.day_id === day.id && m.from_date === fromDate))
     setMoves(toDate === fromDate ? rest : [...rest, { client_id: profile.id, day_id: day.id, from_date: fromDate, to_date: toDate }])
-    const { error } = toDate === fromDate
+    const row = { client_id: profile.id, day_id: day.id, from_date: fromDate, to_date: toDate }
+    let { error } = toDate === fromDate
       ? await supabase.from('session_moves').delete().eq('client_id', profile.id).eq('day_id', day.id).eq('from_date', fromDate)
-      : await supabase.from('session_moves').upsert({ client_id: profile.id, day_id: day.id, from_date: fromDate, to_date: toDate }, { onConflict: 'client_id,day_id,from_date' })
+      // moving it clears a coach's rest day on it (Update 204); before that
+      // migration the column doesn't exist, so try again without it
+      : await supabase.from('session_moves').upsert({ ...row, skipped: false }, { onConflict: 'client_id,day_id,from_date' })
+    if (error && /skipped/.test(error.message || '')) ({ error } = await supabase.from('session_moves').upsert(row, { onConflict: 'client_id,day_id,from_date' }))
     if (error) { setMoves(prev); alert("Couldn't move it: " + error.message) }
   }
 

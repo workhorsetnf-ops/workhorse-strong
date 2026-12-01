@@ -7,7 +7,8 @@ import { checkinDueDate, daysBetween, addDays } from '../../lib/dashboard'
 import { EFFORT, effortOf, loadByDate, dateRange } from '../../lib/clientRx'
 import { complianceStart, countedDays, pctSince } from '../../lib/compliance'
 import { countedLogs } from '../../lib/foodlog'
-import { checkinCard } from '../../lib/coachRoster'
+import { checkinCard, missedInARow } from '../../lib/coachRoster'
+import { loadProgramSchedule, sessionsOnDate } from '../../lib/conditioning'
 import Avatar from '../Avatar'
 import { useAuth } from '../../context/AuthContext'
 import CheckinFeedCard, { needsReply } from './CheckinFeedCard'
@@ -28,6 +29,7 @@ const TAG = {
   consult:   { color: '#9B87F5', Icon: Users },
   late:      { color: '#E05555', Icon: CalendarCheck },
   low:       { color: '#E05555', Icon: Target },
+  missed:    { color: '#3FA9E8', Icon: Dumbbell },
 }
 // Left stripe on a Needs Attention card: red only for the worst (check-in 14+
 // days late), orange for 7+ days late or under 50% compliance, grey otherwise,
@@ -216,6 +218,9 @@ export default function CoachHome() {
       st[c.id] = { exercise: exerciseDue, lifestyle: lifestyleDue, checkin: checkinDue, checkinLateDays, consult: consultDue, compliancePct }
     }
     setStatuses(st)
+    missedRuns(cl || [], assigns || []).then(runs => {
+      if (runs) setStatuses(prev => Object.fromEntries(Object.entries(prev).map(([id, s]) => [id, { ...s, missedRun: runs[id] || 0 }])))
+    }).catch(() => {})
 
     // per-client expanded-view stats: last-28-day compliance grid, totals, streak, 30d percentages
     const cs = {}
@@ -413,7 +418,7 @@ export default function CoachHome() {
   }, [feed])
 
   const counts = {
-    exercise: clients.filter(c => statuses[c.id]?.exercise).length,
+    exercise: clients.filter(c => statuses[c.id]?.exercise || statuses[c.id]?.missedRun >= 2).length,
     lifestyle: clients.filter(c => statuses[c.id]?.lifestyle).length,
     checkin: clients.filter(c => statuses[c.id]?.checkin).length,
     consult: clients.filter(c => statuses[c.id]?.consult).length,
@@ -421,7 +426,8 @@ export default function CoachHome() {
   const filtered = clients.filter(c => {
     const s = statuses[c.id]
     if (!s) return false
-    if (filter === 'all') return s.exercise || s.lifestyle || s.checkin || s.consult
+    if (filter === 'all') return s.exercise || s.lifestyle || s.checkin || s.consult || s.missedRun >= 2
+    if (filter === 'exercise') return s.exercise || s.missedRun >= 2
     return s[filter]
   })
     // Update 159: late check-ins first, most days late at the top
@@ -541,6 +547,7 @@ export default function CoachHome() {
                     ? <Tag kind="late">Check-in {s.checkinLateDays} day{s.checkinLateDays === 1 ? '' : 's'} late{c.checkin_lock ? ' · 🔒 locked' : ''}</Tag>
                     : <Tag kind="checkin">Check-in due</Tag>)}
                   {s.consult && <Tag kind="consult">Consult due</Tag>}
+                  {s.missedRun >= 2 && <Tag kind="missed">Missed workouts {s.missedRun}x in a row</Tag>}
                   {lowCompliance && <Tag kind="low">{s.compliancePct}% exercise compliance</Tag>}
               </div>
               {expandedClient === c.id && clientStats[c.id] && (() => {
@@ -875,4 +882,35 @@ function CheckinBody({ c }) {
       ))}
     </div>
   )
+}
+
+// Scheduled workouts missed in a row, per client (Update 204). Loaded after the
+// rest of Needs Attention so the page doesn't wait on every client's program.
+// Uses the same schedule the client sees (moves and rest days included), only
+// on running programs, counted from each client's compliance start.
+export async function missedRuns(clients, assigns) {
+  const today = localDateStr()
+  const active = clients.filter(c => assigns.some(a => a.client_id === c.id && a.week_mode !== 'paused'))
+  if (!active.length) return {}
+  const ids = active.map(c => c.id)
+  const since = addDays(today, -28)
+  const [{ data: logs }, { data: moves }, schedules] = await Promise.all([
+    supabase.from('workout_logs').select('client_id, logged_date, logged_at, session_track').in('client_id', ids).gte('logged_at', since + 'T00:00:00').limit(50000),
+    supabase.from('session_moves').select('*').in('client_id', ids),
+    Promise.all(active.map(c => loadProgramSchedule(supabase, c.id).catch(() => null))),
+  ])
+  const out = {}
+  active.forEach((c, i) => {
+    const sched = schedules[i]
+    if (!sched) return
+    const mv = (moves || []).filter(m => m.client_id === c.id)
+    const logged = new Set((logs || []).filter(l => l.client_id === c.id && l.session_track !== 'lifestyle').map(logDate).filter(Boolean))
+    const counts = {}
+    for (let k = 1; k <= 28; k++) {
+      const d = addDays(today, -k)
+      counts[d] = sessionsOnDate(d, sched, mv).filter(s => (s.track || 'exercise') !== 'lifestyle').length
+    }
+    out[c.id] = missedInARow(counts, logged, today, complianceStart(c))
+  })
+  return out
 }

@@ -93,14 +93,22 @@ export function sessionsOnDate(ymd, schedule, moves = []) {
 // A session moved away disappears from its original date; a session moved in
 // appears with movedFrom set. A move only counts while the session really is
 // scheduled on from_date, so editing the program can't leave ghosts behind.
+// A move marked skipped (Update 204) is the coach turning that day into a rest
+// day: the session is gone that date and shows up nowhere else, so it doesn't
+// count as missed.
 export function withMoves(date, scheduled, sessionsOn, moves = []) {
-  const out = (scheduled || []).filter(s => !moves.some(m => m.day_id === s.id && m.from_date === date && m.to_date !== date))
+  const out = (scheduled || []).filter(s => !moves.some(m => m.day_id === s.id && m.from_date === date && (m.skipped || m.to_date !== date)))
   for (const m of moves) {
-    if (m.to_date !== date || m.from_date === date) continue
+    if (m.skipped || m.to_date !== date || m.from_date === date) continue
     const src = (sessionsOn(m.from_date) || []).find(s => s.id === m.day_id)
     if (src && !out.some(s => s.id === src.id)) out.push({ ...src, movedFrom: m.from_date })
   }
   return out
+}
+
+// Sessions the coach turned into a rest day on this date (Update 204).
+export function skippedOn(date, scheduled, moves = []) {
+  return (scheduled || []).filter(s => moves.some(m => m.skipped && m.day_id === s.id && m.from_date === date))
 }
 
 // The date a session will actually happen this week, after any move.

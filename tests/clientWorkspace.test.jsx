@@ -174,3 +174,60 @@ test('training schedule: AM/PM availability saves on the client, no program need
   expect(sb.db.profiles.find(p => p.id === 'c1').train_times).toEqual({ 1: 'am', 3: 'pm', 6: 'both' })
   expect(el.querySelector('[role="status"]').textContent).toBe('Saved')
 })
+
+// ---------- Update 204: CoachRx day menu ----------
+const cell = (el, d) => el.querySelector(`[data-date="${d}"]`)
+const openMenu = async (el, d) => { await act(async () => byLabel(el, `Options for ${d}`).click()); await tick() }
+const item = (el, t) => [...el.querySelectorAll('[role="menuitem"]')].find(b => b.textContent.includes(t))
+
+test('day menu has the four CoachRx options; Paste waits for a copy', async () => {
+  const el = await mount('/coach/client/c1')
+  const wed = addDays(monday, 2)
+  await openMenu(el, wed)
+  expect([...el.querySelectorAll('[role="menuitem"]')].map(b => b.textContent.trim())).toEqual(['Assign program', 'Rest day', 'New workout', 'Paste'])
+  expect(item(el, 'Paste').disabled).toBe(true)
+  await act(async () => item(el, 'New workout').click()); await tick()
+  expect(byLabel(document.body, 'Add a workout')).toBeTruthy()      // the existing one-off builder
+})
+
+test('Rest day skips the session (not missed), Undo puts it back', async () => {
+  const el = await mount('/coach/client/c1')
+  const wed = addDays(monday, 2)
+  expect(cell(el, wed).querySelector('[data-session="Upper"]')).toBeTruthy()
+  await openMenu(el, wed)
+  await act(async () => item(el, 'Rest day').click()); for (let i = 0; i < 4; i++) await tick()
+  expect(sb.db.session_moves).toEqual([expect.objectContaining({ client_id: 'c1', day_id: 'd3', from_date: wed, to_date: wed, skipped: true })])
+  expect(cell(el, wed).querySelector('[data-session="Upper"]')).toBeFalsy()
+  expect(cell(el, wed).querySelector('[data-skipped="Upper"]')).toBeTruthy()
+  await act(async () => btn(cell(el, wed), 'Undo').click()); for (let i = 0; i < 4; i++) await tick()
+  expect(sb.db.session_moves).toEqual([])
+  expect(cell(el, wed).querySelector('[data-session="Upper"]')).toBeTruthy()
+})
+
+test('Copy a session, Paste it on another day as a one-off with its exercises', async () => {
+  const el = await mount('/coach/client/c1')
+  const mon = monday, sat = addDays(monday, 5)
+  await act(async () => byLabel(cell(el, mon), 'Copy Lower').click()); await tick()
+  await openMenu(el, sat)
+  expect(item(el, 'Paste').disabled).toBe(false)
+  await act(async () => item(el, 'Paste').click()); for (let i = 0; i < 5; i++) await tick()
+  const day = sb.db.program_days.find(d => d.on_date === sat)
+  expect(day).toMatchObject({ client_id: 'c1', day_label: 'Lower', day_number: 6, program_id: null })
+  expect(sb.db.program_exercises.filter(x => x.day_id === day.id).map(x => x.name)).toEqual(['Back Squat', 'Box Jump'])
+  expect(sb.db.program_exercises.filter(x => x.day_id === 'd1')).toHaveLength(2)    // original untouched
+})
+
+test('Assign program starts it on that day', async () => {
+  sb.db.programs.push({ id: 'p2', name: 'TORSO/LIMBS Vol 1.', weeks: 8 })
+  sb.db.program_blocks.push({ id: 'b2', program_id: 'p2', name: 'Block 1', weeks: 8, position: 0 })
+  const el = await mount('/coach/client/c1')
+  const thu = addDays(monday, 3)
+  await openMenu(el, thu)
+  await act(async () => item(el, 'Assign program').click()); await tick(); await tick()
+  const dlg = byLabel(document.body, 'Assign program')
+  expect(dlg.textContent).toContain('Replaces Full Body')
+  await act(async () => [...dlg.querySelectorAll('[role="option"]')].find(b => b.textContent.includes('TORSO')).click())
+  await act(async () => btn(dlg, 'Assign').click()); for (let i = 0; i < 4; i++) await tick()
+  expect(sb.db.program_assignments).toHaveLength(1)
+  expect(sb.db.program_assignments[0]).toMatchObject({ program_id: 'p2', start_date: thu, week_mode: 'auto', current_week: 1, current_block_id: 'b2' })
+})
