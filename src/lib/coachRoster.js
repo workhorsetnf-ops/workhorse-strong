@@ -69,6 +69,23 @@ export function exerciseDue(countsByDate, logged, today) {
   return null
 }
 
+// How many scheduled workouts in a row they've missed, counting back from
+// yesterday (Update 204, CoachRx's "Missed workouts 2x in a row"). Today
+// doesn't count against them yet. Any day they trained ends the run, even an
+// unscheduled one; rest days are skipped over. Nothing before `since`
+// (their compliance start) counts.
+export function missedInARow(countsByDate, logged, today, since = null, lookback = 28) {
+  if (logged.has(today)) return 0
+  let n = 0
+  for (let i = 1; i <= lookback; i++) {
+    const d = addDays(today, -i)
+    if (since && d < since) break
+    if (logged.has(d)) break
+    if ((countsByDate[d] || 0) > 0) n++
+  }
+  return n
+}
+
 // "Last Tuesday" / "Today" / "Sun Dec 13th"
 export function dueLabel(due, today) {
   if (!due) return ''
