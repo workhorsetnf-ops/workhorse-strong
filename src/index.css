@@ -428,7 +428,9 @@ table.data tr:hover td { background: rgba(255,255,255,0.04); }
 /* ===== Client workspace (Update 195): icon rail + slide-out panel + month calendar ===== */
 .coach-main:has(.cw) { max-width: none; }
 .cw { display: flex; gap: 0; min-height: calc(100vh - 68px); margin: -34px -34px -34px -34px; }
-.cw-rail { width: 58px; flex-shrink: 0; background: var(--coal); border-right: 1px solid var(--line); display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 12px 0; position: sticky; top: 0; height: 100vh; }
+.cw-rail { width: 58px; flex-shrink: 0; background: var(--coal); border-right: 1px solid var(--line); display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 12px 0; position: sticky; top: 0; height: 100vh; z-index: 40; }
+/* z-index above: the rail is sticky, so it is its own layer. Without a z-index its hover labels (.cw-tip)
+   sit underneath the calendar's day boxes (.cw-day is position: relative) and the open side panel. */
 .cw-rail button { position: relative; width: 42px; height: 42px; border-radius: 10px; border: none; background: transparent; color: var(--accent, var(--muted)); opacity: .82; display: grid; place-items: center; cursor: pointer; transition: background .15s, color .15s; }
 .cw-rail button:hover, .cw-rail button[aria-pressed="true"] { background: var(--steel); color: var(--accent, var(--orange)); opacity: 1; }
 .cw-rail button[aria-pressed="true"]::before { content: ''; position: absolute; left: -8px; top: 9px; bottom: 9px; width: 3px; border-radius: 3px; background: var(--accent, var(--orange)); }
