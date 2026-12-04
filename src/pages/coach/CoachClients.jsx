@@ -748,6 +748,7 @@ function outlookFor(p, last) {
 
 function NextCheckinLine({ c, last }) {
   if (c.plan === 'group') return null
+  if (c.status === 'paused') return <div className="muted" style={{ fontSize: 12.5, marginTop: 3 }}>Next check-in: paused · nothing due until you set them back to Active</div>
   const o = outlookFor(c, last)
   const rotation = [freqLabel(c.checkin_frequency).replace(/ \(.*\)/, ''), c.checkin_day != null ? WEEKDAYS[c.checkin_day] + 's' : null].filter(Boolean).join(' · ')
   if (!o) return <div className="muted" style={{ fontSize: 12.5, marginTop: 3 }}>Next check-in: — <span style={{ fontSize: 12 }}>(set a check-in day or start date)</span></div>

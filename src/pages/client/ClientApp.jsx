@@ -9,6 +9,7 @@ import { localDateStr } from '../../lib/weeks'
 import { checkinDueDate, addDays } from '../../lib/dashboard'
 import { quickDone, quickDue } from '../../lib/adherence'
 import { weeklyCheckin, badgeCount, isLocked, lockedPath } from '../../lib/checkinNag'
+import { onPause } from '../../lib/compliance'
 import { CheckinBanner, CheckinTakeover, CheckinLock } from './CheckinNag'
 import ClientHome from './ClientHome'
 import ClientTraining from './ClientTraining'
@@ -61,22 +62,25 @@ export default function ClientApp() {
   async function refreshBadges() {
     if (!profile) return
     const today = localDateStr()
-    const [{ count: msgCount }, { data: lastCheckin }, { data: myForms }, { data: recentDays }] = await Promise.all([
+    const [{ count: msgCount }, { data: lastCheckin }, { data: myForms }, { data: recentDays }, { data: myAssign }] = await Promise.all([
       supabase.from('messages').select('id', { count: 'exact', head: true }).eq('recipient_id', profile.id).is('read_at', null),
       supabase.from('checkins').select('submitted_at').eq('client_id', profile.id).order('submitted_at', { ascending: false }).limit(1).maybeSingle(),
       supabase.from('form_checks').select('id').eq('client_id', profile.id),
       profile.adherence_tier
         ? supabase.from('daily_logs').select('log_date, weight, sleep_hours, readiness, quick_checkin_at').eq('client_id', profile.id).gte('log_date', addDays(today, -7)).lte('log_date', today)
         : Promise.resolve({ data: [] }),
+      supabase.from('program_assignments').select('client_id, week_mode').eq('client_id', profile.id),
     ])
+    // on pause (status or program): no check-in due, no banner, no lock, no dot
+    const paused = onPause(profile, myAssign || [])
     // dot = weekly check-in open (its day has come) or today's quick check-in due
     const weeklyArgs = { checkinDay: profile.checkin_day, frequency: profile.checkin_frequency, startDate: profile.start_date, today,
       lastCheckin: lastCheckin?.submitted_at ? localDateStr(new Date(lastCheckin.submitted_at)) : null }
     const due = checkinDueDate(weeklyArgs)
     // group members have no weekly check-in (Update 166)
-    const weeklyOpen = !isGroup(profile) && (!due || due <= today)
-    setWeekly(isGroup(profile) ? null : weeklyCheckin(weeklyArgs))
-    const quickOpen = quickDue(profile.adherence_tier, new Set((recentDays || []).filter(quickDone).map(r => r.log_date)), today)
+    const weeklyOpen = !paused && !isGroup(profile) && (!due || due <= today)
+    setWeekly(isGroup(profile) || paused ? null : weeklyCheckin(weeklyArgs))
+    const quickOpen = !paused && quickDue(profile.adherence_tier, new Set((recentDays || []).filter(quickDone).map(r => r.log_date)), today)
     const checkinDue = weeklyOpen || quickOpen
 
     let filmChecks = false
