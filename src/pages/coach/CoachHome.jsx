@@ -18,6 +18,7 @@ import ClientEventsCard from './ClientEventsCard'
 import SetupStatusCard from './SetupStatusCard'
 import ProgramsEndingCard from './ProgramsEndingCard'
 import CheckinTexts from './CheckinTexts'
+import { fetchAll } from '../../lib/fetchAll'
 
 // One color per kind of thing that needs attention, used on the filter chips,
 // the row badges and the touchpoint pop-up so a color always means the same thing.
@@ -157,11 +158,13 @@ export default function CoachHome() {
     const [{ data: cl }, { data: assigns }, { data: workoutLogs }, { data: dailyLogs }, { data: checkins }, { data: msgs }, { data: mealLogs }, { data: ratingsData }, { data: flagsData }] = await Promise.all([
       supabase.from('profiles').select('*').eq('role', 'client').neq('status', 'exited').neq('plan', 'group').order('full_name'),
       supabase.from('program_assignments').select('*'),
-      supabase.from('workout_logs').select('client_id, exercise_name, logged_at, weight, reps, rir, result_text, logged_date, session_track').order('logged_at', { ascending: false }).limit(600),
-      supabase.from('daily_logs').select('client_id, log_date, weight, steps').order('log_date', { ascending: false }).limit(400),
+      // every row for the last 60 days (Update 207): a fixed limit cut off whole
+      // clients once the roster grew, so real workouts looked missed
+      fetchAll(() => supabase.from('workout_logs').select('client_id, exercise_name, logged_at, weight, reps, rir, result_text, logged_date, session_track').gte('logged_at', new Date(Date.now() - 60 * 864e5).toISOString()).order('logged_at', { ascending: false }).order('id')),
+      fetchAll(() => supabase.from('daily_logs').select('client_id, log_date, weight, steps').gte('log_date', addDays(localDateStr(), -60)).order('log_date', { ascending: false }).order('id')),
       supabase.from('checkins').select('*').gte('submitted_at', new Date(Date.now() - 60 * 864e5).toISOString()).order('submitted_at', { ascending: false }).limit(1000),
       supabase.from('messages').select('sender_id, recipient_id, created_at'),
-      supabase.from('meal_logs').select('client_id, protein_g, logged_on, meal').order('logged_on', { ascending: false }).limit(600),
+      fetchAll(() => supabase.from('meal_logs').select('client_id, protein_g, logged_on, meal').gte('logged_on', addDays(localDateStr(), -30)).order('logged_on', { ascending: false }).order('id')),
       supabase.from('client_ratings').select('*'),
       supabase.from('exercise_flags').select('*, program_exercises(name)').eq('resolved', false).order('created_at', { ascending: false }),
     ])
@@ -906,7 +909,7 @@ export async function missedRuns(clients, assigns) {
   const ids = active.map(c => c.id)
   const since = addDays(today, -28)
   const [{ data: logs }, { data: moves }, schedules] = await Promise.all([
-    supabase.from('workout_logs').select('client_id, logged_date, logged_at, session_track').in('client_id', ids).gte('logged_at', since + 'T00:00:00').limit(50000),
+    fetchAll(() => supabase.from('workout_logs').select('client_id, logged_date, logged_at, session_track').in('client_id', ids).gte('logged_at', since + 'T00:00:00').order('logged_at').order('id')),
     supabase.from('session_moves').select('*').in('client_id', ids),
     Promise.all(active.map(c => loadProgramSchedule(supabase, c.id).catch(() => null))),
   ])

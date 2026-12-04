@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../../lib/supabase'
+import { fetchAll } from '../../lib/fetchAll'
 import { localDateStr, logDate, dayWeekday } from '../../lib/weeks'
 import { onPause } from '../../lib/compliance'
 
@@ -17,11 +18,11 @@ export default function CoachAlerts() {
       supabase.from('profiles').select('*').eq('role', 'client').neq('status', 'exited').neq('plan', 'group'),
       supabase.from('program_assignments').select('*'),
       supabase.from('program_blocks').select('*'),
-      supabase.from('checkins').select('client_id, submitted_at, weight').order('submitted_at', { ascending: false }),
-      supabase.from('daily_logs').select('client_id, log_date, weight, steps').order('log_date', { ascending: false }),
-      supabase.from('workout_logs').select('client_id, logged_at, logged_date').neq('session_track', 'conditioning').order('logged_at', { ascending: false }),
+      fetchAll(() => supabase.from('checkins').select('client_id, submitted_at, weight').order('submitted_at', { ascending: false }).order('id')),
+      fetchAll(() => supabase.from('daily_logs').select('client_id, log_date, weight, steps').order('log_date', { ascending: false }).order('id')),
+      fetchAll(() => supabase.from('workout_logs').select('client_id, logged_at, logged_date').neq('session_track', 'conditioning').gte('logged_at', new Date(Date.now() - 30 * 864e5).toISOString()).order('logged_at', { ascending: false }).order('id')),
       supabase.from('program_days').select('id, block_id, day_number, track'),
-      supabase.from('meal_logs').select('client_id, logged_on').gte('logged_on', since30),
+      fetchAll(() => supabase.from('meal_logs').select('client_id, logged_on').gte('logged_on', since30).order('logged_on').order('id')),
     ])
 
     const nameOf = id => clients?.find(c => c.id === id)?.full_name || 'A client'

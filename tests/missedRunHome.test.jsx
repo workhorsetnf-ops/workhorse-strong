@@ -39,3 +39,24 @@ test('every-day program, last trained 4 days ago = 3 in a row; a coach rest day 
   sb = makeSb({ ...base, session_moves: [{ client_id: 'c1', day_id: ydayId, from_date: yday, to_date: yday, skipped: true }] })
   expect((await missedRuns(clients, base.program_assignments)).c1).toBe(2)
 })
+
+// Update 207: with a big roster, set-level logs pass Supabase's 1,000-row cap.
+// The rows past it used to vanish, so a client who trained yesterday showed as
+// "Missed 3x in a row".
+test('trained yesterday is never a missed run, however many rows the roster has', async () => {
+  const today = localDateStr()
+  const yday = addDays(today, -1)
+  const days = [1, 2, 3, 4, 5, 6, 7].map(n => ({ id: 'd' + n, block_id: 'b1', program_id: 'p1', day_number: n, day_label: 'Day ' + n, position: 0, track: 'exercise' }))
+  const filler = Array.from({ length: 2500 }, (_, i) => ({ client_id: 'c2', logged_date: addDays(today, -2), logged_at: addDays(today, -2) + 'T10:00:' + String(i % 60).padStart(2, '0'), session_track: 'exercise' }))
+  const assigns = [
+    { id: 'a1', client_id: 'c1', program_id: 'p1', week_mode: 'auto', start_date: addDays(mondayOf(today), -21) },
+    { id: 'a2', client_id: 'c2', program_id: 'p1', week_mode: 'auto', start_date: addDays(mondayOf(today), -21) },
+  ]
+  sb = makeSb({
+    program_assignments: assigns, program_blocks: [{ id: 'b1', program_id: 'p1', name: 'B1', weeks: 12, position: 0 }],
+    program_days: days, program_rotations: [], session_moves: [],
+    workout_logs: [...filler, { client_id: 'c1', logged_date: yday, logged_at: yday + 'T18:00:00', session_track: 'exercise' }],
+  })
+  const runs = await missedRuns([{ id: 'c1', full_name: 'Devin' }, { id: 'c2', full_name: 'Busy' }], assigns)
+  expect(runs.c1).toBe(0)
+})

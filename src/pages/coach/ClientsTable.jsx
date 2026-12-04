@@ -7,6 +7,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Search, Plus, ChevronDown, MoreVertical, Flame, Dumbbell, CalendarCheck, X, Tag } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
+import { fetchAll } from '../../lib/fetchAll'
 import { localDateStr, logDate, mondayOf } from '../../lib/weeks'
 import { addDays, checkinDueDate } from '../../lib/dashboard'
 import { loadProgramSchedule, sessionsOnDate } from '../../lib/conditioning'
@@ -41,9 +42,9 @@ export default function ClientsTable({ clients, onEdit, addPanel, onTagsChanged,
     const since = addDays(today, -60)
     ;(async () => {
       const [logs, meals, checkins, bookings, msgs, moves, schedules] = await Promise.all([
-        supabase.from('workout_logs').select('client_id, logged_date, logged_at, session_track').in('client_id', ids).gte('logged_at', since + 'T00:00:00').limit(50000),
-        supabase.from('meal_logs').select('client_id, logged_on, meal').in('client_id', ids).gte('logged_on', addDays(today, -30)).limit(50000),
-        supabase.from('checkins').select('client_id, submitted_at').in('client_id', ids).order('submitted_at', { ascending: false }).limit(5000),
+        fetchAll(() => supabase.from('workout_logs').select('client_id, logged_date, logged_at, session_track').in('client_id', ids).gte('logged_at', since + 'T00:00:00').order('logged_at').order('id')),
+        fetchAll(() => supabase.from('meal_logs').select('client_id, logged_on, meal').in('client_id', ids).gte('logged_on', addDays(today, -30)).order('logged_on').order('id')),
+        fetchAll(() => supabase.from('checkins').select('client_id, submitted_at').in('client_id', ids).order('submitted_at', { ascending: false }).order('id')),
         supabase.from('bookings').select('client_id, starts_at, status').in('client_id', ids).gte('starts_at', addDays(today, -365) + 'T00:00:00'),
         supabase.from('messages').select('recipient_id, created_at').in('recipient_id', ids).gte('created_at', mondayOf(today) + 'T00:00:00'),
         supabase.from('session_moves').select('*').in('client_id', ids),
