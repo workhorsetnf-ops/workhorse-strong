@@ -186,3 +186,25 @@ test('Trends: Day / Week / Month over what was logged', async () => {
   expect(el.textContent).toContain('8,000')           // (12000 + 8000 + 4000) / 3
   expect(el.textContent).toContain('Log today')
 })
+
+// Bug fix: a missed day tapped on Home and logged late saved under TODAY, so
+// the day stayed a red ✕ on both sides however many times it was saved.
+test('Home: logging a past day from the week strip saves to that day', async () => {
+  if (wd === 1) return   // nothing earlier in the week on a Monday
+  const day = addDays(today, -1)
+  sb = world({ program_exercises: [{ id: 'y1', day_id: 'd0', name: 'Trap Bar Deadlift', letter: 'A', sets: 3, reps: '5', rir: '2', progression_type: 'rir', position: 0, week_targets: [] }] })
+  try { localStorage.removeItem('ws_train_view') } catch { /* */ }
+  const el = await mount(
+    <Routes>
+      <Route path="/app" element={<DailyRx profile={auth.profile} />} />
+      <Route path="/app/training" element={<ClientTraining />} />
+    </Routes>)
+  const tabs = el.querySelectorAll('[role="tab"]')
+  expect(tabs[wd - 2].dataset.status).toBe('missed')
+  await act(async () => tabs[wd - 2].click()); await tick()
+  expect(el.textContent).toContain('Yesterday Lift')
+  await act(async () => btn(el, 'START WORKOUT').click())
+  for (let i = 0; i < 6; i++) await tick()
+  const label = new Date(day + 'T00:00:00').toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' })
+  expect(el.textContent).toContain(`Editing ${label}`)
+})
