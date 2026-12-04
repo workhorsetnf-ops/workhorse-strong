@@ -5,7 +5,7 @@ import { supabase } from '../../lib/supabase'
 import { localDateStr, logDate, mondayOf } from '../../lib/weeks'
 import { checkinDueDate, daysBetween, addDays } from '../../lib/dashboard'
 import { EFFORT, effortOf, loadByDate, dateRange } from '../../lib/clientRx'
-import { complianceStart, countedDays, pctSince, dueSince, daysSinceCounted, onPause } from '../../lib/compliance'
+import { complianceStart, countedDays, pctSince, dueSince, daysSinceCounted, onPause, lifestyleDays, latestDay } from '../../lib/compliance'
 import { countedLogs } from '../../lib/foodlog'
 import { checkinCard, missedInARow } from '../../lib/coachRoster'
 import { loadProgramSchedule, sessionsOnDate } from '../../lib/conditioning'
@@ -84,6 +84,8 @@ function Ring({ pct, color, label }) {
 
 export default function CoachHome() {
   const [clients, setClients] = useState([])
+  const [groupClients, setGroupClients] = useState([])   // Update 208: group plan, Needs Attention only
+  const [scope, setScope] = useState('everyone')        // Needs Attention: everyone | coaching | group
   const [statuses, setStatuses] = useState({})     // clientId -> { exercise, lifestyle, checkin }
   const [contacted, setContacted] = useState(new Set())
   const [filter, setFilter] = useState('all')
@@ -155,19 +157,26 @@ export default function CoachHome() {
 
   async function load(tab = feedTab) {   // tab passed in: state hasn't updated yet when a feed tab is clicked
     setLoading(true)
-    const [{ data: cl }, { data: assigns }, { data: workoutLogs }, { data: dailyLogs }, { data: checkins }, { data: msgs }, { data: mealLogs }, { data: ratingsData }, { data: flagsData }] = await Promise.all([
-      supabase.from('profiles').select('*').eq('role', 'client').neq('status', 'exited').neq('plan', 'group').order('full_name'),
+    const [{ data: everyone }, { data: assigns }, { data: workoutLogs }, { data: dailyLogs }, { data: checkins }, { data: msgs }, { data: mealLogs }, { data: ratingsData }, { data: flagsData }, { data: habitLogs }] = await Promise.all([
+      supabase.from('profiles').select('*').eq('role', 'client').neq('status', 'exited').order('full_name'),
       supabase.from('program_assignments').select('*'),
       // every row for the last 60 days (Update 207): a fixed limit cut off whole
       // clients once the roster grew, so real workouts looked missed
       fetchAll(() => supabase.from('workout_logs').select('client_id, exercise_name, logged_at, weight, reps, rir, result_text, logged_date, session_track').gte('logged_at', new Date(Date.now() - 60 * 864e5).toISOString()).order('logged_at', { ascending: false }).order('id')),
-      fetchAll(() => supabase.from('daily_logs').select('client_id, log_date, weight, steps').gte('log_date', addDays(localDateStr(), -60)).order('log_date', { ascending: false }).order('id')),
-      supabase.from('checkins').select('*').gte('submitted_at', new Date(Date.now() - 60 * 864e5).toISOString()).order('submitted_at', { ascending: false }).limit(1000),
+      fetchAll(() => supabase.from('daily_logs').select('*').gte('log_date', addDays(localDateStr(), -60)).order('log_date', { ascending: false }).order('id')),
+      fetchAll(() => supabase.from('checkins').select('*').gte('submitted_at', new Date(Date.now() - 60 * 864e5).toISOString()).order('submitted_at', { ascending: false }).order('id')),
       supabase.from('messages').select('sender_id, recipient_id, created_at'),
       fetchAll(() => supabase.from('meal_logs').select('client_id, protein_g, logged_on, meal').gte('logged_on', addDays(localDateStr(), -30)).order('logged_on', { ascending: false }).order('id')),
       supabase.from('client_ratings').select('*'),
       supabase.from('exercise_flags').select('*, program_exercises(name)').eq('resolved', false).order('created_at', { ascending: false }),
+      fetchAll(() => supabase.from('habit_logs').select('client_id, log_date').gte('log_date', addDays(localDateStr(), -60)).order('log_date').order('id')),
     ])
+    // 1:1 clients drive every panel on Home; group clients (Update 208) only
+    // appear in Needs Attention, so they're no longer invisible there
+    const cl = (everyone || []).filter(c => c.plan !== 'group')
+    const grp = (everyone || []).filter(c => c.plan === 'group')
+    setGroupClients(grp)
+    const lifeSrc = { daily: dailyLogs || [], meals: mealLogs || [], habits: habitLogs || [], checkins: checkins || [] }
     setClients(cl || [])
     setToReply((checkins || []).filter(c => (cl || []).some(x => x.id === c.client_id) && needsReply(c)).length)
     const ratingsMap = Object.fromEntries((ratingsData || []).map(r => [r.client_id, r]))
@@ -196,7 +205,8 @@ export default function CoachHome() {
     setSessions(Object.fromEntries(Object.entries(sessionCounts).map(([k,v]) => [k, v.size])))
 
     const st = {}
-    for (const c of cl || []) {
+    for (const c of everyone || []) {
+      const isGroupPlan = c.plan === 'group'
       // a paused program (Update 197) isn't due and doesn't drag compliance down
       const hasAssignment = assigns?.some(a => a.client_id === c.id && a.week_mode !== 'paused')
       const lastWorkout = liftLogs.find(w => w.client_id === c.id)
@@ -204,13 +214,15 @@ export default function CoachHome() {
       // trained since before it is only due once the start is 3 days back
       const cStartDue = complianceStart(c)
       const exerciseDue = hasAssignment && daysSinceCounted(lastWorkout ? logDate(lastWorkout) : null, cStartDue) >= 3
-      const lastDaily = dailyLogs?.find(d => d.client_id === c.id)
-      const lifestyleDue = daysSinceCounted(lastDaily?.log_date || null, cStartDue) >= 2
-      const lateBy = checkinLate(c, checkins)
+      // Update 208: food, weigh-ins, typed steps, readiness, habits, check-ins
+      // all count; an Apple Health sync on its own doesn't
+      const lifestyleDue = daysSinceCounted(latestDay(lifestyleDays(c.id, lifeSrc)), cStartDue) >= 2
+      // group plans have no weekly check-in or consults (Update 166)
+      const lateBy = isGroupPlan ? -1 : checkinLate(c, checkins)
       const checkinDue = lateBy >= 0
       // Update 159: a day or more past their check-in date (999 = no schedule, not "late")
       const checkinLateDays = lateBy >= 1 && lateBy < 999 ? lateBy : 0
-      const consultDue = !lastContact[c.id] || daysAgo(lastContact[c.id]) >= 5
+      const consultDue = !isGroupPlan && (!lastContact[c.id] || daysAgo(lastContact[c.id]) >= 5)
 
       // ~4x/wk expected, only over days since their compliance start (Update 194);
       // under 4 counted days is too little to judge, so no badge yet
@@ -228,17 +240,17 @@ export default function CoachHome() {
         : { exercise: exerciseDue, lifestyle: lifestyleDue, checkin: checkinDue, checkinLateDays, consult: consultDue, compliancePct }
     }
     setStatuses(st)
-    missedRuns(cl || [], assigns || []).then(runs => {
+    missedRuns(everyone || [], assigns || []).then(runs => {
       if (runs) setStatuses(prev => Object.fromEntries(Object.entries(prev).map(([id, s]) => [id, { ...s, missedRun: runs[id] || 0 }])))
     }).catch(() => {})
 
     // per-client expanded-view stats: last-28-day compliance grid, totals, streak, 30d percentages
     const cs = {}
-    for (const c of cl || []) {
+    for (const c of everyone || []) {
       // only days from their compliance start count (Update 205)
       const cStart = complianceStart(c)
       const workoutDates = new Set(liftLogs.filter(w => w.client_id === c.id).map(w => logDate(w)).filter(d => !cStart || d >= cStart))
-      const lifestyleDates = new Set((dailyLogs || []).filter(d => d.client_id === c.id).map(d => d.log_date))
+      const lifestyleDates = lifestyleDays(c.id, lifeSrc)
 
       const today = new Date(); today.setHours(0, 0, 0, 0)
       // build a 4-week grid, Monday-first, ending on the current week
@@ -429,13 +441,15 @@ export default function CoachHome() {
     return () => { live = false }
   }, [feed])
 
+  // Needs Attention covers group clients too (Update 208)
+  const attention = scope === 'coaching' ? clients : scope === 'group' ? groupClients : [...clients, ...groupClients]
   const counts = {
-    exercise: clients.filter(c => statuses[c.id]?.exercise || statuses[c.id]?.missedRun >= 2).length,
-    lifestyle: clients.filter(c => statuses[c.id]?.lifestyle).length,
-    checkin: clients.filter(c => statuses[c.id]?.checkin).length,
-    consult: clients.filter(c => statuses[c.id]?.consult).length,
+    exercise: attention.filter(c => statuses[c.id]?.exercise || statuses[c.id]?.missedRun >= 2).length,
+    lifestyle: attention.filter(c => statuses[c.id]?.lifestyle).length,
+    checkin: attention.filter(c => statuses[c.id]?.checkin).length,
+    consult: attention.filter(c => statuses[c.id]?.consult).length,
   }
-  const filtered = clients.filter(c => {
+  const filtered = attention.filter(c => {
     const s = statuses[c.id]
     if (!s) return false
     if (filter === 'all') return s.exercise || s.lifestyle || s.checkin || s.consult || s.missedRun >= 2
@@ -497,6 +511,13 @@ export default function CoachHome() {
       )}
 
       {view === 'attention' && <>
+      {groupClients.length > 0 && (
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 10 }}>
+          {[['everyone', 'Everyone'], ['coaching', '1:1 clients'], ['group', `Group (${groupClients.length})`]].map(([k, label]) => (
+            <button key={k} className={scope === k ? 'btn' : 'btn-ghost'} style={{ padding: '5px 12px', fontSize: 13 }} onClick={() => setScope(k)}>{label}</button>
+          ))}
+        </div>
+      )}
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 16 }}>
         <button className="rx-chip" aria-pressed={filter === 'all'} onClick={() => setFilter('all')}>All</button>
         {[['exercise', 'Exercise due'], ['lifestyle', 'Lifestyle due'], ['checkin', 'Check-in due'], ['consult', 'Consult due']].map(([k, label]) => {
@@ -553,6 +574,7 @@ export default function CoachHome() {
                 </div>
               </div>
               <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginLeft: 44 }}>
+                  {c.plan === 'group' && <span style={{ fontSize: 12, fontWeight: 700, padding: '3px 9px', borderRadius: 6, border: '1px solid var(--line)', color: 'var(--muted, #aaa)' }}>Group</span>}
                   {s.exercise && <Tag kind="exercise">Exercise due</Tag>}
                   {s.lifestyle && <Tag kind="lifestyle">Lifestyle due</Tag>}
                   {s.checkin && (s.checkinLateDays

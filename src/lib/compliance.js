@@ -65,3 +65,25 @@ export function onPause(client, assigns) {
   if (!client) return false
   return client.status === 'paused' || programPaused(client.id, assigns)
 }
+
+// Lifestyle (Update 208): a day counts when the CLIENT did something for it —
+// logged food, weighed in, typed steps, rated readiness/sleep, did the quick
+// check-in, ticked a habit, or sent a weekly check-in. A row the Apple Health
+// Shortcut wrote by itself (steps only) doesn't count: an automation running
+// in the background isn't the client showing up.
+export function dailyRowCounts(d) {
+  if (!d) return false
+  if (d.weight != null || d.readiness != null || d.sleep_hours != null || d.quick_checkin_at) return true
+  return d.steps != null && d.steps_source !== 'shortcut'
+}
+// -> Set of 'YYYY-MM-DD' for one client. Each list may hold every client's rows.
+export function lifestyleDays(clientId, { daily = [], meals = [], habits = [], checkins = [] } = {}) {
+  const out = new Set()
+  for (const d of daily) if (d.client_id === clientId && dailyRowCounts(d)) out.add(String(d.log_date).slice(0, 10))
+  for (const m of meals) if (m.client_id === clientId && m.logged_on) out.add(String(m.logged_on).slice(0, 10))
+  for (const h of habits) if (h.client_id === clientId && h.log_date) out.add(String(h.log_date).slice(0, 10))
+  for (const c of checkins) if (c.client_id === clientId && c.submitted_at) out.add(localDateStr(new Date(c.submitted_at)))
+  return out
+}
+// latest date in a Set of ymd strings, or null
+export const latestDay = days => [...days].sort().pop() || null
