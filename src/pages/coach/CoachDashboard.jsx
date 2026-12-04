@@ -44,11 +44,12 @@ import CoachIntakeForms from './CoachIntakeForms'
 import CoachContracts from './CoachContracts'
 import ContractPrint from '../ContractPrint'
 import CoachProblems from './CoachProblems'
-import { Bug, UserCog } from 'lucide-react'
+import { Bug, UserCog, Bot } from 'lucide-react'
 
-const ICONS = { LayoutDashboard, Users, Bell, Video, Trophy, FileText, BookOpen, Map, Users2, ClipboardList, Library, ListChecks, CalendarCheck, MessageCircle, Quote, Target, Webcam, FileCheck2, ClipboardSignature, Copy, Gauge, UsersRound, MessageSquareText, UserCog }
+const ICONS = { LayoutDashboard, Users, Bell, Video, Trophy, FileText, BookOpen, Map, Users2, ClipboardList, Library, ListChecks, CalendarCheck, MessageCircle, Quote, Target, Webcam, FileCheck2, ClipboardSignature, Copy, Gauge, UsersRound, MessageSquareText, UserCog, Bot }
 import CoachTeam from './CoachTeam'
 import TextBlast from './TextBlast'
+import AutoMessages from './AutoMessages'
 
 const ViewOnly = () => <span className="muted" style={{ marginLeft: 'auto', fontSize: 11, letterSpacing: '.04em' }}>view</span>
 
@@ -154,6 +155,7 @@ export default function CoachDashboard() {
           <Route path="calls" element={<CoachCalls />} />
           <Route path="messages" element={<CoachMessages />} />
           <Route path="texts" element={<TextBlast />} />
+          <Route path="auto-messages" element={<AutoMessages />} />
           {isHeadCoach && <Route path="team" element={<CoachTeam />} />}
           <Route path="notifications" element={<ReminderSettings />} />
           <Route path="problems" element={<CoachProblems />} />

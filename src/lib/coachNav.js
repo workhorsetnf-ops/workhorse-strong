@@ -17,6 +17,7 @@ export const SECTIONS = [
       { to: '/coach/challenges', label: 'Challenges', icon: 'Trophy' },
       { to: '/coach/scorecard', label: 'Scorecard', icon: 'Gauge' },
       { to: '/coach/texts', label: 'Text blast', icon: 'MessageSquareText' },
+      { to: '/coach/auto-messages', label: 'Auto messages', icon: 'Bot' },
       { to: '/coach/alerts', label: 'Alerts', icon: 'Bell' },
     ],
     // per-client pages light up Clients too
