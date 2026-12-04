@@ -516,7 +516,8 @@ export default function CoachCheckins() {
                   </strong>
                   {latest && <span className="muted" style={{ fontSize: 12.5, marginLeft: 8 }}>Last check-in {new Date(latest.submitted_at).toLocaleDateString()}</span>}
                   {!latest && <span className="muted" style={{ fontSize: 12.5, marginLeft: 8 }}>No check-ins yet</span>}
-                  {(() => {
+                  {g.profile.status === 'paused' && <span className="muted" style={{ fontSize: 12.5, marginLeft: 8 }}>· Paused, nothing due</span>}
+                  {g.profile.status !== 'paused' && (() => {
                     const o = checkinOutlook({ checkinDay: g.profile.checkin_day, frequency: g.profile.checkin_frequency, lastCheckin: latest ? localDateStr(new Date(latest.submitted_at)) : null, today: localDateStr(), startDate: g.profile.start_date || null })
                     if (!o) return null
                     const color = o.status === 'late' ? 'var(--red)' : o.status === 'today' ? 'var(--orange-hot)' : 'var(--white)'

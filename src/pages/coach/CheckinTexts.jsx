@@ -11,6 +11,7 @@ import { localDateStr } from '../../lib/weeks'
 import { addDays } from '../../lib/dashboard'
 import { textList, textSlot, messageFor, smsHref, DEFAULT_TEXTS } from '../../lib/checkinNag'
 import Avatar from '../Avatar'
+import { onPause } from '../../lib/compliance'
 
 const fmtTime = iso => new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
 
@@ -27,15 +28,17 @@ export default function CheckinTexts() {
   const [loaded, setLoaded] = useState(false)
 
   async function load() {
-    const [{ data: cl }, { data: ck }, tx, st] = await Promise.all([
+    const [{ data: cl }, { data: ck }, tx, st, { data: assigns }] = await Promise.all([
       supabase.from('profiles').select('id, full_name, phone, status, checkin_day, checkin_frequency, start_date, avatar_url').eq('role', 'client').neq('plan', 'group'),
       supabase.from('checkins').select('client_id, submitted_at').gte('submitted_at', addDays(today, -60)).order('submitted_at', { ascending: false }),
       supabase.from('checkin_texts').select('client_id, slot, texted_at').eq('for_date', today),
       supabase.from('checkin_text_settings').select('*').eq('id', 1).maybeSingle(),
+      supabase.from('program_assignments').select('client_id, week_mode'),
     ])
     const l = {}
     for (const c of ck || []) if (!l[c.client_id]) l[c.client_id] = localDateStr(new Date(c.submitted_at))
-    setClients(cl || []); setLast(l)
+    // paused clients (status or program) don't get chased
+    setClients((cl || []).filter(c => !onPause(c, assigns))); setLast(l)
     if (!tx.error) setSent(Object.fromEntries((tx.data || []).map(r => [`${r.client_id}|${r.slot}`, r.texted_at])))
     if (st.error) setSettingsOk(false)
     else if (st.data) setTexts({ morning: st.data.morning_text || DEFAULT_TEXTS.morning, evening: st.data.evening_text || DEFAULT_TEXTS.evening, late: st.data.late_text || DEFAULT_TEXTS.late })

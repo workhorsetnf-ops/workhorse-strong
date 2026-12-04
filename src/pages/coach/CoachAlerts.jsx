@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../../lib/supabase'
 import { localDateStr, logDate, dayWeekday } from '../../lib/weeks'
+import { onPause } from '../../lib/compliance'
 
 function daysAgo(dateStr) {
   return Math.floor((Date.now() - new Date(dateStr).getTime()) / 864e5)
@@ -120,9 +121,11 @@ export default function CoachAlerts() {
       }
     }
 
+    // paused clients (status or program) have nothing due or missed; wins still show
+    const live = results.filter(r => r.severity === 'good' || !onPause(r.client, assignments))
     const order = { high: 0, med: 1, due: 2, good: 3 }
-    results.sort((x, y) => order[x.severity] - order[y.severity])
-    setAlerts(results)
+    live.sort((x, y) => order[x.severity] - order[y.severity])
+    setAlerts(live)
   }
 
   useEffect(() => { load() }, [])

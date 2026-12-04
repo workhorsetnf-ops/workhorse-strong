@@ -6,7 +6,7 @@
 // that counts; anything earlier is ignored, not scored as a miss. Set for
 // everyone to 2026-12-01 by the migration, editable per client in Clients > Edit.
 // Falls back to the later of start_date / the day they were added.
-import { localDateStr } from './weeks'
+import { localDateStr } from './weeks.js'
 
 const ymd = v => (v ? String(v).slice(0, 10) : null)
 
@@ -50,4 +50,18 @@ export function pctSince(hits, dates, start) {
   const live = start ? dates.filter(d => d >= start) : dates
   if (!live.length) return null
   return Math.round((live.filter(d => hits.has(d)).length / live.length) * 100)
+}
+
+// On pause: nothing is "due" or "late" for them anywhere — check-ins, workouts,
+// food/steps, consults, texts, reminders. Two ways to pause someone, and both
+// count: Clients > Edit > Status "Paused", or the program's week mode set to
+// Paused on the Programs page (that one promises "nothing counts as missed").
+// assigns: program_assignments rows (any client's; filtered here).
+export function programPaused(clientId, assigns) {
+  const mine = (assigns || []).filter(a => a.client_id === clientId)
+  return mine.length > 0 && mine.every(a => a.week_mode === 'paused')
+}
+export function onPause(client, assigns) {
+  if (!client) return false
+  return client.status === 'paused' || programPaused(client.id, assigns)
 }

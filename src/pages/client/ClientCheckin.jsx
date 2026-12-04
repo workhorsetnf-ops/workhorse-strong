@@ -98,7 +98,7 @@ export default function ClientCheckin() {
   const lastSent = history[0]?.submitted_at ? localDateStr(new Date(history[0].submitted_at)) : null
   const weeklyDue = checkinDueDate({ checkinDay: profile?.checkin_day, frequency: profile?.checkin_frequency, lastCheckin: lastSent, today, startDate: profile?.start_date })
   const notDueYet = !!(weeklyDue && weeklyDue > today)
-  const overdueDays = weeklyDue && weeklyDue < today ? Math.round((new Date(today + 'T00:00:00') - new Date(weeklyDue + 'T00:00:00')) / 864e5) : 0
+  const overdueDays = profile?.status !== 'paused' && weeklyDue && weeklyDue < today ? Math.round((new Date(today + 'T00:00:00') - new Date(weeklyDue + 'T00:00:00')) / 864e5) : 0
   const showForm = histLoaded && !notDueYet
   const fmtDay = d => new Date(d + 'T00:00:00').toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' })
 

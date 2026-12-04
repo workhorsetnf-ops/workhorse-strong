@@ -1,4 +1,4 @@
-import { test, expect } from 'vitest'
+import { test, expect, describe, it } from 'vitest'
 import { complianceStart, countedDays, pctSince } from '../src/lib/compliance'
 import { compliancePct, foodPct } from '../src/lib/coachRoster'
 import { dateRange } from '../src/lib/clientRx'
@@ -30,4 +30,24 @@ test('Clients table exercise + food compliance respect the start', () => {
   expect(compliancePct(counts, logged, today, 30, '2026-12-01')).toBe(100)
   expect(compliancePct(counts, logged, '2026-11-30', 7, '2026-12-01')).toBeNull()
   expect(foodPct(logged, today, 30, '2026-12-01')).toBe(100)
+})
+
+// Paused clients have nothing due (status "Paused" or program week mode Paused)
+import { onPause, programPaused } from '../src/lib/compliance.js'
+describe('onPause', () => {
+  const a = (client_id, week_mode) => ({ client_id, week_mode })
+  it('status paused counts, with or without a program', () => {
+    expect(onPause({ id: 'x', status: 'paused' }, [])).toBe(true)
+    expect(onPause({ id: 'x', status: 'paused' }, [a('x', 'auto')])).toBe(true)
+  })
+  it('a paused program counts', () => {
+    expect(onPause({ id: 'x', status: 'active' }, [a('x', 'paused')])).toBe(true)
+    expect(programPaused('x', [a('x', 'paused'), a('y', 'auto')])).toBe(true)
+  })
+  it('active client on a running program, or no program, is not paused', () => {
+    expect(onPause({ id: 'x', status: 'active' }, [a('x', 'auto')])).toBe(false)
+    expect(onPause({ id: 'x' }, [])).toBe(false)
+    expect(onPause({ id: 'x' }, [a('y', 'paused')])).toBe(false)
+    expect(onPause(null, [])).toBe(false)
+  })
 })

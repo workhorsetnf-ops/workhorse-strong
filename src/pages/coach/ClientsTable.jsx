@@ -11,7 +11,7 @@ import { localDateStr, logDate, mondayOf } from '../../lib/weeks'
 import { addDays, checkinDueDate } from '../../lib/dashboard'
 import { loadProgramSchedule, sessionsOnDate } from '../../lib/conditioning'
 import { dateRange, sessionStreak } from '../../lib/clientRx'
-import { complianceStart, dueSince } from '../../lib/compliance'
+import { complianceStart, dueSince, onPause } from '../../lib/compliance'
 import { compliancePct, foodPct, exerciseDue, dueLabel, cleanTags, matchesSearch, toCsv } from '../../lib/coachRoster'
 import { countedLogs } from '../../lib/foodlog'
 import Avatar from '../Avatar'
@@ -64,12 +64,14 @@ export default function ClientsTable({ clients, onEdit, addPanel, onTagsChanged,
         const cs = complianceStart(c)
         const due = dueSince(checkinDueDate({ checkinDay: c.checkin_day, frequency: c.checkin_frequency, lastCheckin: last ? localDateStr(new Date(last.submitted_at)) : null, today, startDate: c.start_date }), cs, c.checkin_day)
         const past = (bookings.data || []).filter(b => b.client_id === id && b.status !== 'cancelled' && new Date(b.starts_at) <= new Date()).sort((a, b) => b.starts_at.localeCompare(a.starts_at))
+        const paused = onPause(c, sched?.assignment ? [sched.assignment] : [])
         out[id] = {
+          paused,
           streak: sched ? sessionStreak(dates60, today, counts, logged, cs) : 0,
           lastConsult: past[0]?.starts_at || null,
-          exDue: sched ? exerciseDue(counts, logged, today, cs) : null,
+          exDue: sched && !paused ? exerciseDue(counts, logged, today, cs) : null,
           hasProgram: !!sched,
-          checkinDue: due || null,
+          checkinDue: paused ? null : due || null,
           ex: [7, 14, 30].map(n => (sched ? compliancePct(counts, logged, today, n, complianceStart(c)) : null)),
           food: [7, 14, 30].map(n => foodPct(food, today, n, complianceStart(c))),
         }
@@ -184,9 +186,9 @@ export default function ClientsTable({ clients, onEdit, addPanel, onTagsChanged,
                       <span title="Current streak" data-streak style={{ display: 'inline-flex', alignItems: 'center', gap: 3, background: 'var(--steel)', borderRadius: 999, padding: '3px 9px', fontSize: 13, fontWeight: 700 }}><Flame size={13} color="var(--orange-hot)" /> {s ? s.streak : '–'}</span>
                     </div>
                   </td>
-                  <td data-col="exdue">{!s ? '…' : !s.hasProgram ? <span className="rx-due none">No program</span> : !s.exDue ? <span className="rx-due none">Nothing scheduled</span>
+                  <td data-col="exdue">{!s ? '…' : s.paused ? <span className="rx-due none">Paused</span> : !s.hasProgram ? <span className="rx-due none">No program</span> : !s.exDue ? <span className="rx-due none">Nothing scheduled</span>
                     : <span className={'rx-due ' + (s.exDue.late ? 'late' : 'ok')}><Dumbbell size={13} /> {dueLabel(s.exDue, today)}</span>}</td>
-                  <td>{!s ? '…' : !s.checkinDue ? <span className="rx-due none">Not set</span>
+                  <td>{!s ? '…' : s.paused ? <span className="rx-due none">Paused</span> : !s.checkinDue ? <span className="rx-due none">Not set</span>
                     : <span className={'rx-due ' + (ciLate ? 'late' : s.checkinDue === today ? 'wait' : 'ok')}><CalendarCheck size={13} /> {dueLabel({ date: s.checkinDue, late: ciLate }, today)}</span>}</td>
                   <td data-col="ex" style={{ fontWeight: 700, whiteSpace: 'nowrap' }}>{s ? s.ex.map((p, i) => <span key={i} style={{ color: pctColor(p) }}>{i ? ' · ' : ''}{fmtPct(p)}</span>) : '…'}</td>
                   <td data-col="food" style={{ fontWeight: 700, whiteSpace: 'nowrap' }}>{s ? s.food.map((p, i) => <span key={i} style={{ color: pctColor(p) }}>{i ? ' · ' : ''}{fmtPct(p)}</span>) : '…'}</td>

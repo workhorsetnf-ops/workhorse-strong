@@ -12,6 +12,7 @@ import { admin, sendToUsers, prefsFor, localDateIn } from './_push.js'
 import { resolveAssignment, dayShowsInWeek } from '../src/lib/weeks.js'
 import { splitForWeek, addDays } from '../src/lib/dashboard.js'
 import { checkinState, morningFor, middayFor, eveningFor, coachDigest } from '../src/lib/reminders.js'
+import { onPause } from '../src/lib/compliance.js'
 import { quickDone, quickDue } from '../src/lib/adherence.js'
 import { loadEnding, programEndPush } from '../src/lib/programEnd.js'
 
@@ -35,7 +36,9 @@ export async function runSlot(sb, slot, today, tz) {
   if (!userIds.length) return { people: 0, sent: 0 }
 
   const { data: people } = await sb.from('profiles').select('id, role, full_name, status, checkin_day, checkin_frequency, adherence_tier, start_date').in('id', userIds)
-  const clients = (people || []).filter(p => p.role === 'client' && p.status !== 'paused' && p.status !== 'exited')
+  // on pause (status or program) = no check-in or workout pings
+  const { data: assigns } = await sb.from('program_assignments').select('client_id, week_mode').in('client_id', userIds)
+  const clients = (people || []).filter(p => p.role === 'client' && !onPause(p, assigns || []) && p.status !== 'exited')
   const coaches = (people || []).filter(p => p.role === 'coach')
   const prefs = await prefsFor(sb, userIds)
   const msgs = []

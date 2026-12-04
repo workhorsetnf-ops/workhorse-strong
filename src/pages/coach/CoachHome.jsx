@@ -5,7 +5,7 @@ import { supabase } from '../../lib/supabase'
 import { localDateStr, logDate, mondayOf } from '../../lib/weeks'
 import { checkinDueDate, daysBetween, addDays } from '../../lib/dashboard'
 import { EFFORT, effortOf, loadByDate, dateRange } from '../../lib/clientRx'
-import { complianceStart, countedDays, pctSince, dueSince, daysSinceCounted } from '../../lib/compliance'
+import { complianceStart, countedDays, pctSince, dueSince, daysSinceCounted, onPause } from '../../lib/compliance'
 import { countedLogs } from '../../lib/foodlog'
 import { checkinCard, missedInARow } from '../../lib/coachRoster'
 import { loadProgramSchedule, sessionsOnDate } from '../../lib/conditioning'
@@ -219,7 +219,10 @@ export default function CoachHome() {
       ).size
       const compliancePct = hasAssignment && counted14 >= 4 ? Math.round((last14Days / (8 * counted14 / 14)) * 100) : null
 
-      st[c.id] = { exercise: exerciseDue, lifestyle: lifestyleDue, checkin: checkinDue, checkinLateDays, consult: consultDue, compliancePct }
+      st[c.id] = onPause(c, assigns)
+        // on pause (status or program): nothing is due, so they drop out of Needs Attention
+        ? { exercise: false, lifestyle: false, checkin: false, checkinLateDays: 0, consult: false, compliancePct: null, paused: true }
+        : { exercise: exerciseDue, lifestyle: lifestyleDue, checkin: checkinDue, checkinLateDays, consult: consultDue, compliancePct }
     }
     setStatuses(st)
     missedRuns(cl || [], assigns || []).then(runs => {
@@ -278,7 +281,7 @@ export default function CoachHome() {
 
     const hp = {}
     for (const c of cl || []) {
-      const late = checkinLate(c, checkins)
+      const late = st[c.id]?.paused ? -1 : checkinLate(c, checkins)
       const checkinLight = late <= 0 ? 'green' : late <= 3 ? 'yellow' : 'red'
 
       const s = st[c.id]
@@ -898,7 +901,7 @@ function CheckinBody({ c }) {
 // on running programs, counted from each client's compliance start.
 export async function missedRuns(clients, assigns) {
   const today = localDateStr()
-  const active = clients.filter(c => assigns.some(a => a.client_id === c.id && a.week_mode !== 'paused'))
+  const active = clients.filter(c => !onPause(c, assigns) && assigns.some(a => a.client_id === c.id && a.week_mode !== 'paused'))
   if (!active.length) return {}
   const ids = active.map(c => c.id)
   const since = addDays(today, -28)
