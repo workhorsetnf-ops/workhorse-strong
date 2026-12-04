@@ -9,15 +9,18 @@
 // logged in auto_message_log, which is also what stops repeats.
 //
 // Env: CRON_SECRET (Vercel sends it on cron calls), COACH_TIMEZONE (optional).
-import { admin, sendToUsers, prefsFor, localDateIn } from './_push.js'
+import { admin, sendToUsers, prefsFor, localDateIn, userFromReq } from './_push.js'
 import { planToday } from '../src/lib/autoMessages.js'
 
 export default async function handler(req, res) {
-  if (process.env.CRON_SECRET && (req.headers.authorization || '') !== `Bearer ${process.env.CRON_SECRET}`) {
-    return res.status(401).json({ error: 'Unauthorized' })
-  }
   try {
     const sb = admin()
+    // the daily cron, or the coach pressing "Send now" on the Auto messages page
+    const isCron = !process.env.CRON_SECRET || (req.headers.authorization || '') === `Bearer ${process.env.CRON_SECRET}`
+    if (!isCron) {
+      const me = await userFromReq(sb, req)
+      if (me?.role !== 'coach') return res.status(401).json({ error: 'Unauthorized' })
+    }
     const today = localDateIn(process.env.COACH_TIMEZONE || 'America/New_York')
     res.json(await runAutoMessages(sb, today))
   } catch (e) { res.status(500).json({ error: e.message }) }

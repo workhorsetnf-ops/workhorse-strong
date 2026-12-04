@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Bot, Plus, Trash2 } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
+import { callApi } from '../../lib/push'
 import { localDateStr } from '../../lib/weeks'
 import { TRIGGERS, DEFAULT_TEMPLATES, planToday, responded } from '../../lib/autoMessages'
 import Avatar from '../Avatar'
@@ -25,6 +26,22 @@ export default function AutoMessages() {
   const [tab, setTab] = useState('today')
   const [drafts, setDrafts] = useState({})        // template id -> edited body
   const [loaded, setLoaded] = useState(false)
+  const [sendingNow, setSendingNow] = useState(false)
+  const [sentNote, setSentNote] = useState('')
+
+  // Update 210: send today's batch right away instead of waiting for 11am.
+  // Same job as the daily run, so it never double-sends (one a day per client).
+  async function sendNow() {
+    const n = (plan || []).filter(p => p.message).length
+    if (!window.confirm(`Send ${n} message${n === 1 ? '' : 's'} now? Each client gets it in their Coach chat with a push.`)) return
+    setSendingNow(true); setSentNote('')
+    try {
+      const r = await callApi('/api/auto-messages', {})
+      setSentNote(r.skipped ? `Nothing sent: ${r.skipped}.` : `Sent ${r.messages} message${r.messages === 1 ? '' : 's'}${r.tasks ? ` and added ${r.tasks} task${r.tasks === 1 ? '' : 's'} to Today's Tasks` : ''}.${r.errors?.length ? ` ${r.errors.length} failed.` : ''}`)
+      await load()
+    } catch (e) { setSentNote(`Couldn't send: ${e.message}`) }
+    setSendingNow(false)
+  }
 
   async function load() {
     const [st, tp] = await Promise.all([
@@ -126,7 +143,11 @@ export default function AutoMessages() {
 
       {tab === 'today' && (
         <div style={{ display: 'grid', gap: 10 }}>
-          <div className="muted" style={{ fontSize: 13 }}>{settings.enabled ? 'What today’s run sends (or already sent).' : 'Preview: what would go out today if it were on.'}</div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+            <div className="muted" style={{ fontSize: 13, flex: 1 }}>{settings.enabled ? 'Waiting to go out at the next 11am run. Already-sent ones are under Sent & results.' : 'Preview: what would go out if it were on. Turn it on above to send.'}</div>
+            {settings.enabled && sending.length + tasks.length > 0 && <button className="btn" disabled={sendingNow} onClick={sendNow}>{sendingNow ? 'Sending…' : `Send now (${sending.length})`}</button>}
+          </div>
+          {sentNote && <div className="card" style={{ padding: '8px 12px', fontSize: 14 }}>{sentNote}</div>}
           {!sending.length && !tasks.length && <div className="card muted">Nothing to send today. Roster's on it. 👊</div>}
           {sending.map(p => (
             <div key={p.client.id} className="card" style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}>
