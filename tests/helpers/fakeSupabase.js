@@ -2,7 +2,7 @@
 export function makeSb(tables = {}) {
   const db = tables
   const q = (table) => {
-    const filters = []; let mode = 'select', payload = null, opts = {}, single = false, limitN = null
+    const filters = []; let mode = 'select', payload = null, opts = {}, single = false, limitN = null, rangeAt = null
     const rows = () => (db[table] ||= [])
     const match = r => filters.every(f => f(r))
     const run = () => {
@@ -20,10 +20,12 @@ export function makeSb(tables = {}) {
       }
       if (mode === 'insert') { const w = []; for (const p of [].concat(payload)) { const n = { id: p.id || `id${Math.random().toString(36).slice(2, 8)}`, ...p }; rows().push(n); w.push(n) } return { data: single ? w[0] : Array.isArray(payload) ? w : w[0], error: null } }
       let out = rows().filter(match); if (limitN) out = out.slice(0, limitN)
+      if (rangeAt) out = out.slice(rangeAt[0], Math.min(rangeAt[1] + 1, rangeAt[0] + 1000))
+      else out = out.slice(0, 1000)   // PostgREST: 1,000 rows max per response, whatever .limit() says
       return { data: single ? (out[0] || null) : out, error: null }
     }
     const api = {
-      select() { return api }, order() { return api }, limit(n) { limitN = n; return api },
+      select() { return api }, order() { return api }, limit(n) { limitN = n; return api }, range(a, b) { rangeAt = [a, b]; return api },
       eq(c, v) { filters.push(r => r[c] === v); return api }, neq(c, v) { filters.push(r => r[c] !== v); return api },
       gte(c, v) { filters.push(r => r[c] != null && r[c] >= v); return api }, lte(c, v) { filters.push(r => r[c] != null && r[c] <= v); return api },
       in(c, vs) { filters.push(r => vs.includes(r[c])); return api }, not(c, op, v) { if (op === 'is') filters.push(r => (r[c] ?? null) !== v); return api }, is(c, v) { filters.push(r => (r[c] ?? null) === v); return api },
