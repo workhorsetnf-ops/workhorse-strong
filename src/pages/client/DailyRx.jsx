@@ -65,7 +65,7 @@ export default function DailyRx({ profile }) {
   }, [daySessions])
 
   const cardio = (data?.plan || []).find(r => r.weekday === weekdayNumber(selected) - 1 && (r.minutes || r.cardio_type) && r.cardio_type !== 'Rest') || null
-  const open = (s, startNow) => navigate('/app/training', { state: { targetBlockId: s.block_id, targetWeek: s.wk, targetDayNumber: s.day_number, targetDayId: s.id, startNow, oneOff: !!s.oneOff } })
+  const open = (s, startNow) => navigate('/app/training', { state: { targetBlockId: s.block_id, targetWeek: s.wk, targetDayNumber: s.day_number, targetDayId: s.id, targetDate: selected, startNow, oneOff: !!s.oneOff } })
   const isToday = selected === today
   const doneSelected = data?.logged.has(selected)
 
