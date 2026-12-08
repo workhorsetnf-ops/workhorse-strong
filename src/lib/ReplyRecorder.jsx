@@ -8,13 +8,20 @@
 //            bubble that sits on top of everything, so it's in the recording
 //            when the whole screen is shared. Stops if they hit the browser's
 //            "Stop sharing" bar.
+// Update 213: in Chrome/Edge the bubble is its own little always-on-top
+// window (Document Picture-in-Picture): round face cam, timer and Stop, so
+// the coach can switch tabs, sites or apps and still see and stop the
+// recording. Other browsers keep the plain floating video. The share picker
+// opens on Entire screen, since a shared single tab stays put when you leave it.
 import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { MAX_SECONDS, MAX_UPLOAD_BYTES, VIDEO_BITRATE, SCREEN_BITRATE, pickMimeType, fmtSeconds } from './checkinMedia'
 
 export const canShareScreen = () => {
   try { return typeof navigator !== 'undefined' && typeof navigator.mediaDevices?.getDisplayMedia === 'function' } catch { return false }
 }
-const canPip = () => { try { return !!document.pictureInPictureEnabled } catch { return false } }
+const canDocPip = () => { try { return typeof window !== 'undefined' && !!window.documentPictureInPicture?.requestWindow } catch { return false } }
+const canPip = () => { try { return canDocPip() || !!document.pictureInPictureEnabled } catch { return false } }
 
 export default function ReplyRecorder({ kind = 'audio', onSend, disabled }) {
   const [state, setState] = useState('idle')   // idle | setup | starting | recording | review | sending
@@ -22,6 +29,8 @@ export default function ReplyRecorder({ kind = 'audio', onSend, disabled }) {
   const [take, setTake] = useState(null)        // { blob, mime, seconds, url }
   const [err, setErr] = useState('')
   const [bubble, setBubble] = useState(false)   // face cam popped out (screen mode)
+  const [pipWin, setPipWin] = useState(null)    // the floating bubble window (Chrome/Edge)
+  const camStream = useRef(null)
   const live = useRef(null)
   const rec = useRef(null)
   const streams = useRef([])
@@ -36,7 +45,10 @@ export default function ReplyRecorder({ kind = 'audio', onSend, disabled }) {
   const stopStreams = () => {
     streams.current.forEach(s => s?.getTracks?.().forEach(t => t.stop()))
     streams.current = []
+    camStream.current = null
     try { if (document.pictureInPictureElement) document.exitPictureInPicture?.() } catch { /* not open */ }
+    try { window.documentPictureInPicture?.window?.close() } catch { /* not open */ }
+    setPipWin(null)
     setBubble(false)
   }
   const clearTake = () => setTake(t => { if (t?.url) URL.revokeObjectURL(t.url); return null })
@@ -52,10 +64,23 @@ export default function ReplyRecorder({ kind = 'audio', onSend, disabled }) {
     try {
       const cam = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 480 }, height: { ideal: 480 } } })
       streams.current.push(cam)
+      camStream.current = cam
       showLive(cam)
     } catch { /* no camera is fine: screen + voice only */ }
   }
   async function popBubble() {
+    if (canDocPip()) {
+      try {
+        const w = await window.documentPictureInPicture.requestWindow({ width: 220, height: 280 })
+        const b = w.document.body
+        b.style.cssText = 'margin:0;background:#0b0b0b;color:#fff;font-family:system-ui,sans-serif;overflow:hidden'
+        w.document.title = 'Workhorse recording'
+        // closing the bubble window (its X) just puts the camera back in the page
+        w.addEventListener('pagehide', () => { setPipWin(null); setBubble(false) })
+        setPipWin(w); setBubble(true)
+        return
+      } catch { /* fall through to the plain floating video */ }
+    }
     try { await live.current?.requestPictureInPicture?.(); setBubble(true) } catch { setErr('Your browser wouldn’t pop the camera out. You can still record the screen and your voice.') }
   }
 
@@ -91,7 +116,11 @@ export default function ReplyRecorder({ kind = 'audio', onSend, disabled }) {
       // step 2: pick what to share, then record it with the mic
       let display
       try {
-        display = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: 30 }, width: { max: 1920 }, height: { max: 1080 } }, audio: false })
+        // open the picker on Entire screen: a shared tab stays behind when you switch away
+        display = await navigator.mediaDevices.getDisplayMedia({
+          video: { displaySurface: 'monitor', frameRate: { ideal: 30 }, width: { max: 1920 }, height: { max: 1080 } },
+          audio: false, monitorTypeSurfaces: 'include', selfBrowserSurface: 'include', surfaceSwitching: 'include',
+        })
       } catch { setErr('Screen sharing was cancelled or blocked.'); return }
       streams.current.push(display)
       let mic = null
@@ -135,6 +164,18 @@ export default function ReplyRecorder({ kind = 'audio', onSend, disabled }) {
     clearTake(); setState('idle')
   }
 
+  // the bubble window's contents: face cam, and while recording a timer + Stop
+  const bubbleUi = pipWin && createPortal(
+    <div data-bubble style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 10, height: '100vh', padding: 8, boxSizing: 'border-box' }}>
+      <video muted playsInline autoPlay
+        ref={el => { if (el && camStream.current && el.srcObject !== camStream.current) { el.srcObject = camStream.current; el.play?.().catch(() => {}) } }}
+        style={{ width: 170, height: 170, objectFit: 'cover', borderRadius: '50%', background: '#000', transform: 'scaleX(-1)', border: `3px solid ${state === 'recording' ? '#e53935' : '#ff6a00'}` }} />
+      {state === 'recording'
+        ? <button type="button" onClick={stop} style={{ background: '#e53935', color: '#fff', border: 0, borderRadius: 8, padding: '8px 14px', fontWeight: 800, fontSize: 14, cursor: 'pointer' }}>● {fmtSeconds(seconds)} · Stop</button>
+        : <div style={{ fontSize: 12, color: '#aaa', textAlign: 'center', lineHeight: 1.35 }}>{state === 'setup' ? 'Go back and hit Choose screen & record' : 'Bubble ready'}</div>}
+    </div>,
+    pipWin.document.body)
+
   if (screen && !canShareScreen()) return null   // phones and tablets can't share their screen
   const label = screen ? '🖥 Screen' : visual ? '🎥 Video' : '🎙 Voice'
   const what = screen ? 'screen recording' : visual ? 'video' : 'voice note'
@@ -151,10 +192,11 @@ export default function ReplyRecorder({ kind = 'audio', onSend, disabled }) {
   const showCam = visual && (screen ? (state === 'setup' || state === 'recording') : (state === 'starting' || state === 'recording'))
   return (
     <div data-recorder={kind} style={{ flexBasis: '100%', display: 'flex', flexDirection: 'column', gap: 8, background: 'var(--steel)', borderRadius: 10, padding: 10 }}>
+      {bubbleUi}
       {showCam && (
         <video ref={live} muted playsInline autoPlay
           style={screen
-            ? { width: 150, height: 150, objectFit: 'cover', borderRadius: '50%', background: '#000', transform: 'scaleX(-1)', opacity: bubble ? 0.35 : 1 }
+            ? { width: 150, height: 150, objectFit: 'cover', borderRadius: '50%', background: '#000', transform: 'scaleX(-1)', opacity: bubble ? 0.35 : 1, display: pipWin ? 'none' : undefined }
             : { width: '100%', maxWidth: 420, borderRadius: 8, background: '#000', transform: 'scaleX(-1)' }} />
       )}
       {(state === 'review' || state === 'sending') && take && (visual
@@ -162,8 +204,8 @@ export default function ReplyRecorder({ kind = 'audio', onSend, disabled }) {
         : <audio src={take.url} controls style={{ width: '100%', maxWidth: 420 }} />)}
       {screen && state === 'setup' && (
         <p className="muted" style={{ fontSize: 12.5, margin: 0, lineHeight: 1.45 }}>
-          {canPip() ? <>Pop your camera out first. It floats on top of everything, so it shows up in the recording. </> : null}
-          When the browser asks what to share, pick <strong>Entire screen</strong> (or the window you’re showing) so your face bubble is in the shot.
+          {canPip() ? <>Pop your camera out first. It floats on top of everything, even when you switch tabs, sites or apps{canDocPip() ? ', and you can stop the recording from the bubble' : ''}. </> : null}
+          When the browser asks what to share, pick <strong>Entire screen</strong>. If you share just one tab, the recording stays on that tab when you switch away.
         </p>
       )}
       <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
