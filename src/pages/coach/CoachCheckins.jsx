@@ -17,6 +17,7 @@ import { paymentSummary } from '../../lib/payments'
 import { localDateStr, logDate, resolveAssignment, dayShowsInWeek } from '../../lib/weeks'
 import { splitForWeek, addDays, checkinOutlook, shortDate } from '../../lib/dashboard'
 import { targetsFrom } from '../../lib/mealplan'
+import { calorieOk } from '../../lib/foodlog'
 import { checkinDays, checkinWeekStats, closeness } from '../../lib/checkinWeek'
 import { loadProgramLabels } from '../../lib/clientProgram'
 import { onPause } from '../../lib/compliance'
@@ -170,7 +171,9 @@ export function WeekNumbers({ c, profile }) {
 
   const n = st.nutrition, t = n.targets
   const macro = (label, k, unit) => {
-    const v = n.avg?.[k]; const tone = closeness(n.hit?.[k])
+    const v = n.avg?.[k]
+    // a cut averaging up to 300 under reads green, not orange/red (Update 212)
+    const tone = k === 'kcal' && t.phase === 'cut' && v != null && v <= t.kcal && calorieOk(v, t) ? 'good' : closeness(n.hit?.[k])
     return (
       <div style={box} key={k}>
         <div className="muted" style={lbl}>{label}</div>

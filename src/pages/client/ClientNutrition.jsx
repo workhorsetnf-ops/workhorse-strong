@@ -49,7 +49,7 @@ export default function ClientNutrition() {
   }
   async function loadPlan() {
     const [{ data: me }, { data: pl }, { data: pm }, { data: pi }] = await Promise.all([
-      supabase.from('profiles').select('protein_g, carbs_g, fat_g, calories').eq('id', profile.id).single(),
+      supabase.from('profiles').select('protein_g, carbs_g, fat_g, calories, phase').eq('id', profile.id).single(),
       supabase.from('meal_plans').select('*').eq('client_id', profile.id).maybeSingle(),
       supabase.from('meal_plan_meals').select('*').eq('client_id', profile.id).order('position'),
       supabase.from('meal_plan_items').select('*').eq('client_id', profile.id).order('position'),
