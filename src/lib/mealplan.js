@@ -27,7 +27,8 @@ export function targetsFrom(profile, plan) {
   const c = Number(profile?.carbs_g) || 0
   const f = Number(profile?.fat_g) || 0
   const kcal = Number(profile?.calories) || p * 4 + c * 4 + f * 9
-  return { kcal, p, c, f, fi: plan?.fiber_target ?? 35 }
+  // phase rides along so the food log can give a cut its extra room under (Update 212)
+  return { kcal, p, c, f, fi: plan?.fiber_target ?? 35, phase: profile?.phase || null }
 }
 
 // Sheet rule: within 5% of target = ON TARGET; fiber just needs 90%+.

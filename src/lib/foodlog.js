@@ -34,10 +34,21 @@ export function totalsOf(logs) {
 }
 
 // Sheet rule: ON TARGET = calories within 5% and protein at 95%+.
+// On a cut (Update 212) there's more room underneath: up to CUT_UNDER_KCAL
+// below the calorie target still counts, as long as protein is at 95%+.
+// More than that under is OFF. Going over stays at 5%.
+export const CUT_UNDER_KCAL = 300
+export function calorieOk(kcal, targets) {
+  if (!targets?.kcal) return null
+  const t = targets.kcal
+  if (kcal > t) return (kcal - t) / t <= 0.05
+  const room = targets.phase === 'cut' ? Math.max(CUT_UNDER_KCAL, t * 0.05) : t * 0.05
+  return t - kcal <= room
+}
 export function dayStatus(t, targets) {
   if (!t.items) return null
   if (!targets.kcal) return null
-  const calOk = Math.abs(t.kcal - targets.kcal) / targets.kcal <= 0.05
+  const calOk = calorieOk(t.kcal, targets)
   const proOk = !targets.p || t.p >= targets.p * 0.95
   return calOk && proOk ? 'ON TARGET' : 'OFF'
 }
