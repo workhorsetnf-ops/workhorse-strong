@@ -7,6 +7,7 @@ import { CHECKIN_FREQS, checkinOutlook, shortDate, freqLabel, WEEKDAYS } from '.
 import { loadProgramLabels } from '../../lib/clientProgram'
 import { PAYMENT_TYPES, nextPayment, paymentSummary, daysToPayment } from '../../lib/payments'
 import { localDateStr } from '../../lib/weeks'
+import { onPause } from '../../lib/compliance'
 import Avatar, { AvatarPicker } from '../Avatar'
 import InviteClients from './InviteClients'
 import { callApi } from '../../lib/push'
@@ -37,11 +38,13 @@ export default function CoachClients() {
   const [leadHistory, setLeadHistory] = useState({})   // profileId -> { lead, activity[] }
   const [programs, setPrograms] = useState({})   // clientId -> { label, ... }
   const [lastCheckins, setLastCheckins] = useState({})   // clientId -> 'YYYY-MM-DD' of their latest check-in
+  const [assigns, setAssigns] = useState([])   // program_assignments (client_id, week_mode): a Paused program means nothing is due
 
   async function load() {
     const { data } = await supabase.from('profiles').select('*').eq('role', 'client').order('full_name')
     setClients(data || [])
     loadProgramLabels(supabase).then(setPrograms)
+    supabase.from('program_assignments').select('client_id, week_mode').then(({ data: a }) => setAssigns(a || []))
     // Latest check-in per client, for the "Next check-in" line (newest first, first one wins).
     supabase.from('checkins').select('client_id, submitted_at')
       .gte('submitted_at', new Date(Date.now() - 365 * 864e5).toISOString())
@@ -614,7 +617,7 @@ export default function CoachClients() {
                     <span className="muted">Program: </span>
                     {programs[c.id] ? <strong style={{ fontWeight: 700 }}>{programs[c.id].label}</strong> : <span className="muted">None assigned</span>}
                   </div>
-                  <NextCheckinLine c={c} last={lastCheckins[c.id]} />
+                  <NextCheckinLine c={c} last={lastCheckins[c.id]} assigns={assigns} />
                   {(c.start_date || c.payment_plan || c.payment_date || c.payment_type || c.contract_ends || c.split_ends) && (
                     <div className="muted" style={{ fontSize: 12, marginTop: 3 }}>
                       {(() => { const d = daysToPayment(c, localDateStr()); return d !== null && d <= 3 ? <span style={{ color: 'var(--orange-hot)', fontWeight: 800 }}>{d === 0 ? 'Payment due today · ' : d === 1 ? 'Payment due tomorrow · ' : `Payment in ${d} days · `}</span> : null })()}
@@ -746,9 +749,9 @@ function outlookFor(p, last) {
   return checkinOutlook({ checkinDay: p.checkin_day, frequency: p.checkin_frequency, lastCheckin: last || null, today: localDateStr(), startDate: p.start_date || null })
 }
 
-function NextCheckinLine({ c, last }) {
+function NextCheckinLine({ c, last, assigns }) {
   if (c.plan === 'group') return null
-  if (c.status === 'paused') return <div className="muted" style={{ fontSize: 12.5, marginTop: 3 }}>Next check-in: paused · nothing due until you set them back to Active</div>
+  if (onPause(c, assigns)) return <div className="muted" style={{ fontSize: 12.5, marginTop: 3 }}>Next check-in: paused · nothing due until you set them back to Active or resume their program</div>
   const o = outlookFor(c, last)
   const rotation = [freqLabel(c.checkin_frequency).replace(/ \(.*\)/, ''), c.checkin_day != null ? WEEKDAYS[c.checkin_day] + 's' : null].filter(Boolean).join(' · ')
   if (!o) return <div className="muted" style={{ fontSize: 12.5, marginTop: 3 }}>Next check-in: — <span style={{ fontSize: 12 }}>(set a check-in day or start date)</span></div>

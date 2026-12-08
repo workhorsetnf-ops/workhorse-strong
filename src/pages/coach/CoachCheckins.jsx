@@ -19,6 +19,7 @@ import { splitForWeek, addDays, checkinOutlook, shortDate } from '../../lib/dash
 import { targetsFrom } from '../../lib/mealplan'
 import { checkinDays, checkinWeekStats, closeness } from '../../lib/checkinWeek'
 import { loadProgramLabels } from '../../lib/clientProgram'
+import { onPause } from '../../lib/compliance'
 
 const EMPTY_SNAPSHOT = {
   status: 'pending', current_macros: '', training_program: '', cardio: '', steps: '', biofeedback: '',
@@ -276,6 +277,7 @@ export default function CoachCheckins() {
   const [onlyNeedsReview, setOnlyNeedsReview] = useState(true)
   const [loadError, setLoadError] = useState('')
   const [programs, setPrograms] = useState({})   // clientId -> { label, ... }
+  const [assigns, setAssigns] = useState([])     // program_assignments (client_id, week_mode): a Paused program means nothing is due
   const [showDaily, setShowDaily] = useState(() => new Set())   // checkin ids with the 7-day table open
   const [editingId, setEditingId] = useState(null)   // check-in whose responses are being edited
 
@@ -283,10 +285,12 @@ export default function CoachCheckins() {
     // select('*') on profiles: naming columns made the whole query fail when one
     // of them hadn't been added yet (a migration not run), which showed
     // "No clients yet" even with clients and check-ins in the database.
-    const [{ data: c, error: ce }, { data: p, error: pe }] = await Promise.all([
+    const [{ data: c, error: ce }, { data: p, error: pe }, { data: a }] = await Promise.all([
       supabase.from('checkins').select('*').order('submitted_at', { ascending: false }).limit(200),
       supabase.from('profiles').select('*').eq('role', 'client').neq('plan', 'group').order('full_name'),
+      supabase.from('program_assignments').select('client_id, week_mode'),
     ])
+    setAssigns(a || [])
     setLoadError(ce || pe ? (ce || pe).message : '')
     setCheckins(c || [])
     setClients((p || []).filter(x => x.status !== 'exited'))
@@ -516,8 +520,8 @@ export default function CoachCheckins() {
                   </strong>
                   {latest && <span className="muted" style={{ fontSize: 12.5, marginLeft: 8 }}>Last check-in {new Date(latest.submitted_at).toLocaleDateString()}</span>}
                   {!latest && <span className="muted" style={{ fontSize: 12.5, marginLeft: 8 }}>No check-ins yet</span>}
-                  {g.profile.status === 'paused' && <span className="muted" style={{ fontSize: 12.5, marginLeft: 8 }}>· Paused, nothing due</span>}
-                  {g.profile.status !== 'paused' && (() => {
+                  {onPause(g.profile, assigns) && <span className="muted" style={{ fontSize: 12.5, marginLeft: 8 }}>· Paused, nothing due</span>}
+                  {!onPause(g.profile, assigns) && (() => {
                     const o = checkinOutlook({ checkinDay: g.profile.checkin_day, frequency: g.profile.checkin_frequency, lastCheckin: latest ? localDateStr(new Date(latest.submitted_at)) : null, today: localDateStr(), startDate: g.profile.start_date || null })
                     if (!o) return null
                     const color = o.status === 'late' ? 'var(--red)' : o.status === 'today' ? 'var(--orange-hot)' : 'var(--white)'
