@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabase'
 import { useAuth } from '../../context/AuthContext'
+import SignaturePad from '../../components/SignaturePad'
 
 function StatusBadge({ status }) {
   const map = {
@@ -23,6 +24,7 @@ export default function ClientContracts() {
   const [signing, setSigning] = useState(null)
   const [signerName, setSignerName] = useState('')
   const [agree, setAgree] = useState(false)
+  const [sig, setSig] = useState(null)
   const [busy, setBusy] = useState(false)
 
   async function load() {
@@ -33,17 +35,18 @@ export default function ClientContracts() {
   useEffect(() => { load() }, [profile])
 
   function startSign(id) {
-    setSigning(id); setSignerName(profile?.full_name || ''); setAgree(false)
+    setSigning(id); setSignerName(profile?.full_name || ''); setAgree(false); setSig(null)
   }
 
   async function submitSign(id) {
     if (!signerName.trim()) { alert('Type your full name to sign.'); return }
+    if (!sig) { alert('Draw your signature in the box.'); return }
     if (!agree) { alert('Check the box confirming you agree, first.'); return }
     setBusy(true)
-    const { error } = await supabase.rpc('sign_contract', { target_contract_id: id, signer_name: signerName.trim() })
+    const { error } = await supabase.rpc('sign_contract', { target_contract_id: id, signer_name: signerName.trim(), signer_image: sig })
     setBusy(false)
     if (error) { alert('Could not sign: ' + error.message); return }
-    setSigning(null); setSignerName(''); setAgree(false)
+    setSigning(null); setSignerName(''); setAgree(false); setSig(null)
     load()
   }
 
@@ -73,16 +76,13 @@ export default function ClientContracts() {
 
               {signing === c.id ? (
                 <div style={{ marginTop: 14, borderTop: '1px solid var(--line)', paddingTop: 14, display: 'flex', flexDirection: 'column', gap: 10 }}>
-                  <label className="muted" style={{ fontSize: 12 }}>Type your full name — this is your legal signature</label>
+                  <label className="muted" style={{ fontSize: 12 }}>Your full name</label>
                   <input value={signerName} onChange={e => setSignerName(e.target.value)} placeholder="Full name" />
-                  {signerName.trim() && (
-                    <div style={{ fontFamily: "'Caveat', cursive", fontSize: 30, color: 'var(--orange-hot)', borderBottom: '2px solid var(--line)', paddingBottom: 6 }}>
-                      {signerName}
-                    </div>
-                  )}
+                  <label className="muted" style={{ fontSize: 12 }}>Your signature</label>
+                  <SignaturePad key={c.id} onChange={setSig} />
                   <label style={{ display: 'flex', alignItems: 'flex-start', gap: 8, fontSize: 12.5 }}>
                     <input type="checkbox" style={{ width: 'auto', marginTop: 2 }} checked={agree} onChange={e => setAgree(e.target.checked)} />
-                    I have read this agreement and typing my name above constitutes my legal signature.
+                    I have read this agreement, and my name and signature above are my legal signature.
                   </label>
                   <div style={{ display: 'flex', gap: 8 }}>
                     <button className="btn" disabled={busy} onClick={() => submitSign(c.id)}>{busy ? 'Signing…' : 'Sign contract'}</button>

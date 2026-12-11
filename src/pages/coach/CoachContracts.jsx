@@ -76,6 +76,11 @@ export default function CoachContracts() {
               Sent {new Date(k.sent_at).toLocaleDateString()}
               {k.status === 'signed' && k.signed_at && <> · Signed {new Date(k.signed_at).toLocaleDateString()} by {k.signature_name}</>}
             </div>
+            {k.status === 'signed' && k.signature_image && (
+              <div style={{ background: '#fff', borderRadius: 8, padding: '4px 10px', display: 'inline-block', marginTop: 8 }}>
+                <img src={k.signature_image} alt={`${k.signature_name}'s signature`} style={{ display: 'block', maxHeight: 44, maxWidth: 180 }} />
+              </div>
+            )}
             <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
               <Link to={`/coach/contracts/print/${k.id}`} target="_blank" className="btn-ghost" style={{ textDecoration: 'none' }}>View / Print</Link>
               {k.status === 'sent' && <button className="btn-ghost" style={{ color: 'var(--red)' }} onClick={() => voidContract(k.id)}>Void</button>}

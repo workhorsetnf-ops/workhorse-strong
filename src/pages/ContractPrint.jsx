@@ -2,6 +2,20 @@ import { useEffect, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 
+// one party's signature: drawn image if there is one (older contracts only have the typed name)
+function SignatureBlock({ label, name, image, at }) {
+  return (
+    <div style={{ flex: '1 1 240px' }}>
+      <div style={{ fontSize: 11, color: '#666', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 4 }}>{label}</div>
+      {image
+        ? <img src={image} alt={`Signature of ${name}`} style={{ display: 'block', maxWidth: 260, maxHeight: 90, borderBottom: '1px solid #111' }} />
+        : <div style={{ fontFamily: "'Caveat', 'Segoe Script', cursive", fontSize: 34, color: '#111', borderBottom: '1px solid #111' }}>{name}</div>}
+      <div style={{ fontSize: 13, color: '#111', marginTop: 6, fontWeight: 700 }}>{name}</div>
+      <div style={{ fontSize: 12, color: '#666', marginTop: 2 }}>{new Date(at).toLocaleString()}</div>
+    </div>
+  )
+}
+
 export default function ContractPrint() {
   const { contractId } = useParams()
   const [data, setData] = useState(null)
@@ -48,11 +62,12 @@ export default function ContractPrint() {
 
       <div style={{ marginTop: 40, borderTop: '1px solid #ddd', paddingTop: 16 }}>
         {contract.status === 'signed' ? (
-          <>
-            <div style={{ fontSize: 11, color: '#666', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 4 }}>Signed by</div>
-            <div style={{ fontFamily: "'Caveat', 'Segoe Script', cursive", fontSize: 34, color: '#111' }}>{contract.signature_name}</div>
-            <div style={{ fontSize: 12, color: '#666', marginTop: 4 }}>{new Date(contract.signed_at).toLocaleString()}</div>
-          </>
+          <div style={{ display: 'flex', gap: 32, flexWrap: 'wrap' }}>
+            <SignatureBlock label="Client" name={contract.signature_name} image={contract.signature_image} at={contract.signed_at} />
+            {contract.countersigned_at
+              ? <SignatureBlock label="Coach · Workhorse Training & Nutrition" name={contract.countersign_name} image={contract.countersign_image} at={contract.countersigned_at} />
+              : <div style={{ flex: '1 1 240px', fontSize: 13, color: '#999', fontStyle: 'italic', alignSelf: 'flex-end' }}>Waiting for the coach's countersignature.</div>}
+          </div>
         ) : contract.status === 'void' ? (
           <div style={{ fontSize: 13, color: '#999', fontStyle: 'italic' }}>This contract was voided and was never signed.</div>
         ) : (
