@@ -177,8 +177,7 @@ test('Clients table: stats strip, due pills, compliance, tags, search, archive',
 test('Business overview numbers', async () => {
   const el = await mount(<CoachBusiness />, '/coach/business')
   expect(el.querySelector('[data-stat="active"]').textContent).toBe('2')
-  expect(el.textContent).toContain('$1,200')
-  expect(el.textContent).toContain('1 follow-up due')
-  expect(el.textContent).toContain('1 waiting to be signed')
-  expect(el.textContent).toContain('Newie')
+  expect(el.textContent).not.toContain('Pipeline')
+  expect(el.textContent).not.toContain('waiting to be signed')
+  expect(el.textContent).toContain('Workhorse HQ')
 })

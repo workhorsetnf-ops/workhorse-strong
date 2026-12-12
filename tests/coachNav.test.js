@@ -3,6 +3,12 @@ import { test, expect } from 'vitest'
 import { sectionFor, menuFor, topTabs, ago, latestThreads } from '../src/lib/coachNav'
 import { businessStats, compliancePct, foodPct, exerciseDue, dueLabel, cleanTags, matchesSearch, toCsv, checkinCard } from '../src/lib/coachRoster'
 
+test('Pipeline and Contracts are gone from the coach menus (they live in Workhorse HQ)', () => {
+  const all = ['/coach/clients', '/coach/library', '/coach/business', '/coach/team'].flatMap(p => menuFor(p, true).map(i => i.to))
+  expect(all).not.toContain('/coach/pipeline')
+  expect(all).not.toContain('/coach/contracts')
+})
+
 test('every coach page lights the right top tab', () => {
   expect(sectionFor('/coach')).toBe('dashboard')
   expect(sectionFor('/coach/')).toBe('dashboard')
@@ -14,8 +20,7 @@ test('every coach page lights the right top tab', () => {
   expect(sectionFor('/coach/forms')).toBe('index')
   expect(sectionFor('/coach/programs')).toBe('programs')
   expect(sectionFor('/coach/business')).toBe('business')
-  expect(sectionFor('/coach/pipeline')).toBe('business')
-  expect(sectionFor('/coach/contracts/print/x')).toBe('business')
+  expect(sectionFor('/coach/testimonials')).toBe('business')
   expect(sectionFor('/coach/team')).toBe('coaches')
   expect(sectionFor('/coach/notifications')).toBe('dashboard')   // under the avatar menu
 })
@@ -26,9 +31,9 @@ test('section menus; Programs uses the Index menu; Coaches is head-coach only', 
   expect(menuFor('/coach/programs').map(i => i.label)).toContain('Programs')
   expect(menuFor('/coach/team', false)).toEqual([])
   expect(menuFor('/coach/team', true).map(i => i.label)).toEqual(['Team'])
-  // all 26 old sidebar pages are still reachable from a menu or the avatar menu
+  // the old sidebar pages (minus Pipeline and Contracts, now in Workhorse HQ) are still reachable from a menu or the avatar menu
   const reachable = new Set(['/coach', '/coach/notifications', '/coach/problems', ...['/coach/clients', '/coach/library', '/coach/business', '/coach/team'].flatMap(p => menuFor(p, true).map(i => i.to))])
-  for (const p of ['pipeline','clients','group','alerts','form-checks','challenges','resources','hub','roadmap','community','programs','library','templates','forms','intake-forms','contracts','checkins','scorecard','calls','messages','texts','testimonials','notifications','problems','team'])
+  for (const p of ['clients','group','alerts','form-checks','challenges','resources','hub','roadmap','community','programs','library','templates','forms','intake-forms','checkins','scorecard','calls','messages','texts','testimonials','notifications','problems','team'])
     expect(reachable.has('/coach/' + p), p).toBe(true)
 })
 

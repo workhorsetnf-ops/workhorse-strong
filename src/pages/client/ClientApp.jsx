@@ -26,7 +26,6 @@ import ClientRecap from './ClientRecap'
 import ClientFAQ from './ClientFAQ'
 import ClientCalendar from './ClientCalendar'
 import ClientIntakeForms from './ClientIntakeForms'
-import ClientContracts from './ClientContracts'
 import ClientDocuments from './ClientDocuments'
 import ClientSupplements from './ClientSupplements'
 import ClientBloodwork from './ClientBloodwork'
@@ -35,7 +34,6 @@ import ClientHabits from './ClientHabits'
 import ClientMealPlan from './ClientMealPlan'
 import ClientShopping from './ClientShopping'
 import ClientNutritionGuide from './ClientNutritionGuide'
-import ContractPrint from '../ContractPrint'
 import ReminderSettings from '../ReminderSettings'
 import ClientProfile from './ClientProfile'
 import ProfileHub from './ProfileHub'
@@ -45,7 +43,6 @@ import { tabFor } from '../../lib/clientRx'
 import StepsSync from './StepsSync'
 import ClientRecords from './ClientRecords'
 import ClientTests from './ClientTests'
-import { useOnboardingContracts, ContractGate } from './Onboarding'
 import { isGroup, groupHasAccess, hiddenForGroup, GroupPaywall, GroupPaymentBanner } from './GroupMembership'
 
 function Dot() {
@@ -57,7 +54,6 @@ export default function ClientApp() {
   const location = useLocation()
   const [badges, setBadges] = useState({ messages: false, checkin: false, filmChecks: false })
   const [weekly, setWeekly] = useState(null)   // weekly check-in status, for the banner and full-screen card
-  const onboarding = useOnboardingContracts(profile)   // Update 184: new client's unsigned contract
 
   async function refreshBadges() {
     if (!profile) return
@@ -134,8 +130,6 @@ export default function ClientApp() {
   // group member who hasn't paid (or whose membership ended): paywall only
   if (group && !groupHasAccess(profile)) return <div className="client-shell"><main className="client-main"><GroupPaywall /></main></div>
   // new client from a payment: the contract comes first, everything else waits (Update 184)
-  if (onboarding.pending === null) return <div className="client-shell"><main className="client-main" /></div>
-  if (onboarding.pending.length) return <div className="client-shell"><main className="client-main"><ContractGate contracts={onboarding.pending} profile={profile} onSigned={onboarding.reload} /></main></div>
 
   return (
     <div className="client-shell">
@@ -163,8 +157,6 @@ export default function ClientApp() {
           <Route path="faq" element={<ClientFAQ />} />
           <Route path="calendar" element={<ClientCalendar />} />
           <Route path="intake-forms" element={<ClientIntakeForms />} />
-          <Route path="contracts" element={<ClientContracts />} />
-          <Route path="contracts/print/:contractId" element={<ContractPrint />} />
           <Route path="documents" element={<ClientDocuments />} />
           <Route path="measurements" element={<ClientMeasurements />} />
           <Route path="photos" element={<ClientPhotos />} />

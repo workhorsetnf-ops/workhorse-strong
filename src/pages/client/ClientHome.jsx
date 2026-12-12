@@ -50,9 +50,6 @@ export default function ClientHome() {
     supabase.from('standalone_form_assignments').select('id', { count: 'exact', head: true })
       .eq('client_id', profile.id).eq('status', 'pending')
       .then(({ count }) => setPendingForms(count || 0))
-    supabase.from('contracts').select('id', { count: 'exact', head: true })
-      .eq('client_id', profile.id).eq('status', 'sent')
-      .then(({ count }) => setPendingContracts(count || 0))
     checkMilestones()
   }, [profile])
 

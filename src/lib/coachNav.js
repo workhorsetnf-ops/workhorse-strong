@@ -39,8 +39,6 @@ export const SECTIONS = [
   { key: 'business', label: 'Business', to: '/coach/business',
     items: [
       { to: '/coach/business', label: 'Overview', icon: 'Gauge', end: true },
-      { to: '/coach/pipeline', label: 'Pipeline', icon: 'Target' },
-      { to: '/coach/contracts', label: 'Contracts', icon: 'ClipboardSignature' },
       { to: '/coach/testimonials', label: 'Testimonials', icon: 'Quote' },
     ],
   },
