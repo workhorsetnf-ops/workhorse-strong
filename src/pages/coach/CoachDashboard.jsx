@@ -38,11 +38,8 @@ import CoachHub from './CoachHub'
 import CoachCheckins from './CoachCheckins'
 import CoachScorecard from './CoachScorecard'
 import CoachMessages from './CoachMessages'
-import CoachPipeline from './CoachPipeline'
 import CoachCalls from './CoachCalls'
 import CoachIntakeForms from './CoachIntakeForms'
-import CoachContracts from './CoachContracts'
-import ContractPrint from '../ContractPrint'
 import CoachProblems from './CoachProblems'
 import { Bug, UserCog, Bot } from 'lucide-react'
 
@@ -124,7 +121,6 @@ export default function CoachDashboard() {
       <main className="coach-main">
         <Routes>
           <Route index element={<CoachHome />} />
-          <Route path="pipeline" element={<CoachPipeline />} />
           <Route path="clients" element={<CoachClients />} />
           <Route path="group" element={<CoachGroup />} />
           <Route path="programs" element={<CoachPrograms />} />
@@ -132,8 +128,6 @@ export default function CoachDashboard() {
           <Route path="library" element={<CoachLibrary />} />
           <Route path="forms" element={<CoachForms />} />
           <Route path="intake-forms" element={<CoachIntakeForms />} />
-          <Route path="contracts" element={<CoachContracts />} />
-          <Route path="contracts/print/:contractId" element={<ContractPrint />} />
           <Route path="alerts" element={<CoachAlerts />} />
           <Route path="form-checks" element={<CoachFormChecks />} />
           <Route path="challenges" element={<CoachChallenges />} />

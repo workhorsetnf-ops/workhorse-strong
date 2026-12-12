@@ -5,7 +5,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Settings, Gauge, Pencil, ChevronRight, Zap, Flame, ClipboardCheck, Video, Dumbbell, Calendar, HeartPulse, BarChart3, Camera, Ruler,
-  Medal, Award, Trophy, CalendarCheck, Pill, Droplet, ClipboardSignature, FileText, MapPin, HelpCircle, Users2, List, Clock, Bookmark,
+  Medal, Award, Trophy, CalendarCheck, Pill, Droplet, FileText, MapPin, HelpCircle, Users2, List, Clock, Bookmark,
   PhoneCall, Bell, LogOut, Activity, ClipboardList, Bike, Link2, NotebookPen } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
 import { useAuth } from '../../context/AuthContext'
@@ -63,8 +63,7 @@ export default function ProfileHub({ badges = {} }) {
       .then(({ data }) => { if (!gone) setBookingUrl(data?.booking_url || '') })
     Promise.all([
       supabase.from('standalone_form_assignments').select('id', { count: 'exact', head: true }).eq('client_id', profile.id).eq('status', 'pending'),
-      supabase.from('contracts').select('id', { count: 'exact', head: true }).eq('client_id', profile.id).eq('status', 'sent'),
-    ]).then(([f, c]) => { if (!gone) setPending({ forms: f.count || 0, contracts: c.count || 0 }) })
+    ]).then(([f]) => { if (!gone) setPending({ forms: f.count || 0, contracts: 0 }) })
     ;(async () => {
       const today = localDateStr()
       const since = addDays(today, -59)
@@ -171,7 +170,6 @@ export default function ProfileHub({ badges = {} }) {
       </Section>
 
       <Section title="Account">
-        {!group && <Row to="/app/contracts" icon={ClipboardSignature} label="Contracts" badge={pending.contracts} />}
         <Row to="/app/reminders" icon={Bell} label="Reminders" />
         <Row onClick={signOut} label="Log Out" trailing={<LogOut size={26} />} />
       </Section>
