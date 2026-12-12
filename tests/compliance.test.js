@@ -51,3 +51,12 @@ describe('onPause', () => {
     expect(onPause(null, [])).toBe(false)
   })
 })
+
+test('Clients table exercise compliance counts sessions done on a different day', () => {
+  const today = '2026-12-12'  // Saturday
+  const counts = { '2026-12-07': 1, '2026-12-09': 1, '2026-12-11': 1 }      // Mon / Wed / Fri
+  const logged = new Set(['2026-12-08', '2026-12-10', '2026-12-12'])       // trained Tue / Thu / Sat instead
+  expect(compliancePct(counts, logged, today, 7)).toBe(100)
+  expect(compliancePct(counts, new Set(['2026-12-08']), today, 7)).toBe(33)
+  expect(compliancePct(counts, new Set(['2026-12-06', '2026-12-08', '2026-12-10', '2026-12-12']), today, 7)).toBe(100) // capped
+})
