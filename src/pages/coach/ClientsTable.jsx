@@ -227,7 +227,7 @@ export default function ClientsTable({ clients, onEdit, addPanel, onTagsChanged,
         </table>
       </div>
       <datalist id="ws-tags">{allTags.map(t => <option key={t} value={t} />)}</datalist>
-      <p className="muted" style={{ fontSize: 12.5, marginTop: 10 }}>Compliance columns are the last 7 · 14 · 30 days, counted from each client’s compliance start (Clients → Edit). Exercise = scheduled sessions trained; food log = days with food logged.</p>
+      <p className="muted" style={{ fontSize: 12.5, marginTop: 10 }}>Compliance columns are the last 7 · 14 · 30 days, counted from each client’s compliance start (Clients → Edit). Exercise = days trained ÷ days with a scheduled session (training on a different day than planned still counts); food log = days with food logged.</p>
     </div>
   )
 }

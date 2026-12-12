@@ -25,21 +25,23 @@ export function businessStats({ stages = [], leads = [], clients = [], contracts
   }
 }
 
-// Exercise compliance over the last `days`: scheduled sessions with a workout
-// logged that day ÷ scheduled sessions. Today counts only once it's logged.
-// null when nothing was scheduled (shown as "–"). Days before startDate
+// Exercise compliance over the last `days`: days they trained ÷ days with a
+// scheduled session, capped at 100%. A session done on a different day than the
+// program put it (wrestlers move things around for shows and travel) still
+// counts; before this fix only same-day matches did, so someone training
+// every week but on "wrong" days showed 0%. Today counts as due only once it's
+// logged. null when nothing was scheduled (shown as "–"). Days before startDate
 // (their compliance start) don't count.
 export function compliancePct(countsByDate, logged, today, days, startDate) {
   let due = 0, hit = 0
   for (const d of dateRange(today, days)) {
     if (startDate && d < startDate) continue
-    const n = countsByDate[d] || 0
-    if (!n) continue
+    if (logged.has(d)) hit++
+    if (!(countsByDate[d] || 0)) continue
     if (d === today && !logged.has(d)) continue
     due++
-    if (logged.has(d)) hit++
   }
-  return due ? Math.round((hit / due) * 100) : null
+  return due ? Math.round((Math.min(hit, due) / due) * 100) : null
 }
 
 // Food-log compliance: days with any food logged ÷ days in the window
