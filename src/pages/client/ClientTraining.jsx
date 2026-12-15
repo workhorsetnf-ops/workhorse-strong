@@ -21,6 +21,7 @@ import { loadThread } from '../../lib/sessionComments'
 import { videoLinks, sessionStreak, dateRange } from '../../lib/clientRx'
 import { complianceStart } from '../../lib/compliance'
 import { alternativesFor, applySwap, activeSwap, scopeForReason, SCOPES, REASONS } from '../../lib/swaps'
+import { applyGym, gymLabels, dayHasGymVersions, pickGym, logsForGym } from '../../lib/gyms'
 import { addDays as addDaysStr } from '../../lib/dashboard'
 import { Thermometer, Snowflake, X as XIcon, Check as CheckIcon, History as HistoryIcon, Play, MessageSquare } from 'lucide-react'
 
@@ -222,7 +223,11 @@ export default function ClientTraining() {
   const [blockSwaps, setBlockSwaps] = useState({}) // program exercise id -> swap kept for the whole block (Update 187)
   const [swapScope, setSwapScope] = useState('day')
   const libById = useMemo(() => Object.fromEntries(swapLib.library.map(l => [l.id, l])), [swapLib])
-  const exercises = useMemo(() => baseExercises.map(ex => applySwap(ex, activeSwap(swaps[ex.id], blockSwaps[ex.id]), libById)), [baseExercises, swaps, blockSwaps, libById])
+  // gym versions (Update 210): which gym this workout is at. The gym version
+  // goes on first, so a one-tap swap at the home gym swaps the HOME exercise.
+  const [gymRows, setGymRows] = useState([])      // session_gyms for this client
+  const [gym, setGym] = useState('main')
+  const exercises = useMemo(() => baseExercises.map(ex => applySwap(applyGym(ex, gym, libById, gymLabels(program).alt), activeSwap(swaps[ex.id], blockSwaps[ex.id]), libById)), [baseExercises, swaps, blockSwaps, libById, gym, program])
   const [maxes, setMaxes] = useState({})
   const [log, setLog] = useState({})
   const [results, setResults] = useState({})
@@ -356,7 +361,7 @@ export default function ClientTraining() {
   useEffect(() => {
     if (!profile) return
     supabase.from('program_assignments')
-      .select('*, programs(id, name, notes, weeks)')
+      .select('*, programs(id, name, notes, weeks, main_gym_label, alt_gym_label)')
       .eq('client_id', profile.id).maybeSingle()
       .then(async ({ data }) => {
         if (!data) return
@@ -755,6 +760,49 @@ export default function ClientTraining() {
     supabase.from('exercise_block_swaps').select('*').eq('client_id', profile.id)
       .then(({ data, error }) => { if (!error) setBlockSwaps(Object.fromEntries((data || []).map(w => [w.exercise_id, w]))) })
   }, [profile?.id, activeDay?.id])
+  useEffect(() => {
+    if (!profile) return
+    supabase.from('session_gyms').select('day_id, session_date, gym, updated_at').eq('client_id', profile.id)
+      .order('updated_at', { ascending: false }).limit(200)
+      .then(({ data, error }) => { if (!error) setGymRows(data || []) })
+  }, [profile?.id])
+  useEffect(() => {
+    if (activeDay) setGym(pickGym(gymRows, activeDay.id, sessionDate))
+  }, [activeDay?.id, sessionDate, gymRows])
+  async function chooseGym(g) {
+    if (!activeDay || g === gym) return
+    setGym(g)
+    const row = { client_id: profile.id, day_id: activeDay.id, session_date: sessionDate, gym: g, updated_at: new Date().toISOString() }
+    setGymRows(rows => [row, ...rows.filter(r => !(r.day_id === row.day_id && r.session_date === row.session_date))])
+    const { error } = await supabase.from('session_gyms').upsert(row, { onConflict: 'client_id,day_id,session_date' })
+    if (error && !/session_gyms/.test(error.message)) console.warn('gym choice not saved:', error.message)
+  }
+  // "Last time" and History follow the gym: home sets compare to home sets.
+  const shownRef = useRef({ exercises: [], baseExercises: [] })
+  shownRef.current = { exercises, baseExercises }
+  const gymKey = exercises.map(e => e.id + ':' + e.name).join('|')
+  useEffect(() => {
+    const { logs } = loaded.current
+    if (!logs?.length) return
+    const g = logsForGym(logs, exercises, baseExercises)
+    setLastSession(buildLastSession(g, sessionDate))
+    setHistory(buildHistory(g, sessionDate, 3))
+  }, [gymKey])
+  function gymToggle() {
+    if (!dayHasGymVersions(baseExercises)) return null
+    const labels = gymLabels(program)
+    return (
+      <div className="card" style={{ padding: '10px 12px', display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+        <span style={{ fontSize: 13.5, fontWeight: 800 }}>Where are you training?</span>
+        <div role="radiogroup" aria-label="Gym" style={{ display: 'flex', background: 'var(--steel)', borderRadius: 10, padding: 3, flex: '1 1 220px' }}>
+          {[['main', labels.main], ['alt', labels.alt]].map(([k, label]) => (
+            <button key={k} role="radio" aria-checked={gym === k} onClick={() => chooseGym(k)}
+              style={{ flex: 1, padding: '9px 10px', fontSize: 13.5, fontWeight: 800, borderRadius: 8, border: 'none', background: gym === k ? 'var(--orange)' : 'transparent', color: gym === k ? '#000' : 'var(--muted)' }}>{label}</button>
+          ))}
+        </div>
+      </div>
+    )
+  }
   async function doSwap(ex, alt) {
     const from_name = ex.swappedFrom || ex.name
     const base = { client_id: profile.id, exercise_id: ex.id, from_name, alt_library_id: alt.id, alt_name: alt.name, reason: swapReason }
@@ -791,6 +839,7 @@ export default function ClientTraining() {
     return <button onClick={() => openSwap(ex)} className="btn-ghost" style={{ padding: '3px 9px', fontSize: 11, borderColor: ex.swappedFrom ? 'var(--orange)' : undefined }} title="Swap this exercise">⇄ Swap</button>
   }
   function swappedNote(ex) {
+    if (ex.gymFrom && !ex.swappedFrom) return <div style={{ fontSize: 12, color: 'var(--muted)', fontWeight: 700, width: '100%' }}>{ex.gymLabel} version · {ex.gymFrom} at {gymLabels(program).main}</div>
     return ex.swappedFrom ? <div style={{ fontSize: 12, color: 'var(--orange-hot)', fontWeight: 700, width: '100%' }}>⇄ Swapped from {ex.swappedFrom} {ex.swapScope === 'block' ? 'for this block' : 'for today'}</div> : null
   }
 
@@ -820,7 +869,7 @@ export default function ClientTraining() {
         // belong to: a client coming back to fix a workout lands on the day it
         // was logged, not on a blank today (Update 201). Older rows from before
         // logged_date existed fall back to the date part of logged_at.
-        supabase.from('workout_logs').select('exercise_id, set_number, weight, reps, rir, logged_date, logged_at')
+        supabase.from('workout_logs').select('exercise_id, exercise_name, set_number, weight, reps, rir, logged_date, logged_at')
           .eq('client_id', profile.id).in('exercise_id', ids)
           .order('logged_at', { ascending: false }).limit(600)
           .then(({ data: logs }) => {
@@ -855,8 +904,9 @@ export default function ClientTraining() {
     setLog(init)
     setResults({})
     setDoneSets(new Set())
-    setLastSession(buildLastSession(logs, date))
-    setHistory(buildHistory(logs, date, 3))
+    const gymLogs = logsForGym(logs, shownRef.current.exercises, shownRef.current.baseExercises)
+    setLastSession(buildLastSession(gymLogs, date))
+    setHistory(buildHistory(gymLogs, date, 3))
     if (!ids.length) return
     supabase.from('workout_logs').select('exercise_id, set_number, weight, reps, rir, result_text')
       .eq('client_id', profile.id).eq('logged_date', date).in('exercise_id', ids)
@@ -1852,6 +1902,8 @@ export default function ClientTraining() {
           <button className="btn-ghost" style={{ padding: '6px 12px', fontSize: 12.5 }} onClick={() => openSessionDate(todayStr())}>Log it as today instead</button>
         </div>
       )}
+
+      {!calMode && !awayMode && activeDay && (showList || screen === 'overview') && gymToggle()}
 
       {!calMode && !awayMode && activeDay && showList && (() => {
         const total = exercises.filter(e => e.kind !== 'conditioning').reduce((n, e) => n + (log[e.id] || []).length, 0)
