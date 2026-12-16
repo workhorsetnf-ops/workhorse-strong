@@ -1284,7 +1284,7 @@ export default function CoachPrograms() {
   }
 
   async function saveEdit(dayId, exId) {
-    await supabase.from('program_exercises').update({
+    const { error } = await supabase.from('program_exercises').update({
       letter: edit.letter.trim().toUpperCase(), name: edit.name.trim(), video_url: edit.video_url.trim(),
       rest: edit.rest.trim(), metric: edit.metric, progression_type: edit.progression_type,
       based_on_lift: edit.progression_type === 'percent' ? edit.based_on_lift.trim() : '',
@@ -1304,6 +1304,12 @@ export default function CoachPrograms() {
         return compactSetRows(entry)
       }),
     }).eq('id', exId)
+    if (error) {
+      alert(/alt_name|alt_library_id|alt_notes/.test(error.message)
+        ? 'Home gym versions need migration_update210_gym_versions.sql run in Supabase first. Nothing was saved.'
+        : 'Couldn’t save this exercise: ' + error.message)
+      return
+    }
     setExpanded(null)
     loadDay(dayId)
   }
