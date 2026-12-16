@@ -15,6 +15,8 @@ import NextBlockBuilder from './NextBlockBuilder'
 import { withRules } from '../../lib/rirRules'
 import { rolloverStart } from '../../lib/nextBlock'
 import { resolveRoutine } from '../../lib/routines'
+import { gymLabels, hasAlt } from '../../lib/gyms'
+import { normName } from '../../lib/exmatch'
 
 // Paste preview: shows whether a line matched a library exercise and what it
 // will pick up from it, so a misspelled name is caught before it's saved.
@@ -637,6 +639,24 @@ export function ProgramTable({ block, dayList, exercisesByDay, runWeeks, preview
 // Short label for a client's custom days, e.g. "D1 Tue, D4 Sat"
 const daysLabel = map => Object.entries(map || {}).sort((a, b) => a[0] - b[0]).map(([dn, wd]) => `D${dn} ${WEEKDAY_SHORT[wd - 1]}`).join(', ') || 'program'
 
+// Names on the client's "Where are you training?" toggle (Update 210). Only
+// shows to a client on a workout where some exercise has a home version.
+function GymLabels({ program, onSave }) {
+  const [main, setMain] = useState(program.main_gym_label || '')
+  const [alt, setAlt] = useState(program.alt_gym_label || '')
+  const dirty = main !== (program.main_gym_label || '') || alt !== (program.alt_gym_label || '')
+  return (
+    <div style={{ marginTop: 10, display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap', fontSize: 13 }}>
+      <strong style={{ fontSize: 13 }}>🏠 Gym versions</strong>
+      <input aria-label="Main gym name" placeholder="Main gym" value={main} onChange={e => setMain(e.target.value)} style={{ width: 140, padding: '5px 8px', fontSize: 12.5 }} />
+      <span className="muted">/</span>
+      <input aria-label="Second gym name" placeholder="Home gym" value={alt} onChange={e => setAlt(e.target.value)} style={{ width: 140, padding: '5px 8px', fontSize: 12.5 }} />
+      {dirty && <button className="btn" style={{ padding: '5px 12px', fontSize: 12 }} onClick={() => onSave(main, alt)}>Save</button>}
+      <span className="muted" style={{ fontSize: 11.5, flexBasis: '100%' }}>Give any exercise a {alt.trim() || 'Home gym'} version (open it, fill in "🏠 version"). Clients then pick their gym when they open that workout.</span>
+    </div>
+  )
+}
+
 export default function CoachPrograms() {
   const { programsLocked: locked } = useAuth()   // assistants: view and assign only (Update 179)
   const [programs, setPrograms] = useState([])
@@ -1188,6 +1208,7 @@ export default function CoachPrograms() {
       metric: ex.metric || 'reps', progression_type: ex.progression_type || 'rir',
       based_on_lift: ex.based_on_lift || '', kind: ex.kind || 'exercise', description: ex.description || '',
       icon_url: ex.icon_url || '', notes: ex.notes || '',
+      alt_name: ex.alt_name || '', alt_notes: ex.alt_notes || '',
     })
     const weeks = block.weeks || 4
     const wt = Array.isArray(ex.week_targets) ? ex.week_targets : []
@@ -1249,12 +1270,26 @@ export default function CoachPrograms() {
     setEdit(e => ({ ...e, icon_url: data.publicUrl }))
   }
 
+  // Gym versions (Update 210): the home exercise, linked to its library row so
+  // the client gets that exercise's own video and icon.
+  function gymPatch(e) {
+    const alt = String(e.alt_name || '').trim()
+    const lib = alt ? library.find(l => normName(l.name) === normName(alt)) : null
+    return { alt_name: lib ? lib.name : alt, alt_library_id: lib ? lib.id : null, alt_notes: alt ? String(e.alt_notes || '').trim() : '' }
+  }
+  async function saveGymLabels(p, main, alt) {
+    const { error } = await supabase.from('programs').update({ main_gym_label: main.trim() || null, alt_gym_label: alt.trim() || null }).eq('id', p.id)
+    if (error) alert(/gym_label/.test(error.message) ? 'Gym versions need migration_update210 run in Supabase first.' : 'Couldn’t save: ' + error.message)
+    load()
+  }
+
   async function saveEdit(dayId, exId) {
     await supabase.from('program_exercises').update({
       letter: edit.letter.trim().toUpperCase(), name: edit.name.trim(), video_url: edit.video_url.trim(),
       rest: edit.rest.trim(), metric: edit.metric, progression_type: edit.progression_type,
       based_on_lift: edit.progression_type === 'percent' ? edit.based_on_lift.trim() : '',
       description: edit.description || '', icon_url: edit.icon_url || null, notes: (edit.notes || '').trim(),
+      ...gymPatch(edit),
       sets: +editWeeks[0]?.sets || 3, reps: String(editWeeks[0]?.reps ?? ''),
       week_targets: editWeeks.map(r => {
         const sets = +r.sets || 3
@@ -1458,6 +1493,7 @@ export default function CoachPrograms() {
               {ex.video_url && <span style={{ marginLeft: 5, fontSize: 11, color: 'var(--orange-hot)' }}>▶</span>}
             </div>
             <div className="muted" style={{ fontSize: 11.5, marginTop: 2 }}>{ex.kind === 'conditioning' ? (ex.description || 'Conditioning — click to add details') : exLine(ex)}</div>
+            {hasAlt(ex) && <div style={{ fontSize: 11.5, marginTop: 2, color: 'var(--orange-hot)', fontWeight: 700 }}>🏠 {gymLabels(programs.find(p => p.id === open)).alt}: {ex.alt_name}</div>}
           </div>
           <button onClick={() => deleteExercise(d.id, ex.id)} title="Remove" style={{ background: 'none', color: 'var(--muted)', fontSize: 11, flexShrink: 0 }}>✕</button>
         </div>
@@ -1497,6 +1533,25 @@ export default function CoachPrograms() {
               <input placeholder="Video URL" value={edit.video_url} onChange={e => setEdit({ ...edit, video_url: e.target.value })} style={{ padding: '6px 8px', fontSize: 12 }} />
             </div>
             <textarea rows="2" placeholder="Note for client (cue or instruction)" value={edit.notes} onChange={e => setEdit({ ...edit, notes: e.target.value })} style={{ fontSize: 12 }} />
+            {edit.kind !== 'conditioning' && (() => {
+              const labels = gymLabels(programs.find(p => p.id === open))
+              const alt = String(edit.alt_name || '').trim()
+              const inLib = alt && library.some(l => normName(l.name) === normName(alt))
+              return (
+                <div style={{ border: '1px dashed var(--line)', borderRadius: 8, padding: 8, display: 'flex', flexDirection: 'column', gap: 5 }}>
+                  <span className="eyebrow" style={{ fontSize: 10 }}>🏠 {labels.alt} version</span>
+                  <input list="gym-alt-library" placeholder={`Leave blank if it's the same at ${labels.alt}`} value={edit.alt_name}
+                    onChange={e => setEdit({ ...edit, alt_name: e.target.value })} style={{ padding: '6px 8px', fontSize: 12 }} />
+                  <datalist id="gym-alt-library">{library.map(l => <option key={l.id} value={l.name} />)}</datalist>
+                  {alt && <input placeholder="Cue for the home version (optional)" value={edit.alt_notes}
+                    onChange={e => setEdit({ ...edit, alt_notes: e.target.value })} style={{ padding: '6px 8px', fontSize: 12 }} />}
+                  <span className="muted" style={{ fontSize: 10.5 }}>
+                    {alt ? (inLib ? 'From your library: video and icon come with it. ' : 'Not in your library, so no video or icon. ') : ''}
+                    Same sets, reps and {targetLabel[edit.progression_type] || 'RIR'} every week as the main exercise.
+                  </span>
+                </div>
+              )
+            })()}
             {edit.kind !== 'conditioning' && (
               <div style={{ overflowX: 'auto', WebkitOverflowScrolling: 'touch' }}>
                 <table className="data" style={{ fontSize: 12, minWidth: 230 }}>
@@ -1669,6 +1724,7 @@ export default function CoachPrograms() {
                     hint="Clients see this at the top of their Train page: how the program works, how to warm up, RIR, rest, what to log."
                     placeholder={'How this program works:\n• Warm up with the first 2–3 exercises, then the jumps/throws at full effort.\n• RIR = reps left in the tank. Stop each set at the target.\n• Supersets (A1/A2): one set of each, then rest.\n• Log every set so I can adjust next week.'}
                     onSave={async v => { await supabase.from('programs').update({ notes: v }).eq('id', p.id); load() }} />}
+                  {!locked && <GymLabels key={p.id + (p.main_gym_label || '') + (p.alt_gym_label || '')} program={p} onSave={(m, a) => saveGymLabels(p, m, a)} />}
                 </div>
               )}
 
