@@ -18,11 +18,22 @@
 // Everything here is shared by the cron job (service-role client) and the
 // coach's Auto messages page (preview of who'd get what today), so the
 // preview always matches what actually sends.
+//
+// Update 211 adds two regular touches for 1:1 clients (never group members):
+//   checkin_reminder  on their check-in day (Friday if none is set), when the
+//                     check-in is due that day and not sent yet
+//   touchpoint        "how's it going / anything you're struggling with?",
+//                     when nobody (you or the automation) has messaged them in
+//                     N days. N comes from last week's Scorecard: 75+ = 7 days,
+//                     50-74 = 3 days, under 50 = 2 days (no score yet = 3).
+// Priority each day (still one message max): check-in reminder, then a nudge,
+// then a shout-out, then a touchpoint.
 import { addDays, checkinDueDate, daysBetween } from './dashboard.js'
 import { complianceStart, daysSinceCounted, dueSince, onPause, lifestyleDays, latestDay } from './compliance.js'
 import { localDateStr, logDate } from './weeks.js'
 import { loadProgramSchedule, sessionsOnDate } from './conditioning.js'
 import { fetchAll } from './fetchAll.js'
+import { loadLastWeekScores } from './weekScore.js'
 
 export const TRIGGERS = {
   checkin:      { label: 'Late check-in',      kind: 'nudge', after: 1, help: 'Weekly check-in 1+ days late' },
@@ -30,11 +41,22 @@ export const TRIGGERS = {
   lifestyle:    { label: 'Nothing logged',     kind: 'nudge', after: 2, help: '2+ days with no food, weigh-in, steps, habits or check-in' },
   streak:       { label: 'Logging streak',     kind: 'win',   help: '7, 14, 21, 30, 60 and 90 days logged in a row' },
   perfect_week: { label: 'Perfect week',       kind: 'win',   help: 'Every scheduled workout done last week (sent Mondays)' },
+  checkin_reminder: { label: 'Check-in reminder', kind: 'touch', help: "On their check-in day (Friday if none is set) when it's due and not sent yet. 1:1 clients only" },
+  touchpoint:   { label: 'Touchpoint',         kind: 'touch', help: "How's it going? Every 7 days at 75+ on last week's Scorecard, every 3 days at 50-74, every 2 days under 50. 1:1 clients only" },
 }
 export const NUDGE_ORDER = ['checkin', 'missed', 'lifestyle']
 export const WIN_ORDER = ['perfect_week', 'streak']
 export const STREAKS = [7, 14, 21, 30, 60, 90]
 export const ESCALATE_AFTER = 2          // days between rungs
+export const REMINDER_FALLBACK_DAY = 4   // Friday (0 = Monday) for clients with no check-in day
+
+// Days between touchpoints from last week's Scorecard total (null = no score yet).
+export function touchpointEvery(score) {
+  if (score === null || score === undefined) return 3
+  if (score >= 75) return 7
+  if (score >= 50) return 3
+  return 2
+}
 
 // Written in Anthony's voice. Editable on the Auto messages page; several per
 // rung rotate so it doesn't read like the same bot every time.
@@ -56,6 +78,11 @@ export const DEFAULT_TEMPLATES = [
   { trigger: 'streak', rung: 1, body: "{name}! {streak} straight days of logging. This is exactly what gets results. Proud of you 💪" },
   { trigger: 'perfect_week', rung: 1, body: "Yo {name}, every single workout done last week. As per usual you were on point. Let's run it back 💪" },
   { trigger: 'perfect_week', rung: 1, body: "{name}, perfect week of training. That's how it's done, dope work 🔥" },
+  { trigger: 'checkin_reminder', rung: 1, body: "Yo {name}, check-in day today. Get it in when you can so I can go through your week and get you feedback 💪" },
+  { trigger: 'checkin_reminder', rung: 1, body: "{name}, quick reminder your check-in's due today. Numbers, photos, how the week felt. Send it over and I'll take a look." },
+  { trigger: 'touchpoint', rung: 1, body: "Yo {name}, just checking in. How's everything going this week? Anything you're struggling with, let me know 👊" },
+  { trigger: 'touchpoint', rung: 1, body: "{name}, how are you feeling with training and food right now? Anything getting in the way, tell me and we'll sort it." },
+  { trigger: 'touchpoint', rung: 1, body: "Yo {name}, how's the week treating you? Anything I can help with or adjust, just reply here." },
 ]
 
 const firstName = n => String(n || '').trim().split(/\s+/)[0] || 'Hey'
@@ -120,20 +147,46 @@ export function decideClient(f, log, { enabled = {}, templates = [], today }) {
   if (sentToday) { out.skipped = 'already messaged today'; return out }
   if (f.coachMessaged) { out.skipped = 'you messaged them in the last 24h'; return out }
 
+  // Update 211: regular touches, 1:1 clients only (group members never get them)
+  const oneToOne = f.client.plan !== 'group'
+  const touch = (t, ref) => {
+    const v = pickVariant(variantsFor(templates, t, 1), log.filter(r => r.trigger === t).length)
+    return v ? { trigger: t, rung: 1, ref, body: fillTemplate(v.body, { name: f.client.full_name }) } : null
+  }
+
+  // check-in day beats everything: it only matters today (once per due date)
+  if (oneToOne && on('checkin_reminder') && f.reminder && !log.some(r => r.trigger === 'checkin_reminder' && r.ref === f.reminder.ref)) {
+    out.message = touch('checkin_reminder', f.reminder.ref)
+    if (out.message) return out
+  }
+
   const msg = nudges.find(n => n.rung < 3)
   if (msg) {
     const v = pickVariant(variantsFor(templates, msg.trigger, msg.rung), msg.timesBefore)
     if (v) out.message = { trigger: msg.trigger, rung: msg.rung, ref: null, body: fillTemplate(v.body, { name: f.client.full_name, days: msg.days }) }
     return out
   }
-  if (out.active.length || nudges.length) return out          // still slipping: no wins
 
-  for (const t of WIN_ORDER) {
-    const w = f.wins[t]
-    if (!w || !on(t)) continue
-    if (log.some(r => r.trigger === t && r.ref === w.ref)) continue      // already celebrated
-    const v = pickVariant(variantsFor(templates, t, 1), log.filter(r => r.trigger === t).length)
-    if (v) { out.message = { trigger: t, rung: 1, ref: w.ref, body: fillTemplate(v.body, { name: f.client.full_name, streak: w.streak || 0 }) }; break }
+  // wins only when nothing's slipping
+  if (!out.active.length && !nudges.length) {
+    for (const t of WIN_ORDER) {
+      const w = f.wins[t]
+      if (!w || !on(t)) continue
+      if (log.some(r => r.trigger === t && r.ref === w.ref)) continue      // already celebrated
+      const v = pickVariant(variantsFor(templates, t, 1), log.filter(r => r.trigger === t).length)
+      if (v) { out.message = { trigger: t, rung: 1, ref: w.ref, body: fillTemplate(v.body, { name: f.client.full_name, streak: w.streak || 0 }) }; return out }
+    }
+  }
+
+  // touchpoint: nobody has messaged them in N days (any automated message or
+  // one of yours counts, and so does a rung-3 "reach out yourself" task, since
+  // you're the one contacting them that day). Still goes to slipping clients
+  // between ladder steps, so low-adherence clients keep hearing from you after
+  // the ladder runs out.
+  if (oneToOne && on('touchpoint') && f.touch && !out.task) {
+    const lastAuto = log.map(r => String(r.sent_on).slice(0, 10)).sort().pop() || null
+    const last = [lastAuto, f.touch.lastCoach].filter(Boolean).sort().pop() || null
+    if (!last || daysBetween(last, today) >= f.touch.every) out.message = touch('touchpoint', null)
   }
   return out
 }
@@ -165,8 +218,9 @@ export async function gatherFacts(sb, today = localDateStr(), now = Date.now()) 
     fetchAll(() => sb.from('meal_logs').select('id, client_id, logged_on').in('client_id', ids).gte('logged_on', since).order('logged_on').order('id')),
     fetchAll(() => sb.from('habit_logs').select('id, client_id, log_date').in('client_id', ids).gte('log_date', since).order('log_date').order('id')),
     fetchAll(() => sb.from('checkins').select('id, client_id, submitted_at').in('client_id', ids).gte('submitted_at', since + 'T00:00:00').order('submitted_at').order('id')),
+    // 8 days back: the 24h "you messaged them" guardrail plus the touchpoint gap (up to 7 days)
     coach?.id
-      ? fetchAll(() => sb.from('messages').select('id, recipient_id, created_at').eq('sender_id', coach.id).gte('created_at', new Date(now - 864e5).toISOString()).order('created_at').order('id'))
+      ? fetchAll(() => sb.from('messages').select('id, recipient_id, created_at').eq('sender_id', coach.id).gte('created_at', new Date(now - 8 * 864e5).toISOString()).order('created_at').order('id'))
       : Promise.resolve({ data: [] }),
     fetchAll(() => sb.from('session_moves').select('*').in('client_id', ids).order('id')),
     fetchAll(() => sb.from('auto_message_log').select('*').in('client_id', ids).gte('sent_on', addDays(today, -90)).order('sent_on').order('id')),
@@ -174,6 +228,10 @@ export async function gatherFacts(sb, today = localDateStr(), now = Date.now()) 
   const autoIds = new Set((log.data || []).map(r => r.message_id).filter(Boolean))
   const lifeSrc = { daily: daily.data || [], meals: meals.data || [], habits: habits.data || [], checkins: checkins.data || [] }
   const schedules = await Promise.all(clients.map(c => loadProgramSchedule(sb, c.id).catch(() => null)))
+  // last week's Scorecard for 1:1 clients (touchpoint cadence); a failure here
+  // just means "no score yet" (every 3 days), never a broken run
+  const scores = await loadLastWeekScores(sb, clients.filter(c => c.plan !== 'group'), today).catch(() => ({}))
+  const manual = (msgs.data || []).filter(m => !autoIds.has(m.id))
 
   const facts = clients.map((c, i) => {
     const start = complianceStart(c)
@@ -200,12 +258,20 @@ export async function gatherFacts(sb, today = localDateStr(), now = Date.now()) 
     const lastLife = latestDay(life)
     const lifeDays = daysSinceCounted(lastLife, start, today)
 
-    let checkin = null
+    let checkin = null, reminder = null
     if (!group) {
       const lastCk = (checkins.data || []).filter(x => x.client_id === c.id).map(x => localDateStr(new Date(x.submitted_at))).sort().pop() || null
       const due = dueSince(checkinDueDate({ checkinDay: c.checkin_day, frequency: c.checkin_frequency, lastCheckin: lastCk, today, startDate: c.start_date }), start, c.checkin_day)
       if (due) checkin = { due, late: daysBetween(due, today) }
+      // Update 211: reminder on the day it's due; no check-in day set -> the
+      // Friday nearest their due date. Only when the app knows a due date at
+      // all (never checked in + no start date = nothing to remind about).
+      const noDay = c.checkin_day === null || c.checkin_day === undefined || c.checkin_day === ''
+      const day = noDay ? REMINDER_FALLBACK_DAY : c.checkin_day
+      const remindOn = due && (noDay ? dueSince(checkinDueDate({ checkinDay: day, frequency: c.checkin_frequency, lastCheckin: lastCk, today, startDate: c.start_date }), start, day) : due)
+      if (remindOn === today) reminder = { ref: `checkin:${today}` }
     }
+    const lastCoach = manual.filter(m => m.recipient_id === c.id).map(m => localDateStr(new Date(m.created_at))).sort().pop() || null
 
     // wins
     const wins = {}
@@ -220,7 +286,9 @@ export async function gatherFacts(sb, today = localDateStr(), now = Date.now()) 
 
     return {
       client: c, paused,
-      coachMessaged: (msgs.data || []).some(m => m.recipient_id === c.id && !autoIds.has(m.id)),
+      coachMessaged: manual.some(m => m.recipient_id === c.id && Date.parse(m.created_at) >= now - 864e5),
+      reminder,
+      touch: group ? null : { score: scores[c.id] ?? null, every: touchpointEvery(scores[c.id] ?? null), lastCoach },
       triggers: {
         checkin: { active: !!checkin && checkin.late >= TRIGGERS.checkin.after, days: checkin?.late || 0, episodeStart: checkin ? addDays(checkin.due, -1) : today },
         missed: { active: missed >= TRIGGERS.missed.after, days: missed, episodeStart: lastTrained || addDays(start || today, -1) },

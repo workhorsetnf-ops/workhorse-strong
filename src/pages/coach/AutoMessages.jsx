@@ -12,7 +12,9 @@ import { TRIGGERS, DEFAULT_TEMPLATES, planToday, responded } from '../../lib/aut
 import Avatar from '../Avatar'
 
 const RUNG_LABEL = { 1: 'Nudge', 2: 'Follow-up', 3: 'Your task' }
-const winRungs = t => (TRIGGERS[t].kind === 'win' ? [1] : [1, 2])
+const winRungs = t => (TRIGGERS[t].kind === 'nudge' ? [1, 2] : [1])
+// what kind of message it is, for the labels: shout-out, regular touch, or a ladder step
+const kindLabel = (t, rung) => (TRIGGERS[t]?.kind === 'win' ? 'Shout-out' : TRIGGERS[t]?.kind === 'touch' ? 'Regular' : RUNG_LABEL[rung])
 const fmt = d => new Date(String(d).slice(0, 10) + 'T00:00:00').toLocaleDateString([], { month: 'short', day: 'numeric' })
 
 export default function AutoMessages() {
@@ -113,7 +115,7 @@ export default function AutoMessages() {
   return (
     <div style={{ maxWidth: 860 }}>
       <h1 style={{ display: 'flex', alignItems: 'center', gap: 10 }}><Bot size={26} /> Auto messages</h1>
-      <p className="muted" style={{ marginTop: -6 }}>Sent once a day around 11am, from your account into each client's Coach chat with a phone push. Slipping clients get a nudge, then a follow-up 2 days later; if that doesn't work it lands on your Today's Tasks to reach out yourself. Clients who are on it get shout-outs.</p>
+      <p className="muted" style={{ marginTop: -6 }}>Sent once a day around 11am, from your account into each client's Coach chat with a phone push. Slipping clients get a nudge, then a follow-up 2 days later; if that doesn't work it lands on your Today's Tasks to reach out yourself. Clients who are on it get shout-outs. 1:1 clients (not group members) also get a check-in reminder on their check-in day (Friday if none is set), and a "how's it going?" touchpoint whenever nobody's messaged them in a while: every 7 days at 75+ on last week's Scorecard, every 3 days at 50–74, every 2 days under 50.</p>
 
       <div className="card" style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap', borderLeft: `4px solid ${settings.enabled ? 'var(--green)' : 'var(--line)'}` }}>
         <div style={{ flex: 1, minWidth: 220 }}>
@@ -153,7 +155,7 @@ export default function AutoMessages() {
             <div key={p.client.id} className="card" style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}>
               <Avatar url={p.client.avatar_url} name={p.client.full_name} size={34} />
               <div style={{ flex: 1 }}>
-                <div><strong>{p.client.full_name}</strong> <span className="muted" style={{ fontSize: 12.5 }}>· {TRIGGERS[p.message.trigger].label} · {TRIGGERS[p.message.trigger].kind === 'win' ? 'Shout-out' : RUNG_LABEL[p.message.rung]}</span></div>
+                <div><strong>{p.client.full_name}</strong> <span className="muted" style={{ fontSize: 12.5 }}>· {TRIGGERS[p.message.trigger].label} · {kindLabel(p.message.trigger, p.message.rung)}</span></div>
                 <div style={{ marginTop: 4, fontSize: 14.5 }}>{p.message.body}</div>
               </div>
             </div>
@@ -176,7 +178,7 @@ export default function AutoMessages() {
           <div className="muted" style={{ fontSize: 13 }}>{'{name}'} = first name, {'{days}'} = days late / sessions missed / days since logging, {'{streak}'} = days in a row. When there's more than one, they take turns.</div>
           {Object.entries(TRIGGERS).map(([k, t]) => winRungs(k).map(rung => (
             <div key={k + rung} className="card">
-              <strong>{t.label}</strong> <span className="muted">· {t.kind === 'win' ? 'Shout-out' : rung === 1 ? 'Nudge (day it starts)' : 'Follow-up (2 days later)'}</span>
+              <strong>{t.label}</strong> <span className="muted">· {t.kind === 'win' ? 'Shout-out' : t.kind === 'touch' ? (k === 'touchpoint' ? "Every 2, 3 or 7 days by last week's Scorecard" : 'On their check-in day') : rung === 1 ? 'Nudge (day it starts)' : 'Follow-up (2 days later)'}</span>
               <div style={{ display: 'grid', gap: 8, marginTop: 8 }}>
                 {templates.filter(x => x.trigger === k && x.rung === rung).map(x => (
                   <div key={x.id} style={{ display: 'flex', gap: 6, alignItems: 'flex-start' }}>
@@ -210,8 +212,8 @@ export default function AutoMessages() {
               <div key={r.id} className="card" style={{ padding: '10px 14px' }}>
                 <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
                   <strong>{r.client.full_name}</strong>
-                  <span className="muted" style={{ fontSize: 12.5 }}>{fmt(r.sent_on)} · {TRIGGERS[r.trigger]?.label || r.trigger} · {TRIGGERS[r.trigger]?.kind === 'win' ? 'Shout-out' : RUNG_LABEL[r.rung]}</span>
-                  {r.rung < 3 && TRIGGERS[r.trigger]?.kind !== 'win' && worked !== null && (
+                  <span className="muted" style={{ fontSize: 12.5 }}>{fmt(r.sent_on)} · {TRIGGERS[r.trigger]?.label || r.trigger} · {kindLabel(r.trigger, r.rung)}</span>
+                  {r.rung < 3 && TRIGGERS[r.trigger]?.kind === 'nudge' && worked !== null && (
                     <span style={{ marginLeft: 'auto', fontSize: 12.5, fontWeight: 700, color: worked ? 'var(--green)' : 'var(--red)' }}>{worked ? 'Got moving' : 'No change'}</span>
                   )}
                 </div>
