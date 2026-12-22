@@ -2,6 +2,7 @@
 //   { type: 'message', to: <user id> }  new message (coach <-> client only)
 //   { type: 'checkin' }                  client submitted a check-in -> coach
 //   { type: 'checkin_reply', to, checkin } coach replied on a check-in -> that client (Update 198)
+//   { type: 'form_check_reply', to, id }  coach commented on a form check -> that client (Update 215)
 //   { type: 'paperwork', to: [ids], kind: 'contract'|'form', title }  coach sent a contract/form -> those clients
 //   { type: 'group', group: <group id> }  new group-chat message -> the other members
 //   { type: 'broadcast', to: [ids] }      coach sent the same 1-on-1 message to many clients
@@ -54,6 +55,20 @@ export default async function handler(req, res) {
       if (prefs[to] && prefs[to].messages === false) return res.json({ skipped: 'muted' })
       return res.json(await sendToUsers(sb, [to], {
         title: `${first} replied to your check-in`, body: String(ck.coach_feedback).slice(0, 120), url: '/app/checkin', tag: `checkin-reply-${ck.id}`,
+      }))
+    }
+
+    if (type === 'form_check_reply') {
+      if (!(me.role === 'coach' || (me.role === 'assistant' && (me.status || 'active') === 'active'))) return res.status(403).json({ error: 'Not allowed' })
+      const { data: fc } = await sb.from('form_checks').select('*').eq('id', String(req.body.id || '')).maybeSingle()
+      if (!fc || fc.client_id !== to) return res.json({ skipped: 'no such form check' })
+      const { data: c } = await sb.from('form_check_comments').select('body, created_at').eq('form_check_id', fc.id).neq('sender_id', to).order('created_at', { ascending: false }).limit(1).maybeSingle()
+      if (!c || Date.now() - new Date(c.created_at).getTime() > 5 * 60 * 1000) return res.json({ skipped: 'no recent comment' })
+      const prefs = await prefsFor(sb, [to])
+      if (prefs[to] && prefs[to].messages === false) return res.json({ skipped: 'muted' })
+      return res.json(await sendToUsers(sb, [to], {
+        title: `Form check: ${String(fc.exercise_name || fc.title || 'your lift').slice(0, 60)}`, body: String(c.body || '').slice(0, 120),
+        url: `/app/form-checks?open=${fc.id}`, tag: `form-check-${fc.id}`,
       }))
     }
 

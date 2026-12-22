@@ -451,6 +451,7 @@ export function ProgramTable({ block, dayList, exercisesByDay, runWeeks, preview
                                 {ex.video_url
                                   ? <a href={ex.video_url} target="_blank" rel="noreferrer" title={ex.video_url} style={{ fontSize: 10.5, fontWeight: 800 }}>▶ video</a>
                                   : <span className="muted" style={{ fontSize: 10.5 }}>no video</span>}
+                                {ex.film_request && <span title="Client is asked to film a set" style={{ fontSize: 10.5, fontWeight: 800, color: 'var(--orange-hot)' }}>🎥 film</span>}
                               </div>}
                         </div>
                         {runWeeks.map(wk => {
@@ -493,6 +494,10 @@ export function ProgramTable({ block, dayList, exercisesByDay, runWeeks, preview
                           <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', fontSize: 12 }}>
                             <span className="muted">Note for client</span>
                             {fieldInput(d.id, ex, 'notes', 'Cue or instruction, e.g. “Stop if jump height drops”', 420)}
+                            <label style={{ display: 'flex', gap: 6, alignItems: 'center', cursor: 'pointer' }}>
+                              <input type="checkbox" aria-label={`Film this, ${ex.name}`} checked={!!ex.film_request} onChange={e => onPatch(d.id, ex.id, { film_request: e.target.checked })} style={{ width: 15, height: 15, accentColor: 'var(--orange)' }} />
+                              🎥 Film this
+                            </label>
                           </div>
                           {!isCond && (
                             <div style={{ display: 'grid', gridTemplateColumns: `repeat(${runWeeks.length}, minmax(150px, 1fr))`, gap: 10, overflowX: 'auto' }}>
@@ -719,7 +724,7 @@ export default function CoachPrograms() {
   async function patchExercise(dayId, exId, patch) {
     setExercises(prev => ({ ...prev, [dayId]: (prev[dayId] || []).map(e => e.id === exId ? { ...e, ...patch } : e) }))
     const { error } = await supabase.from('program_exercises').update(patch).eq('id', exId)
-    if (error) { alert('Save failed: ' + error.message); loadDay(dayId) }
+    if (error) { alert(/film_request/.test(error.message) ? '“Film this” needs migration_update215_form_check_tags.sql run in Supabase first.' : 'Save failed: ' + error.message); loadDay(dayId) }
     return !error
   }
 
@@ -1209,6 +1214,7 @@ export default function CoachPrograms() {
       based_on_lift: ex.based_on_lift || '', kind: ex.kind || 'exercise', description: ex.description || '',
       icon_url: ex.icon_url || '', notes: ex.notes || '',
       alt_name: ex.alt_name || '', alt_notes: ex.alt_notes || '',
+      film_request: !!ex.film_request, film_was: !!ex.film_request,
     })
     const weeks = block.weeks || 4
     const wt = Array.isArray(ex.week_targets) ? ex.week_targets : []
@@ -1290,6 +1296,7 @@ export default function CoachPrograms() {
       based_on_lift: edit.progression_type === 'percent' ? edit.based_on_lift.trim() : '',
       description: edit.description || '', icon_url: edit.icon_url || null, notes: (edit.notes || '').trim(),
       ...gymPatch(edit),
+      ...(edit.film_request !== edit.film_was ? { film_request: edit.film_request } : {}),
       sets: +editWeeks[0]?.sets || 3, reps: String(editWeeks[0]?.reps ?? ''),
       week_targets: editWeeks.map(r => {
         const sets = +r.sets || 3
@@ -1305,7 +1312,9 @@ export default function CoachPrograms() {
       }),
     }).eq('id', exId)
     if (error) {
-      alert(/alt_name|alt_library_id|alt_notes/.test(error.message)
+      alert(/film_request/.test(error.message)
+        ? '“Film this” needs migration_update215_form_check_tags.sql run in Supabase first. Nothing was saved.'
+        : /alt_name|alt_library_id|alt_notes/.test(error.message)
         ? 'Home gym versions need migration_update210_gym_versions.sql run in Supabase first. Nothing was saved.'
         : 'Couldn’t save this exercise: ' + error.message)
       return
@@ -1497,6 +1506,7 @@ export default function CoachPrograms() {
             <div style={{ fontSize: 12.5, fontWeight: 700 }}>
               {ex.letter && <span style={{ color: 'var(--orange-hot)' }}>{ex.letter}) </span>}{ex.name}
               {ex.video_url && <span style={{ marginLeft: 5, fontSize: 11, color: 'var(--orange-hot)' }}>▶</span>}
+              {ex.film_request && <span title="Client is asked to film a set" style={{ marginLeft: 6, fontSize: 11, color: 'var(--orange-hot)' }}>🎥 Film</span>}
             </div>
             <div className="muted" style={{ fontSize: 11.5, marginTop: 2 }}>{ex.kind === 'conditioning' ? (ex.description || 'Conditioning — click to add details') : exLine(ex)}</div>
             {hasAlt(ex) && <div style={{ fontSize: 11.5, marginTop: 2, color: 'var(--orange-hot)', fontWeight: 700 }}>🏠 {gymLabels(programs.find(p => p.id === open)).alt}: {ex.alt_name}</div>}
@@ -1539,6 +1549,10 @@ export default function CoachPrograms() {
               <input placeholder="Video URL" value={edit.video_url} onChange={e => setEdit({ ...edit, video_url: e.target.value })} style={{ padding: '6px 8px', fontSize: 12 }} />
             </div>
             <textarea rows="2" placeholder="Note for client (cue or instruction)" value={edit.notes} onChange={e => setEdit({ ...edit, notes: e.target.value })} style={{ fontSize: 12 }} />
+            <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 12.5, cursor: 'pointer' }}>
+              <input type="checkbox" checked={edit.film_request} onChange={e => setEdit({ ...edit, film_request: e.target.checked })} style={{ width: 16, height: 16, accentColor: 'var(--orange)' }} />
+              🎥 Film this: ask the client for a form check every session
+            </label>
             {edit.kind !== 'conditioning' && (() => {
               const labels = gymLabels(programs.find(p => p.id === open))
               const alt = String(edit.alt_name || '').trim()

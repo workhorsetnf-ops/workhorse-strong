@@ -18,6 +18,7 @@ import ClientMessages from './ClientMessages'
 import ClientCheckin from './ClientCheckin'
 import ClientProgress from './ClientProgress'
 import ClientFormChecks from './ClientFormChecks'
+import { startQueue } from '../../lib/formCheckQueue'
 import ClientLeaderboard from './ClientLeaderboard'
 import ClientResources from './ClientResources'
 import ClientRoadmap from './ClientRoadmap'
@@ -102,6 +103,16 @@ export default function ClientApp() {
   }
 
   useEffect(() => { refreshBadges() }, [profile])
+  // form check clips still on the phone (Update 215): send them on opening the
+  // app, when signal comes back, and when the app returns to the front
+  useEffect(() => {
+    if (!profile?.id || isGroup(profile)) return
+    const go = () => { if (document.visibilityState !== 'hidden') startQueue(supabase, profile.id) }
+    go()
+    window.addEventListener('online', go)
+    document.addEventListener('visibilitychange', go)
+    return () => { window.removeEventListener('online', go); document.removeEventListener('visibilitychange', go) }
+  }, [profile?.id])
   // "last seen" for the coach's Client radar, at most once an hour per device
   useEffect(() => {
     if (!profile?.id) return

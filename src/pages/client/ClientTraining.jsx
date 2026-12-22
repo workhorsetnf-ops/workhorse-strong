@@ -17,6 +17,8 @@ import { eventAdvice, eventIcons } from '../../lib/clientEvents'
 import { bestOf, prFor, nameKey } from '../../lib/prs'
 import SessionFeel, { EffortOptions, saveFeedback } from './SessionFeel'
 import SessionThread from '../SessionThread'
+import ExerciseFormCheck, { useFormChecks } from './ExerciseFormCheck'
+import { isGroup } from './GroupMembership'
 import { loadThread } from '../../lib/sessionComments'
 import { videoLinks, sessionStreak, dateRange } from '../../lib/clientRx'
 import { complianceStart } from '../../lib/compliance'
@@ -196,6 +198,9 @@ const cellStyle = {
 export default function ClientTraining() {
   const { profile } = useAuth()
   const [program, setProgram] = useState(null)
+  // form checks live on each exercise (Update 215); 1:1 clients only
+  const canFilm = !!profile && !isGroup(profile)
+  const [formChecks, reloadFormChecks] = useFormChecks(canFilm ? profile.id : null)
   const [allBlocks, setAllBlocks] = useState([])
   const [block, setBlock] = useState(null)
   const [week, setWeek] = useState(1)
@@ -1147,6 +1152,16 @@ export default function ClientTraining() {
     )
   }
 
+  function renderFormCheck(ex) {
+    if (!canFilm || sessionTrack === 'lifestyle') return null
+    const sets = ex.kind === 'conditioning' ? [] : (log[ex.id] || [])
+    let lastDone = 0
+    sets.forEach((_, i) => { if (doneSets.has(`${ex.id}-${i + 1}`)) lastDone = i + 1 })
+    // conditioning rounds log time or distance, which isn't "reps" on a clip
+    return <ExerciseFormCheck key={`fc-${ex.id}-${sessionDate}`} profile={profile} ex={ex} date={sessionDate} lastDone={lastDone}
+      sets={unitFor(ex) ? sets.map(() => ({})) : sets} checks={formChecks} onChanged={reloadFormChecks} />
+  }
+
   function renderConditioning(ex) {
     return (
       <>
@@ -1368,6 +1383,7 @@ export default function ClientTraining() {
               ▶ Watch demo
             </a>
           )}
+          {renderFormCheck(ex)}
           {ex.kind === 'conditioning' && renderConditioning(ex)}
           {ex.kind !== 'conditioning' && renderSetGrid(ex)}
         </div>
@@ -1715,6 +1731,8 @@ export default function ClientTraining() {
                 ))}
               </div>
             )}
+
+            {renderFormCheck(ex)}
 
             {renderSetGrid(ex, true)}
 
