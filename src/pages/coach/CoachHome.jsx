@@ -4,10 +4,10 @@ import { Square, MessageCircle, MessageSquare, ClipboardList, MoreVertical, Targ
 import { supabase } from '../../lib/supabase'
 import { localDateStr, logDate, mondayOf } from '../../lib/weeks'
 import { checkinDueDate, daysBetween, addDays } from '../../lib/dashboard'
-import { EFFORT, effortOf, loadByDate, dateRange } from '../../lib/clientRx'
+import { EFFORT, effortOf, loadByDate, dateRange, sessionStreak } from '../../lib/clientRx'
 import { complianceStart, countedDays, pctSince, dueSince, daysSinceCounted, onPause, lifestyleDays, latestDay } from '../../lib/compliance'
 import { countedLogs } from '../../lib/foodlog'
-import { checkinCard, missedInARow } from '../../lib/coachRoster'
+import { checkinCard, compliancePct, missedInARow } from '../../lib/coachRoster'
 import { loadProgramSchedule, sessionsOnDate } from '../../lib/conditioning'
 import { excusedOn, loadEventsBetween } from '../../lib/clientEvents'
 import Avatar from '../Avatar'
@@ -100,6 +100,7 @@ export default function CoachHome() {
   const [insightOpen, setInsightOpen] = useState(null)
   const [moreMenu, setMoreMenu] = useState(null)
   const [clientStats, setClientStats] = useState({})
+  const [scheduled, setScheduled] = useState({})   // clientId -> { streak, pct14, pct30 } against their real schedule (Update 217)
   const [expandedClient, setExpandedClient] = useState(null)
   const todayStr = localDateStr()
 
@@ -191,16 +192,19 @@ export default function CoachHome() {
       const last14Days = new Set(
         liftLogs.filter(w => w.client_id === c.id && daysAgo(w.logged_at) <= 14).map(w => logDate(w)).filter(d => !cStart || d >= cStart)
       ).size
-      const compliancePct = hasAssignment && counted14 >= 4 ? Math.round((last14Days / (8 * counted14 / 14)) * 100) : null
+      const roughPct = hasAssignment && counted14 >= 4 ? Math.round((last14Days / (8 * counted14 / 14)) * 100) : null
 
       st[c.id] = onPause(c, assigns)
         // on pause (status or program): nothing is due, so they drop out of Needs Attention
         ? { exercise: false, lifestyle: false, checkin: false, checkinLateDays: 0, consult: false, compliancePct: null, paused: true }
-        : { exercise: exerciseDue, lifestyle: lifestyleDue, checkin: checkinDue, checkinLateDays, consult: consultDue, compliancePct }
+        : { exercise: exerciseDue, lifestyle: lifestyleDue, checkin: checkinDue, checkinLateDays, consult: consultDue, compliancePct: roughPct }
     }
     setStatuses(st)
-    missedRuns(everyone || [], assigns || []).then(runs => {
-      if (runs) setStatuses(prev => Object.fromEntries(Object.entries(prev).map(([id, s]) => [id, { ...s, missedRun: runs[id] || 0 }])))
+    scheduleStats(everyone || [], assigns || []).then(({ runs, stats }) => {
+      // the real schedule replaces the "about 4 a week" guess for the low-compliance tag (Update 217)
+      setStatuses(prev => Object.fromEntries(Object.entries(prev).map(([id, s]) => [id, { ...s, missedRun: runs[id] || 0,
+        compliancePct: s.compliancePct == null || !stats[id] ? s.compliancePct : stats[id].pct14 }])))
+      setScheduled(stats)
     }).catch(() => {})
 
     // per-client expanded-view stats: last-28-day compliance grid, totals, streak, 30d percentages
@@ -227,14 +231,6 @@ export default function CoachHome() {
         grid.push(row)
       }
 
-      // streak: consecutive days (walking backward from today) with a logged workout
-      let streak = 0
-      for (let i = 0; i < 90; i++) {
-        const d = new Date(today); d.setDate(today.getDate() - i)
-        if (workoutDates.has(localDateStr(d))) streak++
-        else break
-      }
-
       const last7Hit = [...Array(7)].filter((_, i) => {
         const d = new Date(today); d.setDate(today.getDate() - i)
         return workoutDates.has(localDateStr(d))
@@ -242,13 +238,10 @@ export default function CoachHome() {
 
       // 30-day rings count only days since their compliance start (Update 194)
       const win30 = dateRange(localDateStr(today), 30)
-      const exP = pctSince(workoutDates, win30, complianceStart(c))
       const lsP = pctSince(lifestyleDates, win30, complianceStart(c))
 
       cs[c.id] = {
-        grid, totalWorkouts: workoutDates.size, bestStreak: streak, last7Hit,
-        exercisePct30: exP, lifestylePct30: lsP,
-        compliancePct30: exP === null ? null : Math.round((exP + lsP) / 2),
+        grid, totalWorkouts: workoutDates.size, last7Hit, lifestylePct30: lsP,
       }
     }
     setClientStats(cs)
@@ -545,9 +538,11 @@ export default function CoachHome() {
               </div>
               {expandedClient === c.id && clientStats[c.id] && (() => {
                 const cst = clientStats[c.id]
+                const sch = scheduled[c.id] || { streak: null, pct30: null }
+                const overall = sch.pct30 === null ? cst.lifestylePct30 : cst.lifestylePct30 === null ? sch.pct30 : Math.round((sch.pct30 + cst.lifestylePct30) / 2)
                 return (
                   <div style={{ background: 'var(--steel)', borderRadius: 10, padding: 16, marginTop: 4 }}>
-                    <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 10 }}>{cst.last7Hit} of last 7 workouts hit</div>
+                    <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 10 }}>Trained {cst.last7Hit} of the last 7 days</div>
                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: 5, marginBottom: 6, fontSize: 10.5, fontWeight: 800, color: 'var(--muted)', textAlign: 'center' }}>
                       {['M','T','W','T','F','S','S'].map((d, i) => <div key={i}>{d}</div>)}
                     </div>
@@ -571,13 +566,13 @@ export default function CoachHome() {
                           <div className="muted" style={{ fontSize: 10.5 }}>Total Workouts</div>
                         </div>
                         <div style={{ textAlign: 'center' }}>
-                          <div className="stat-num" style={{ fontSize: 28 }}>{cst.bestStreak}</div>
+                          <div className="stat-num" style={{ fontSize: 28 }}>{sch.streak ?? '–'}</div>
                           <div className="muted" style={{ fontSize: 10.5 }}>Current Streak</div>
                         </div>
                       </div>
                       <div style={{ display: 'flex', gap: 14 }}>
-                        <Ring pct={cst.compliancePct30} color="#B49EE8" label="Compliance % (30d)" />
-                        <Ring pct={cst.exercisePct30} color="var(--orange-hot)" label="Exercise % (30d)" />
+                        <Ring pct={overall} color="#B49EE8" label="Compliance % (30d)" />
+                        <Ring pct={sch.pct30} color="var(--orange-hot)" label="Exercise % (30d)" />
                         <Ring pct={cst.lifestylePct30} color="#3E8E7E" label="Lifestyle % (30d)" />
                       </div>
                     </div>
@@ -828,19 +823,25 @@ function CheckinBody({ c }) {
 // rest of Needs Attention so the page doesn't wait on every client's program.
 // Uses the same schedule the client sees (moves and rest days included), only
 // on running programs, counted from each client's compliance start.
-export async function missedRuns(clients, assigns) {
+// Update 217: the same schedule also gives the streak and exercise % shown when
+// a client is opened, with the same maths as the Clients table, so a rest day
+// never counts against anyone.
+// -> { runs: { id: n }, stats: { id: { streak, pct14, pct30 } } }
+export const missedRuns = async (clients, assigns) => (await scheduleStats(clients, assigns)).runs
+export async function scheduleStats(clients, assigns) {
   const today = localDateStr()
   const active = clients.filter(c => !onPause(c, assigns) && assigns.some(a => a.client_id === c.id && a.week_mode !== 'paused'))
-  if (!active.length) return {}
+  if (!active.length) return { runs: {}, stats: {} }
   const ids = active.map(c => c.id)
-  const since = addDays(today, -28)
+  const since = addDays(today, -60)
   const [{ data: logs }, { data: moves }, schedules, events] = await Promise.all([
     fetchAll(() => supabase.from('workout_logs').select('client_id, logged_date, logged_at, session_track').in('client_id', ids).gte('logged_at', since + 'T00:00:00').order('logged_at').order('id')),
     supabase.from('session_moves').select('*').in('client_id', ids),
     Promise.all(active.map(c => loadProgramSchedule(supabase, c.id).catch(() => null))),
     loadEventsBetween(supabase, ids, since, today),
   ])
-  const out = {}
+  const runs = {}, stats = {}
+  const dates60 = dateRange(today, 60)
   active.forEach((c, i) => {
     const sched = schedules[i]
     if (!sched) return
@@ -848,12 +849,12 @@ export async function missedRuns(clients, assigns) {
     const logged = new Set((logs || []).filter(l => l.client_id === c.id && l.session_track !== 'lifestyle').map(logDate).filter(Boolean))
     const evs = events.filter(e => e.client_id === c.id)
     const counts = {}
-    for (let k = 1; k <= 28; k++) {
-      const d = addDays(today, -k)
-      // show days and travel days don't count as missed (Update 216)
-      counts[d] = excusedOn(evs, d) ? 0 : sessionsOnDate(d, sched, mv).filter(s => (s.track || 'exercise') !== 'lifestyle').length
-    }
-    out[c.id] = missedInARow(counts, logged, today, complianceStart(c))
+    for (const d of dates60) counts[d] = sessionsOnDate(d, sched, mv).filter(s => (s.track || 'exercise') !== 'lifestyle').length
+    // show days and travel days don't count as missed (Update 216)
+    const unexcused = Object.fromEntries(dates60.map(d => [d, excusedOn(evs, d) ? 0 : counts[d]]))
+    const cs = complianceStart(c)
+    runs[c.id] = missedInARow(unexcused, logged, today, cs)
+    stats[c.id] = { streak: sessionStreak(dates60, today, counts, logged, cs), pct14: compliancePct(counts, logged, today, 14, cs), pct30: compliancePct(counts, logged, today, 30, cs) }
   })
-  return out
+  return { runs, stats }
 }

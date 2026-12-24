@@ -53,6 +53,11 @@ export default function ProfileHub({ badges = {} }) {
   const [stats, setStats] = useState(null)   // { total, streak }
   const [bookingUrl, setBookingUrl] = useState('')
   const [pending, setPending] = useState({ forms: 0, contracts: 0 })
+  // "More" stays open while the app is open, so backing out of a page lands where they were
+  const [more, setMore] = useState(() => { try { return sessionStorage.getItem('ws-profile-more') === '1' } catch { return false } })
+  const toggleMore = () => { try { sessionStorage.setItem('ws-profile-more', more ? '0' : '1') } catch { /* not remembered */ } setMore(!more) }
+  const formsWaiting = !group && pending.forms > 0
+  const filmWaiting = !group && !!badges.filmChecks
 
   useEffect(() => {
     if (!profile?.id) return
@@ -133,41 +138,52 @@ export default function ProfileHub({ badges = {} }) {
         ))}
       </div>
 
-      <Section title="Training">
-        <Row to="/app/steps-sync" icon={HeartPulse} label="Health Data" />
-        <Row to="/app/trends" icon={BarChart3} label="Metrics" />
-        <Row to="/app/photos" icon={Camera} label="Progress Pictures" />
-        {!group && <Row to="/app/intake-forms" icon={List} label="Intake Forms" badge={pending.forms} />}
-        <Row to="/app/equipment" icon={Dumbbell} label="Equipment" />
-        <Row to="/app/schedule" icon={Clock} label="Training schedule" />
-        <Row to="/app/goals" icon={Medal} label="Goals" />
-        {!group && <Row to="/app/documents" icon={Bookmark} label="Documents" />}
-        {!group && <Row to="/app/consultations" icon={NotebookPen} label="Consultations" />}
-        {bookingUrl && !group && <Row href={bookingUrl} icon={PhoneCall} label="Book a Call" />}
-      </Section>
-
-      <Section title="Coaching">
+      {/* the few things people come here for (Update 217); anything waiting on them joins the top */}
+      <Section title="Your coaching">
         {!group && <Row to="/app/checkin" icon={ClipboardCheck} label="Weekly check-in" dot={badges.checkin} />}
-        {!group && <Row to="/app/form-checks" icon={Video} label="Past form checks" dot={badges.filmChecks} />}
+        {formsWaiting && <Row to="/app/intake-forms" icon={List} label="Intake Forms" badge={pending.forms} />}
+        {filmWaiting && <Row to="/app/form-checks" icon={Video} label="Past form checks" dot />}
         <Row to="/app/training" icon={ClipboardList} label="My program" />
-        <Row to="/app/calendar" icon={Calendar} label="Calendar" />
-        <Row to="/app/progress" icon={Activity} label="Log weight & steps" />
-        <Row to="/app/measurements" icon={Ruler} label="Measurements" />
+        {!group && <Row to="/app/roadmap" icon={MapPin} label="Roadmap" />}
+        <Row to="/app/photos" icon={Camera} label="Progress Pictures" />
         <Row to="/app/records" icon={Award} label="Personal records" />
-        <Row to="/app/tests" icon={Gauge} label="Performance tests" />
-        <Row to="/app/cardio" icon={Bike} label="Cardio plan" />
-        <Row to="/app/habits" icon={CalendarCheck} label="Habits" />
-        <Row to="/app/supplements" icon={Pill} label="Supplements" />
-        {!group && <Row to="/app/bloodwork" icon={Droplet} label="Bloodwork" />}
-        <Row to="/app/challenges" icon={Trophy} label="Leaderboard" />
+        {bookingUrl && !group && <Row href={bookingUrl} icon={PhoneCall} label="Book a Call" />}
+        <Row to="/app/faq" icon={HelpCircle} label="Hub / FAQ" />
       </Section>
 
-      <Section title="Resources">
-        <Row to="/app/faq" icon={HelpCircle} label="Hub / FAQ" />
-        <Row to="/app/resources" icon={FileText} label="Resources" />
-        {!group && <Row to="/app/roadmap" icon={MapPin} label="Roadmap" />}
-        <Row to="/app/community" icon={Users2} label="Community" />
-      </Section>
+      <button type="button" className="btn-ghost" aria-expanded={more} onClick={toggleMore}
+        style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, minHeight: 56, fontSize: 17, fontWeight: 700, marginTop: 4 }}>
+        {more ? 'Show less' : 'More'} <ChevronRight size={20} style={{ transform: more ? 'rotate(-90deg)' : 'rotate(90deg)' }} />
+      </button>
+
+      {more && <>
+        <Section title="Track">
+          <Row to="/app/progress" icon={Activity} label="Log weight & steps" />
+          <Row to="/app/measurements" icon={Ruler} label="Measurements" />
+          <Row to="/app/trends" icon={BarChart3} label="Metrics" />
+          <Row to="/app/tests" icon={Gauge} label="Performance tests" />
+          <Row to="/app/habits" icon={CalendarCheck} label="Habits" />
+          <Row to="/app/cardio" icon={Bike} label="Cardio plan" />
+          <Row to="/app/supplements" icon={Pill} label="Supplements" />
+          {!group && <Row to="/app/bloodwork" icon={Droplet} label="Bloodwork" />}
+          {!group && !filmWaiting && <Row to="/app/form-checks" icon={Video} label="Past form checks" />}
+          <Row to="/app/steps-sync" icon={HeartPulse} label="Health Data" />
+        </Section>
+        <Section title="My setup">
+          <Row to="/app/schedule" icon={Clock} label="Training schedule" />
+          <Row to="/app/calendar" icon={Calendar} label="Calendar" />
+          <Row to="/app/equipment" icon={Dumbbell} label="Equipment" />
+          <Row to="/app/goals" icon={Medal} label="Goals" />
+        </Section>
+        <Section title="Resources">
+          {!group && <Row to="/app/consultations" icon={NotebookPen} label="Consultations" />}
+          {!group && <Row to="/app/documents" icon={Bookmark} label="Documents" />}
+          {!group && !formsWaiting && <Row to="/app/intake-forms" icon={List} label="Intake Forms" />}
+          <Row to="/app/resources" icon={FileText} label="Resources" />
+          <Row to="/app/community" icon={Users2} label="Community" />
+          <Row to="/app/challenges" icon={Trophy} label="Leaderboard" />
+        </Section>
+      </>}
 
       <Section title="Account">
         <Row to="/app/reminders" icon={Bell} label="Reminders" />

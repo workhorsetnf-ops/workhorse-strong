@@ -39,22 +39,35 @@ beforeEach(() => {
   document.body.innerHTML = ''
 })
 
-test('Profile reads like CoachRx: card, coach, compliance, Training rows in order, Account', async () => {
+const btnWith = (el, t) => [...el.querySelectorAll('button')].find(b => b.textContent.includes(t))
+const rowsOf = el => [...el.querySelectorAll('section a, section button')].map(a => a.textContent.trim())
+
+test('Profile: card, coach, compliance, a short list, and everything else under More (Update 217)', async () => {
+  sessionStorage.clear()
   const el = await mount(<ProfileHub badges={{}} />)
   expect(el.querySelector('h1').textContent).toBe('Profile')
   expect(el.querySelector('[aria-label="Settings"]')).not.toBe(null)
-  expect(el.textContent).toContain('anthony@workhorse-training.com')
-  expect(el.textContent).toContain('Your Coach')
-  expect(el.textContent).toContain('SEE ALL')
-  expect(el.textContent).toContain('Workouts Completed'); expect(el.textContent).toContain('Current Streak')
-  const sections = [...el.querySelectorAll('section')]
-  expect(sections.map(s => s.querySelector('h2').textContent)).toEqual(['Training', 'Coaching', 'Resources', 'Account'])
-  const training = [...sections[0].querySelectorAll('a')].map(a => a.textContent.trim())
-  expect(training).toEqual(['Health Data', 'Metrics', 'Progress Pictures', 'Intake Forms', 'Equipment', 'Training schedule', 'Goals', 'Documents', 'Consultations', 'Book a Call'])
-  expect(sections[0].querySelector('a[href="https://cal.example"]')).not.toBe(null)
-  const logOut = [...sections[3].querySelectorAll('button')].find(b => b.textContent.includes('Log Out'))
-  await act(async () => logOut.click())
+  for (const t of ['anthony@workhorse-training.com', 'Your Coach', 'SEE ALL', 'Workouts Completed', 'Current Streak']) expect(el.textContent).toContain(t)
+  const short = ['Weekly check-in', 'My program', 'Roadmap', 'Progress Pictures', 'Personal records', 'Book a Call', 'Hub / FAQ']
+  expect(rowsOf(el)).toEqual([...short, 'Reminders', 'Log Out'])
+  await act(async () => btnWith(el, 'More').click())
+  // nothing was lost: every screen the old list linked to is still here, once
+  const links = [...el.querySelectorAll('section a')].map(a => a.getAttribute('href'))
+  const all = ['steps-sync', 'trends', 'photos', 'intake-forms', 'equipment', 'schedule', 'goals', 'documents', 'consultations', 'checkin', 'form-checks', 'training', 'calendar', 'progress',
+    'measurements', 'records', 'tests', 'cardio', 'habits', 'supplements', 'bloodwork', 'challenges', 'faq', 'resources', 'roadmap', 'community', 'reminders'].map(p => '/app/' + p)
+  expect([...links].sort()).toEqual([...all, 'https://cal.example'].sort())
+  await act(async () => btnWith(el, 'Log Out').click())
   expect(auth.signOut).toHaveBeenCalled()
+  // stays open after visiting a page and coming back
+  expect(rowsOf(await mount(<ProfileHub badges={{}} />))).toContain('Bloodwork')
+})
+
+test('Profile: anything waiting on the client moves to the short list', async () => {
+  sessionStorage.clear()
+  sb.db.standalone_form_assignments = [{ id: 'f', client_id: 'me', status: 'pending' }]
+  const el = await mount(<ProfileHub badges={{ filmChecks: true, checkin: true }} />)
+  expect(rowsOf(el).some(t => t.startsWith('Intake Forms'))).toBe(true)
+  expect(rowsOf(el)).toContain('Past form checks')
 })
 
 test('Equipment: tick and untick, saved in menu order', async () => {

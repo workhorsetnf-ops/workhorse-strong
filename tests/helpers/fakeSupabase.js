@@ -22,7 +22,7 @@ export function makeSb(tables = {}) {
       let out = rows().filter(match); if (limitN) out = out.slice(0, limitN)
       if (rangeAt) out = out.slice(rangeAt[0], Math.min(rangeAt[1] + 1, rangeAt[0] + 1000))
       else out = out.slice(0, 1000)   // PostgREST: 1,000 rows max per response, whatever .limit() says
-      return { data: single ? (out[0] || null) : out, error: null }
+      return { data: single ? (out[0] || null) : out, count: rows().filter(match).length, error: null }
     }
     const api = {
       select() { return api }, order() { return api }, limit(n) { limitN = n; return api }, range(a, b) { rangeAt = [a, b]; return api },
