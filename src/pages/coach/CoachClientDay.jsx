@@ -9,6 +9,7 @@ import { supabase } from '../../lib/supabase'
 import { localDateStr, mondayOf, weekDaysFrom, weekdayNumber, logDate, WEEKDAY_SHORT } from '../../lib/weeks'
 import { addDays } from '../../lib/dashboard'
 import { CONDITIONING_COLOR, loadProgramSchedule, sessionsOnDate } from '../../lib/conditioning'
+import { isRoad } from '../../lib/road'
 import { dayStatus, rxGroups, sessionStreak, dateRange, EFFORT, effortOf, videoLinks, lettersFor, exerciseMark, cleanTrainTimes, toggleTrainTime, sessionTime } from '../../lib/clientRx'
 import { complianceStart } from '../../lib/compliance'
 import { rxLine } from '../client/DailyRx'
@@ -54,9 +55,10 @@ export default function CoachClientDay({ embedded = false } = {}) {
       supabase.from('exercise_missed').select('*').eq('client_id', clientId).gte('missed_date', since),
       supabase.from('session_feedback').select('*').eq('client_id', clientId).gte('session_date', since),
       supabase.from('profiles').select('id, compliance_start, created_at, start_date').eq('id', clientId).maybeSingle(),
-    ]).then(([schedule, mv, lg, ms, fb, pr]) => {
+      supabase.from('session_gyms').select('day_id, session_date, gym').eq('client_id', clientId).gte('session_date', since),
+    ]).then(([schedule, mv, lg, ms, fb, pr, gy]) => {
       if (gone) return
-      setData({ schedule, moves: mv.data || [], logs: (lg.data || []).filter(l => l.session_track !== 'lifestyle'), missed: ms.error ? [] : ms.data || [], feedback: fb.error ? [] : fb.data || [], profile: pr?.data || null })
+      setData({ schedule, moves: mv.data || [], logs: (lg.data || []).filter(l => l.session_track !== 'lifestyle'), missed: ms.error ? [] : ms.data || [], feedback: fb.error ? [] : fb.data || [], profile: pr?.data || null, gyms: gy?.error ? [] : gy?.data || [] })
     })
     return () => { gone = true }
   }, [clientId, reload])
@@ -169,6 +171,7 @@ export default function CoachClientDay({ embedded = false } = {}) {
         const e = effortOf(fb)
         const doneAny = (exs || []).some(x => logsOn(x.id, selected).length)
         const sessionMark = doneAny ? 'done' : selected < today ? 'missed' : null
+        const road = (data?.gyms || []).find(g => g.day_id === s.id && g.session_date === selected && isRoad(g.gym))?.gym
         const nComments = (exs || []).reduce((n, x) => n + (comments[x.id] || 0), 0)
         const time = sessionTime(times, String(weekdayNumber(selected)), si, daySessions.length)
         return (
@@ -177,7 +180,7 @@ export default function CoachClientDay({ embedded = false } = {}) {
               {s.track === 'conditioning' ? <HeartPulse size={24} color={CONDITIONING_COLOR} /> : <Dumbbell size={24} color="var(--orange-hot)" />}
               <div style={{ flex: 1, minWidth: 0 }}>
                 <strong style={{ fontSize: 22, display: 'flex', alignItems: 'center', gap: 8 }}>{s.day_label} <Mark status={sessionMark} size={18} /></strong>
-                <span className="muted" style={{ fontSize: 12.5 }}>{time ? `${time} · ` : ''}{s.oneOff ? 'One-off workout' : `Week ${s.wk}${s.blockName ? ' · ' + s.blockName : ''}`}{s.movedFrom ? ` · moved from ${fmtDate(s.movedFrom, { weekday: 'short' })}` : ''}</span>
+                <span className="muted" style={{ fontSize: 12.5 }}>{time ? `${time} · ` : ''}{road ? `✈️ Road Warrior (${road === 'room' ? 'no gym' : 'hotel gym'}) · ` : ''}{s.oneOff ? 'One-off workout' : `Week ${s.wk}${s.blockName ? ' · ' + s.blockName : ''}`}{s.movedFrom ? ` · moved from ${fmtDate(s.movedFrom, { weekday: 'short' })}` : ''}</span>
               </div>
               <span title="Comments" style={{ display: 'flex', alignItems: 'center', gap: 4, background: 'var(--steel)', borderRadius: 999, padding: '5px 11px', fontSize: 14 }}><MessageSquare size={15} /> {nComments}</span>
               {s.oneOff && <button type="button" className="btn-ghost" aria-label="Delete one-off workout" onClick={() => deleteOneOff(s)} style={{ padding: 8, display: 'flex' }}><Trash2 size={16} /></button>}

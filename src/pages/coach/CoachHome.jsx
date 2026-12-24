@@ -9,6 +9,7 @@ import { complianceStart, countedDays, pctSince, dueSince, daysSinceCounted, onP
 import { countedLogs } from '../../lib/foodlog'
 import { checkinCard, missedInARow } from '../../lib/coachRoster'
 import { loadProgramSchedule, sessionsOnDate } from '../../lib/conditioning'
+import { excusedOn, loadEventsBetween } from '../../lib/clientEvents'
 import Avatar from '../Avatar'
 import { useAuth } from '../../context/AuthContext'
 import CheckinFeedCard, { needsReply } from './CheckinFeedCard'
@@ -833,10 +834,11 @@ export async function missedRuns(clients, assigns) {
   if (!active.length) return {}
   const ids = active.map(c => c.id)
   const since = addDays(today, -28)
-  const [{ data: logs }, { data: moves }, schedules] = await Promise.all([
+  const [{ data: logs }, { data: moves }, schedules, events] = await Promise.all([
     fetchAll(() => supabase.from('workout_logs').select('client_id, logged_date, logged_at, session_track').in('client_id', ids).gte('logged_at', since + 'T00:00:00').order('logged_at').order('id')),
     supabase.from('session_moves').select('*').in('client_id', ids),
     Promise.all(active.map(c => loadProgramSchedule(supabase, c.id).catch(() => null))),
+    loadEventsBetween(supabase, ids, since, today),
   ])
   const out = {}
   active.forEach((c, i) => {
@@ -844,10 +846,12 @@ export async function missedRuns(clients, assigns) {
     if (!sched) return
     const mv = (moves || []).filter(m => m.client_id === c.id)
     const logged = new Set((logs || []).filter(l => l.client_id === c.id && l.session_track !== 'lifestyle').map(logDate).filter(Boolean))
+    const evs = events.filter(e => e.client_id === c.id)
     const counts = {}
     for (let k = 1; k <= 28; k++) {
       const d = addDays(today, -k)
-      counts[d] = sessionsOnDate(d, sched, mv).filter(s => (s.track || 'exercise') !== 'lifestyle').length
+      // show days and travel days don't count as missed (Update 216)
+      counts[d] = excusedOn(evs, d) ? 0 : sessionsOnDate(d, sched, mv).filter(s => (s.track || 'exercise') !== 'lifestyle').length
     }
     out[c.id] = missedInARow(counts, logged, today, complianceStart(c))
   })

@@ -13,7 +13,7 @@ import PlateCalc from '../../lib/PlateCalc'
 import TrainingDays from '../../components/TrainingDays'
 import { saveSet, deleteSet, flushPending, readPending, withPending } from '../../lib/saveQueue'
 import { CONDITIONING_COLOR, LIFESTYLE_COLOR, trackColor, programWeekDates, scheduledDate, effectiveDate, loadProgramSchedule, sessionsOnDate, workUnit, UNIT_LABEL, secondsToUnit } from '../../lib/conditioning'
-import { eventAdvice, eventIcons } from '../../lib/clientEvents'
+import { awayOn, eventAdvice, eventIcons } from '../../lib/clientEvents'
 import { bestOf, prFor, nameKey } from '../../lib/prs'
 import SessionFeel, { EffortOptions, saveFeedback } from './SessionFeel'
 import SessionThread from '../SessionThread'
@@ -24,6 +24,7 @@ import { videoLinks, sessionStreak, dateRange } from '../../lib/clientRx'
 import { complianceStart } from '../../lib/compliance'
 import { alternativesFor, applySwap, activeSwap, scopeForReason, SCOPES, REASONS } from '../../lib/swaps'
 import { applyGym, gymLabels, dayHasGymVersions, pickGym, logsForGym } from '../../lib/gyms'
+import { ROAD_KITS, isRoad, roadWorkout, roadOptions, roadPick, homeRows, swapForPlace, logsForRoad } from '../../lib/road'
 import { addDays as addDaysStr } from '../../lib/dashboard'
 import { Thermometer, Snowflake, X as XIcon, Check as CheckIcon, History as HistoryIcon, Play, MessageSquare } from 'lucide-react'
 
@@ -57,16 +58,6 @@ function chunkGroups(list) {
   }
   return out.map(g => ({ ...g, grouped: g.grouped && g.items.length > 1 }))
 }
-
-const BODYWEIGHT_SUBS = [
-  ['Squat / leg press', 'Bodyweight squats, Bulgarian split squats, walking lunges'],
-  ['Bench / chest press', 'Push-ups (feet elevated for more load), decline push-ups'],
-  ['Row / lat pulldown', 'Inverted rows (table/bar), towel rows, doorway rows'],
-  ['Overhead press', 'Pike push-ups, handstand hold/push-up progressions'],
-  ['Deadlift / hinge', 'Single-leg RDLs (bodyweight), glute bridges, hip thrusts'],
-  ['Core work', 'Planks, hollow holds, mountain climbers, leg raises'],
-  ['Conditioning', 'Bodyweight circuits, burpees, jump rope if available, hill sprints'],
-]
 
 // Local date. toISOString() is UTC, which filed every set logged after 8pm
 // Eastern under TOMORROW and threw off "last session" and weekly counts.
@@ -213,6 +204,7 @@ export default function ClientTraining() {
   const [rotations, setRotations] = useState([])
   const [moves, setMoves] = useState([]) // session_moves: sessions the client moved within a week
   const [events, setEvents] = useState([]) // shows & travel (Update 146)
+  const [eventsReady, setEventsReady] = useState(false)
   const [days, setDays] = useState([])
   const [activeDay, setActiveDay] = useState(null)
   const location = useLocation()
@@ -232,7 +224,18 @@ export default function ClientTraining() {
   // goes on first, so a one-tap swap at the home gym swaps the HOME exercise.
   const [gymRows, setGymRows] = useState([])      // session_gyms for this client
   const [gym, setGym] = useState('main')
-  const exercises = useMemo(() => baseExercises.map(ex => applySwap(applyGym(ex, gym, libById, gymLabels(program).alt), activeSwap(swaps[ex.id], blockSwaps[ex.id]), libById)), [baseExercises, swaps, blockSwaps, libById, gym, program])
+  // Road Warrior (Update 216) works from the program plus any swap kept for the
+  // whole block, so a lift swapped because it hurts stays swapped on the road.
+  const onRoad = isRoad(gym)
+  const roadBase = ex => applySwap(ex, blockSwaps[ex.id], libById)
+  const exercises = useMemo(() => {
+    const road = onRoad ? roadWorkout(baseExercises.map(roadBase), gym, swapLib) : null
+    return baseExercises.map((ex, i) => {
+      const at = road ? road[i] : applyGym(ex, gym, libById, gymLabels(program).alt)
+      const today = swapForPlace(swaps[ex.id], at, road ? ex : at, gym, swapLib)
+      return applySwap(at, activeSwap(today, road ? null : blockSwaps[ex.id]), libById)
+    })
+  }, [baseExercises, swaps, blockSwaps, libById, gym, program])
   const [maxes, setMaxes] = useState({})
   const [log, setLog] = useState({})
   const [results, setResults] = useState({})
@@ -247,7 +250,6 @@ export default function ClientTraining() {
   const [flagging, setFlagging] = useState(null)
   const [flagNote, setFlagNote] = useState('')
   const [flaggedIds, setFlaggedIds] = useState(new Set())
-  const [awayMode, setAwayMode] = useState(false)
   const [saved, setSaved] = useState(false)
   const [savingSets, setSavingSets] = useState(new Set()) // exerciseId-setNumber currently being auto-saved
   const [pendingSets, setPendingSets] = useState(new Set()) // saved on the phone, not on the server yet (Update 165)
@@ -345,10 +347,12 @@ export default function ClientTraining() {
   const startedFromHome = useRef(false)
   useEffect(() => {
     const t = location.state || {}
-    if (startedFromHome.current || !t.startNow || viewMode !== 'focus' || !activeDay || activeDay.id !== t.targetDayId || !baseExercises.length) return
+    if (startedFromHome.current || !t.startNow || viewMode !== 'focus' || !activeDay || activeDay.id !== t.targetDayId || !baseExercises.length || !eventsReady) return
     startedFromHome.current = true
+    // away today: stop at the overview so they can switch to Road Warrior first (Update 216)
+    if (awayOn(events, todayStr()) && !isRoad(gym)) return
     setStep(0); setScreen('focus')
-  }, [activeDay?.id, baseExercises.length])
+  }, [activeDay?.id, baseExercises.length, eventsReady])
 
   // tick while a rest is running; buzz once when it hits zero
   useEffect(() => {
@@ -407,6 +411,7 @@ export default function ClientTraining() {
     const { data, error } = await supabase.from('client_events').select('*').eq('client_id', profile.id)
       .gte('end_date', addDaysStr(localDateStr(), -14)).order('start_date')
     setEvents(error ? [] : data || [])
+    setEventsReady(true)
   }
 
   async function loadMoves() {
@@ -772,8 +777,11 @@ export default function ClientTraining() {
       .then(({ data, error }) => { if (!error) setGymRows(data || []) })
   }, [profile?.id])
   useEffect(() => {
-    if (activeDay) setGym(pickGym(gymRows, activeDay.id, sessionDate))
-  }, [activeDay?.id, sessionDate, gymRows])
+    if (activeDay) setGym(roadPick(gymRows, activeDay.id, sessionDate, events) || homeGym)
+  }, [activeDay?.id, sessionDate, gymRows, events])
+  // where they train when they're not on the road, and whether this workout can go on the road
+  const homeGym = activeDay ? pickGym(homeRows(gymRows), activeDay.id, sessionDate) : 'main'
+  const canRoad = !!activeDay && (activeDay.track || 'exercise') === 'exercise' && baseExercises.some(ex => ex.kind !== 'conditioning')
   async function chooseGym(g) {
     if (!activeDay || g === gym) return
     setGym(g)
@@ -783,17 +791,45 @@ export default function ClientTraining() {
     if (error && !/session_gyms/.test(error.message)) console.warn('gym choice not saved:', error.message)
   }
   // "Last time" and History follow the gym: home sets compare to home sets.
-  const shownRef = useRef({ exercises: [], baseExercises: [] })
-  shownRef.current = { exercises, baseExercises }
+  // On the road they compare to road sets, and road sets stay out of gym numbers.
+  const shownRef = useRef(null)
+  shownRef.current = logs => (onRoad
+    ? logsForRoad(logs, exercises, gym, gymRows, activeDay?.id)
+    : logsForGym(logsForRoad(logs, exercises, gym, gymRows, activeDay?.id), exercises, baseExercises))
   const gymKey = exercises.map(e => e.id + ':' + e.name).join('|')
   useEffect(() => {
     const { logs } = loaded.current
     if (!logs?.length) return
-    const g = logsForGym(logs, exercises, baseExercises)
+    const g = shownRef.current(logs)
     setLastSession(buildLastSession(g, sessionDate))
     setHistory(buildHistory(g, sessionDate, 3))
-  }, [gymKey])
+  }, [gymKey, gym, gymRows])
+  function roadCard() {
+    const stuck = exercises.filter(ex => ex.roadStuck && !ex.swappedFrom)
+    const cardio = exercises.some(ex => ex.kind === 'conditioning')
+    return (
+      <div className="card" style={{ padding: '12px 14px', borderLeft: '3px solid var(--orange)', display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <div>
+          <strong style={{ fontSize: 15 }}>✈️ Road Warrior mode</strong>
+          <div className="muted" style={{ fontSize: 13, marginTop: 2 }}>Same workout, same sets and effort, with lifts you can do where you are. Log it like normal.</div>
+        </div>
+        <div role="radiogroup" aria-label="What do you have?" style={{ display: 'flex', background: 'var(--steel)', borderRadius: 10, padding: 3 }}>
+          {ROAD_KITS.map(([k, label]) => (
+            <button key={k} role="radio" aria-checked={gym === k} onClick={() => chooseGym(k)}
+              style={{ flex: 1, padding: '9px 10px', fontSize: 13.5, fontWeight: 800, borderRadius: 8, border: 'none', background: gym === k ? 'var(--orange)' : 'transparent', color: gym === k ? '#000' : 'var(--muted)' }}>{label}</button>
+          ))}
+        </div>
+        <div className="muted" style={{ fontSize: 12.5, lineHeight: 1.45 }}>
+          Too light? Lower it slowly, pause at the bottom, and keep going until you hit the target effort, even if that’s more reps.
+          {cardio && ' No bike or rower? Use a treadmill, stairs or shadow wrestling for the same work and rest.'}
+        </div>
+        {stuck.length > 0 && <div style={{ fontSize: 12.5, color: 'var(--orange-hot)' }}>No road version for {stuck.map(ex => ex.name).join(', ')}. Do it if you can, or skip it.</div>}
+        <button className="btn-ghost" style={{ alignSelf: 'flex-start', padding: '7px 12px', fontSize: 12.5 }} onClick={() => chooseGym(homeGym)}>Back to my normal workout</button>
+      </div>
+    )
+  }
   function gymToggle() {
+    if (onRoad) return canRoad ? roadCard() : null
     if (!dayHasGymVersions(baseExercises)) return null
     const labels = gymLabels(program)
     return (
@@ -812,7 +848,7 @@ export default function ClientTraining() {
     const from_name = ex.swappedFrom || ex.name
     const base = { client_id: profile.id, exercise_id: ex.id, from_name, alt_library_id: alt.id, alt_name: alt.name, reason: swapReason }
     setSwapFor(null)
-    if (swapScope === 'block') {
+    if (swapScope === 'block' && !onRoad) {
       // kept for every session of this exercise until the block ends; replaces any one-day swap today
       setBlockSwaps(m => ({ ...m, [ex.id]: base }))
       setSwaps(m => { const n = { ...m }; delete n[ex.id]; return n })
@@ -828,6 +864,11 @@ export default function ClientTraining() {
   }
   // back to the programmed exercise: clears today's swap and any block-long one
   async function undoSwap(ex) {
+    if (onRoad) {   // only today's swap: one kept for the block is part of the program they're on
+      setSwaps(m => { const n = { ...m }; delete n[ex.id]; return n }); setSwapFor(null)
+      await supabase.from('exercise_swaps').delete().eq('client_id', profile.id).eq('exercise_id', ex.id).eq('swap_date', sessionDate)
+      return
+    }
     const drop = m => { const n = { ...m }; delete n[ex.id]; return n }
     setSwaps(drop); setBlockSwaps(drop); setSwapFor(null)
     await Promise.all([
@@ -836,7 +877,7 @@ export default function ClientTraining() {
     ])
   }
   function openSwap(ex) {
-    const reason = ex.swapReason || 'taken'
+    const reason = ex.swapReason || (onRoad ? 'equipment' : 'taken')
     setSwapReason(reason); setSwapScope(ex.swapScope || scopeForReason(reason)); setSwapFor(ex)
   }
   function swapButton(ex) {
@@ -844,6 +885,7 @@ export default function ClientTraining() {
     return <button onClick={() => openSwap(ex)} className="btn-ghost" style={{ padding: '3px 9px', fontSize: 11, borderColor: ex.swappedFrom ? 'var(--orange)' : undefined }} title="Swap this exercise">⇄ Swap</button>
   }
   function swappedNote(ex) {
+    if (ex.road && !ex.swappedFrom) return <div style={{ fontSize: 12, color: 'var(--muted)', fontWeight: 700, width: '100%' }}>✈️ {ex.gymLabel} version of {ex.gymFrom}</div>
     if (ex.gymFrom && !ex.swappedFrom) return <div style={{ fontSize: 12, color: 'var(--muted)', fontWeight: 700, width: '100%' }}>{ex.gymLabel} version · {ex.gymFrom} at {gymLabels(program).main}</div>
     return ex.swappedFrom ? <div style={{ fontSize: 12, color: 'var(--orange-hot)', fontWeight: 700, width: '100%' }}>⇄ Swapped from {ex.swappedFrom} {ex.swapScope === 'block' ? 'for this block' : 'for today'}</div> : null
   }
@@ -909,7 +951,7 @@ export default function ClientTraining() {
     setLog(init)
     setResults({})
     setDoneSets(new Set())
-    const gymLogs = logsForGym(logs, shownRef.current.exercises, shownRef.current.baseExercises)
+    const gymLogs = shownRef.current(logs)
     setLastSession(buildLastSession(gymLogs, date))
     setHistory(buildHistory(gymLogs, date, 3))
     if (!ids.length) return
@@ -1405,7 +1447,7 @@ export default function ClientTraining() {
   const byThisWeek = list => [...list].sort((a, b) => (sessionDateThisWeek(a) || '').localeCompare(sessionDateThisWeek(b) || '') || (a.position ?? 0) - (b.position ?? 0))
 
   function renderMovePanel() {
-    if (!thisWeekDates || calMode || awayMode) return null
+    if (!thisWeekDates || calMode) return null
     // any lifting or conditioning session can move within this week (Update 162)
     if (!activeDay || (activeDay.track || 'exercise') === 'lifestyle') return null
     const from = scheduledDate(startDate, activeDay.day_number, undefined, dayMap)
@@ -1786,14 +1828,17 @@ export default function ClientTraining() {
   )
 
   // in focus mode, once a workout is underway the page is just the workout
-  const immersive = viewMode === 'focus' && !!activeDay && !calMode && !awayMode && screen !== 'overview' && exercises.length > 0
+  const immersive = viewMode === 'focus' && !!activeDay && !calMode && screen !== 'overview' && exercises.length > 0
   const showList = viewMode === 'list' || exercises.length === 0
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       {swapFor && (() => {
         const orig = swapFor.swappedFrom || swapFor.name
-        const options = alternativesFor(orig, swapLib.library, swapLib.alts)
+        const base = onRoad ? baseExercises.find(e => e.id === swapFor.id) : null
+        const options = base
+          ? roadOptions(roadBase(base), gym, swapLib.library, swapLib.alts).filter(o => o.name !== orig)
+          : alternativesFor(orig, swapLib.library, swapLib.alts)
         return (
           <div onClick={() => setSwapFor(null)} style={{ position: 'fixed', inset: 0, zIndex: 70, background: 'rgba(0,0,0,.6)', display: 'flex', alignItems: 'flex-end', justifyContent: 'center' }}>
             <div onClick={e => e.stopPropagation()} className="card" style={{ width: '100%', maxWidth: 520, borderRadius: '18px 18px 0 0', padding: 16, paddingBottom: 28, maxHeight: '80dvh', overflowY: 'auto' }}>
@@ -1802,20 +1847,20 @@ export default function ClientTraining() {
               <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 12 }}>
                 {REASONS.map(([k, label]) => <button key={k} className={swapReason === k ? 'btn' : 'btn-ghost'} style={{ padding: '6px 11px', fontSize: 12.5 }} onClick={() => { setSwapReason(k); setSwapScope(scopeForReason(k)) }}>{label}</button>)}
               </div>
-              <div role="radiogroup" aria-label="How long" style={{ display: 'flex', gap: 6, marginBottom: 12, background: 'var(--coal)', padding: 4, borderRadius: 10 }}>
+              {!onRoad && <div role="radiogroup" aria-label="How long" style={{ display: 'flex', gap: 6, marginBottom: 12, background: 'var(--coal)', padding: 4, borderRadius: 10 }}>
                 {SCOPES.map(([k, label]) => (
                   <button key={k} role="radio" aria-checked={swapScope === k} onClick={() => setSwapScope(k)}
                     style={{ flex: 1, padding: '8px 10px', fontSize: 13, fontWeight: 800, borderRadius: 8, border: 'none', background: swapScope === k ? 'var(--orange)' : 'transparent', color: swapScope === k ? '#000' : 'var(--muted)' }}>{label}</button>
                 ))}
-              </div>
-              {swapScope === 'block' && <p className="muted" style={{ fontSize: 12.5, margin: '-4px 0 10px' }}>Every session of this exercise uses the swap until this block ends.</p>}
+              </div>}
+              {swapScope === 'block' && !onRoad && <p className="muted" style={{ fontSize: 12.5, margin: '-4px 0 10px' }}>Every session of this exercise uses the swap until this block ends.</p>}
               {swapReason === 'hurts' && <p style={{ fontSize: 13, color: 'var(--orange-hot)', margin: '0 0 10px' }}>Pick a swap below, then tap ⚠️ on the exercise to tell your coach what hurts.</p>}
               {options.length === 0 ? (
                 <div className="muted" style={{ fontSize: 14 }}>Your coach hasn’t set swaps for this one yet. <Link to="/app/messages" style={{ color: 'var(--orange)' }}>Message your coach</Link> and they’ll tell you what to do instead.</div>
               ) : (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                   {options.map(o => (
-                    <button key={o.id} onClick={() => doSwap(swapFor, o)} className="btn-ghost" style={{ display: 'flex', alignItems: 'center', gap: 10, textAlign: 'left', padding: '10px 12px', fontSize: 15, fontWeight: 700, borderColor: activeSwap(swaps[swapFor.id], blockSwaps[swapFor.id])?.alt_library_id === o.id ? 'var(--orange)' : undefined }}>
+                    <button key={o.id || o.name} onClick={() => doSwap(swapFor, o)} className="btn-ghost" style={{ display: 'flex', alignItems: 'center', gap: 10, textAlign: 'left', padding: '10px 12px', fontSize: 15, fontWeight: 700, borderColor: activeSwap(swaps[swapFor.id], blockSwaps[swapFor.id])?.alt_name === o.name ? 'var(--orange)' : undefined }}>
                       {o.icon_url ? <img src={o.icon_url} alt="" style={{ width: 36, height: 36, borderRadius: 8, objectFit: 'cover' }} /> : <span style={{ width: 36, height: 36, borderRadius: 8, background: 'rgba(255,85,0,.14)', display: 'grid', placeItems: 'center' }}>⇄</span>}
                       <span style={{ flex: 1 }}>{o.name}</span>{o.video_url && <span className="muted" style={{ fontSize: 11 }}>▶ demo</span>}
                     </button>
@@ -1865,13 +1910,15 @@ export default function ClientTraining() {
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
         <button className={calMode ? 'btn' : 'btn-ghost'} style={{ padding: '10px 14px', fontSize: 13 }}
           onClick={() => setCalMode(!calMode)}>📅</button>
-        <button className={awayMode ? 'btn' : 'btn-ghost'} style={{ padding: '10px 14px', fontSize: 13 }}
-          onClick={() => setAwayMode(!awayMode)} title="Traveling / no equipment">✈️</button>
+        {canRoad && !calMode && (
+          <button className={onRoad ? 'btn' : 'btn-ghost'} style={{ padding: '10px 14px', fontSize: 12.5 }} aria-pressed={onRoad}
+            onClick={() => chooseGym(onRoad ? homeGym : 'road')} title="On the road? Turn this workout into one you can do in a hotel">✈️ Road</button>
+        )}
         <button className={daysOpen ? 'btn' : 'btn-ghost'} style={{ padding: '10px 14px', fontSize: 12.5 }}
           onClick={() => setDaysOpen(!daysOpen)} title="Pick which days you train">🗓 My days</button>
         <button className="btn-ghost" style={{ padding: '10px 14px', fontSize: 12.5 }}
-          onClick={() => { setAwayMode(false); setCalMode(true) }} title="Go back into a past workout and fix what you logged">✎ Fix a past workout</button>
-        {activeDay && !calMode && !awayMode && (
+          onClick={() => { setCalMode(true) }} title="Go back into a past workout and fix what you logged">✎ Fix a past workout</button>
+        {activeDay && !calMode && (
           <button className="btn-ghost" style={{ padding: '10px 14px', fontSize: 12.5 }}
             onClick={() => setViewMode(viewMode === 'focus' ? 'list' : 'focus')}
             title={viewMode === 'focus' ? 'Show the whole workout on one page' : 'One exercise at a time'}>
@@ -1906,12 +1953,13 @@ export default function ClientTraining() {
           <div className="card" style={{ padding: '10px 12px', borderLeft: `3px solid ${adv.tone === 'show' ? 'var(--orange)' : adv.tone === 'travel' ? CONDITIONING_COLOR : 'var(--line)'}` }}>
             <strong style={{ fontSize: 14 }}>{adv.title}</strong>
             <div className="muted" style={{ fontSize: 13, marginTop: 2 }}>{adv.body}</div>
+            {adv.tone === 'travel' && canRoad && !onRoad && !calMode && !fixingPast && <button className="btn" style={{ marginTop: 8, padding: '8px 14px', fontSize: 13 }} onClick={() => chooseGym('road')}>✈️ Switch to Road Warrior</button>}
           </div>
         )
       })()}
       </>}
 
-      {!calMode && !awayMode && activeDay && fixingPast && (
+      {!calMode && activeDay && fixingPast && (
         <div className="card" role="status" style={{ padding: '10px 12px', borderLeft: '3px solid var(--orange)', display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
           <span style={{ flex: 1, fontSize: 13.5 }}>
             <strong>✎ Editing {new Date(sessionDate + 'T00:00:00').toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' })}.</strong>{' '}
@@ -1921,9 +1969,9 @@ export default function ClientTraining() {
         </div>
       )}
 
-      {!calMode && !awayMode && activeDay && (showList || screen === 'overview') && gymToggle()}
+      {!calMode && activeDay && (showList || screen === 'overview') && gymToggle()}
 
-      {!calMode && !awayMode && activeDay && showList && (() => {
+      {!calMode && activeDay && showList && (() => {
         const total = exercises.filter(e => e.kind !== 'conditioning').reduce((n, e) => n + (log[e.id] || []).length, 0)
         if (!total) return null
         const done = Math.min(doneSets.size, total)
@@ -1940,23 +1988,7 @@ export default function ClientTraining() {
         )
       })()}
 
-      {awayMode && (
-        <div className="card" style={{ borderLeft: '3px solid var(--orange)' }}>
-          <div className="eyebrow" style={{ fontSize: 10, marginBottom: 4 }}>Away from the gym</div>
-          <h2 style={{ fontSize: 17, marginBottom: 8 }}>Bodyweight substitutes</h2>
-          <p className="muted" style={{ fontSize: 12.5, marginBottom: 10 }}>No equipment where you're at? Sub in the closest movement pattern below, keep the same rep/RIR intent from your program, and log it as usual when you're back.</p>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-            {BODYWEIGHT_SUBS.map(([label, subs]) => (
-              <div key={label}>
-                <strong style={{ fontSize: 13 }}>{label}</strong>
-                <p className="muted" style={{ fontSize: 12.5, marginTop: 2 }}>{subs}</p>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {!awayMode && calMode && (() => {
+      {calMode && (() => {
         const { y, m } = calMonth
         const first = new Date(y, m, 1)
         const offset = (first.getDay() + 6) % 7 // Monday-first
@@ -2027,9 +2059,9 @@ export default function ClientTraining() {
         )
       })()}
 
-      {!calMode && !awayMode && activeDay && showList && renderMovePanel()}
+      {!calMode && activeDay && showList && renderMovePanel()}
 
-      {!calMode && !awayMode && activeDay && (showList || screen === 'overview') && (activeDay.notes || activeDay.video_note || (showList && activeDay.warmup)) && (
+      {!calMode && activeDay && (showList || screen === 'overview') && (activeDay.notes || activeDay.video_note || (showList && activeDay.warmup)) && (
         <div className="card">
           {activeDay.notes && <p style={{ fontSize: 13.5, lineHeight: 1.5, whiteSpace: 'pre-wrap' }}>{activeDay.notes}</p>}
           {activeDay.video_note && (loomEmbed(activeDay.video_note)
@@ -2047,9 +2079,9 @@ export default function ClientTraining() {
         </div>
       )}
 
-      {!calMode && !awayMode && activeDay && !showList && renderFocus()}
+      {!calMode && activeDay && !showList && renderFocus()}
 
-      {!calMode && !awayMode && activeDay && showList && chunkGroups(exercises).map((g, gi) => {
+      {!calMode && activeDay && showList && chunkGroups(exercises).map((g, gi) => {
         const color = GROUP_COLORS[((g.prefix.charCodeAt(0) || 65) - 65) % GROUP_COLORS.length]
         const inner = g.items.map(ex => renderCard(ex, g.grouped))
         return g.grouped ? (
@@ -2062,7 +2094,7 @@ export default function ClientTraining() {
         ) : inner
       })}
 
-      {!calMode && !awayMode && activeDay && showList && activeDay.cooldown && (
+      {!calMode && activeDay && showList && activeDay.cooldown && (
         <div className="card" style={{ borderLeft: '3px solid var(--orange)' }}>
           <span className="eyebrow" style={{ fontSize: 10 }}>Cooldown</span>
           <p style={{ fontSize: 13.5, marginTop: 3, lineHeight: 1.5 }}>
@@ -2072,17 +2104,17 @@ export default function ClientTraining() {
         </div>
       )}
 
-      {!calMode && !awayMode && activeDay && showList && exercises.length > 0 && (activeDay.track || 'exercise') !== 'lifestyle' && (
+      {!calMode && activeDay && showList && exercises.length > 0 && (activeDay.track || 'exercise') !== 'lifestyle' && (
         <SessionFeel profile={profile} day={activeDay} logged={anyLogged} date={sessionDate} />
       )}
       {/* Update 201: anything the coach said about today's session, right under it */}
-      {!calMode && !awayMode && activeDay && showList && exercises.length > 0 && profile?.id && (
+      {!calMode && activeDay && showList && exercises.length > 0 && profile?.id && (
         <TodayComments profile={profile} />
       )}
-      {!calMode && !awayMode && activeDay && showList && exercises.length > 0 && (
+      {!calMode && activeDay && showList && exercises.length > 0 && (
         <button className="btn" onClick={saveWorkout}>{saved ? 'Workout saved ✓' : 'Save workout'}</button>
       )}
-      {!calMode && !awayMode && activeDay && showList && exercises.length > 0 && (
+      {!calMode && activeDay && showList && exercises.length > 0 && (
         <p className="muted" style={{ fontSize: 11, textAlign: 'center', marginTop: -8 }}>Every set saves automatically a moment after you enter it — this button is just a final confirmation.</p>
       )}
     </div>

@@ -3813,3 +3813,9 @@ alter table program_exercises add column if not exists film_request boolean not 
 
 -- 100 MB per clip: a 30-second phone video fits, a long 4K one is refused
 update storage.buckets set file_size_limit = 104857600 where id = 'form-checks';
+
+-- ===== ROAD WARRIOR MODE (Update 216) =====
+-- Run once in the Supabase SQL Editor BEFORE merging. Safe to re-run.
+-- Lets a workout be saved as done in a hotel gym ('road') or with no gym ('room').
+alter table session_gyms drop constraint if exists session_gyms_gym_check;
+alter table session_gyms add constraint session_gyms_gym_check check (gym in ('main', 'alt', 'road', 'room'));
