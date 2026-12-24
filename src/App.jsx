@@ -6,25 +6,32 @@ import Join from './pages/Join'
 import GroupSignup from './pages/GroupSignup'
 import Welcome from './pages/Welcome'
 import ClientArchived from './pages/client/ClientArchived'
-import ClientApp from './pages/client/ClientApp'
-import CoachDashboard from './pages/coach/CoachDashboard'
-import NotificationsGuide from './pages/guides/NotificationsGuide'
-import StepsGuide from './pages/guides/StepsGuide'
+import { Suspense } from 'react'
+import { lazyPage } from './lib/lazyPage'
+// Each side loads only its own half of the app (Update 218)
+const ClientApp = lazyPage(() => import('./pages/client/ClientApp'))
+const CoachDashboard = lazyPage(() => import('./pages/coach/CoachDashboard'))
+const NotificationsGuide = lazyPage(() => import('./pages/guides/NotificationsGuide'))
+const StepsGuide = lazyPage(() => import('./pages/guides/StepsGuide'))
+
+const Splash = () => (
+  <div style={{ minHeight: '100dvh', display: 'grid', placeItems: 'center' }}>
+    <div className="wordmark">Workhorse <span>Strong</span></div>
+  </div>
+)
 
 const GUIDES = [
   <Route key="gn" path="/guide/notifications" element={<NotificationsGuide />} />,
   <Route key="gs" path="/guide/steps" element={<StepsGuide />} />,
 ]
 
-export default function App() {
+export default function App() { return <Suspense fallback={<Splash />}><Screens /></Suspense> }
+
+function Screens() {
   const { session, profile, loading, needsPassword, isStaff, assistantOff, signOut } = useAuth()
 
   if (loading) {
-    return (
-      <div style={{ minHeight: '100dvh', display: 'grid', placeItems: 'center' }}>
-        <div className="wordmark">Workhorse <span>Strong</span></div>
-      </div>
-    )
+    return <Splash />
   }
 
   if (!session) {

@@ -1,5 +1,6 @@
 import { createClient } from '@supabase/supabase-js'
 import { guardProgramWrites } from './team'
+import { offlineFetch } from './offline'
 
 const url = import.meta.env.VITE_SUPABASE_URL
 const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY
@@ -17,7 +18,8 @@ export const authLink = {
   error: hash.get('error_description') ? hash.get('error_description').replace(/\+/g, ' ') : null,
 }
 
-export const supabase = createClient(url, anonKey)
+// offlineFetch: clients can open their workout with no signal (Update 218)
+export const supabase = createClient(url, anonKey, { global: { fetch: offlineFetch() } })
 
 // Assistants can view programs and the library but not change them (Update 179).
 // The database refuses those writes anyway; this stops them early with a clear

@@ -42,6 +42,7 @@ async function mount(node, path = '/coach') {
   const el = document.createElement('div'); document.body.appendChild(el)
   const root = createRoot(el)
   await act(async () => { root.render(<MemoryRouter initialEntries={[path]}>{node}</MemoryRouter>) }); await tick()
+  for (let i = 0; i < 100 && el.querySelector('.wordmark') && el.children[0]?.children.length === 1 && !el.querySelector('nav'); i++) await tick()   // the coach side loads on its own (Update 218)
   return el
 }
 const as = (profile, coachId = 'coach') => {
