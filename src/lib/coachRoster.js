@@ -1,7 +1,7 @@
 // Coach roster numbers (Update 191): the Business overview and the Clients
 // table, CoachRx-style. Pure functions over rows already fetched.
 import { addDays } from './dashboard'
-import { dateRange } from './clientRx'
+import { dateRange, madeUpDays } from './clientRx'
 
 const monthKey = d => String(d || '').slice(0, 7)
 
@@ -60,10 +60,11 @@ export function foodPct(foodDates, today, days, startDate) {
 // CoachRx's "Exercise Due" pill: the oldest scheduled-but-unlogged session in
 // the last 7 days (red, "Last Tuesday"), else the next scheduled one (green).
 export function exerciseDue(countsByDate, logged, today, since = null) {
+  const madeUp = madeUpDays(countsByDate, logged, today)   // done on another day that week = not late
   for (let i = 7; i >= 1; i--) {
     const d = addDays(today, -i)
     if (since && d < since) continue   // before their compliance start: not late (Update 205)
-    if ((countsByDate[d] || 0) > 0 && !logged.has(d)) return { date: d, late: true }
+    if ((countsByDate[d] || 0) > 0 && !logged.has(d) && !madeUp.has(d)) return { date: d, late: true }
   }
   for (let i = 0; i <= 28; i++) {
     const d = addDays(today, i)

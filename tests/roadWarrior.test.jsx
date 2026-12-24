@@ -9,6 +9,8 @@ import { needs, worksAt, standardFor, STANDARD, roadWorkout, roadPick, logsForRo
 import { excusedOn, awayOn } from '../src/lib/clientEvents'
 import { gatherFacts, decideClient } from '../src/lib/autoMessages'
 import { addDays } from '../src/lib/dashboard'
+import { madeUpDays, sessionStreak, dateRange } from '../src/lib/clientRx'
+import { exerciseDue, compliancePct } from '../src/lib/coachRoster'
 
 let sb
 const loose = o => new Proxy(o, { get: (t, k) => (k in t ? t[k] : () => loose(t)) })
@@ -129,6 +131,29 @@ test('missed-workout nudge skips show days and waits while they are away', async
   // a due check-in still goes out on the road
   const f = { ...away.f, triggers: { ...away.f.triggers, checkin: { active: true, days: 2, episodeStart: addDays(T, -3) } } }
   expect(decideClient(f, [], { today: T }).message.trigger).toBe('checkin')
+})
+
+// Mon / Wed / Fri program, today Sunday Dec 13
+const MWF = Object.fromEntries(dateRange('2026-12-13', 14).map(d => [d, [1, 3, 5].includes(new Date(d + 'T12:00:00').getDay()) ? 1 : 0]))
+const on = (...ds) => new Set(ds.map(d => '2026-12-' + d))
+test('a completed workout counts whatever day that week it was done', () => {
+  const S = '2026-12-13', st = l => sessionStreak(dateRange(S, 14), S, MWF, l)
+  const moved = on('07', '10', '11')                                  // Wednesday's done Thursday
+  expect([...madeUpDays(MWF, moved, S)]).toEqual(['2026-12-09'])
+  expect(st(moved)).toBe(3); expect(exerciseDue(MWF, moved, S)).toBe(null); expect(compliancePct(MWF, moved, S, 7)).toBe(100)
+  const skipped = on('07', '11')                                      // Wednesday never done
+  expect(st(skipped)).toBe(1); expect(exerciseDue(MWF, skipped, S)).toEqual({ date: '2026-12-09', late: true })
+  expect(st(on('10', '11'))).toBe(2)                                  // one extra day covers one miss (Mon), not both
+  expect(st(on('02', '04', '06', '09', '11'))).toBe(2)                // last week's extra doesn't cover this Monday
+})
+
+test('perfect week counts sessions done on other days', async () => {
+  const MON = '2026-12-14', wins = async ds => {
+    const sb2 = daily([]); sb2.db.program_days = sb2.db.program_days.filter(d => [1, 3, 5].includes(d.day_number))
+    sb2.db.workout_logs = ds.map(d => ({ id: d, client_id: 'c1', logged_date: '2026-12-' + d, logged_at: `2026-12-${d}T12:00:00`, session_track: 'exercise' }))
+    return (await gatherFacts(sb2, MON, Date.parse(MON + 'T16:00:00'))).facts[0].wins.perfect_week }
+  expect(await wins(['07', '10', '11'])).toBeTruthy()
+  expect(await wins(['07', '11'])).toBeFalsy()
 })
 
 // ---------- on screen ----------

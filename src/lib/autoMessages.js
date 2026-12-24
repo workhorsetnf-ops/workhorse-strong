@@ -291,8 +291,9 @@ export async function gatherFacts(sb, today = localDateStr(), now = Date.now()) 
     const dow = (new Date(today + 'T00:00:00').getDay() + 6) % 7          // 0 = Monday
     if (dow === 0 && running) {
       const week = [1, 2, 3, 4, 5, 6, 7].map(k => addDays(today, -k)).filter(d => !start || d >= start)
+      // any day counts, not just the day it was scheduled
       const sessionDays = week.filter(d => scheduledOn(d) > 0)
-      if (week.length === 7 && sessionDays.length >= 2 && sessionDays.every(d => trained.has(d))) wins.perfect_week = { ref: `week:${addDays(today, -7)}` }
+      if (week.length === 7 && sessionDays.length >= 2 && week.filter(d => trained.has(d)).length >= sessionDays.length) wins.perfect_week = { ref: `week:${addDays(today, -7)}` }
     }
 
     return {
