@@ -235,7 +235,10 @@ export async function gatherFacts(sb, today = localDateStr(), now = Date.now()) 
     fetchAll(() => sb.from('auto_message_log').select('*').in('client_id', ids).gte('sent_on', addDays(today, -90)).order('sent_on').order('id')),
     loadEventsBetween(sb, ids, addDays(today, -28), today),
   ])
-  const autoIds = new Set((log.data || []).map(r => r.message_id).filter(Boolean))
+  // Update 219: a scheduled message isn't you checking in on someone, so it
+  // doesn't hold back a nudge or count as a touchpoint.
+  const { data: scheduledSends } = await fetchAll(() => sb.from('scheduled_message_sends').select('id, message_id').gte('created_at', new Date(now - 8 * 864e5).toISOString()).order('created_at').order('id')).catch(() => ({ data: [] }))
+  const autoIds = new Set([...(log.data || []), ...(scheduledSends || [])].map(r => r.message_id).filter(Boolean))
   const lifeSrc = { daily: daily.data || [], meals: meals.data || [], habits: habits.data || [], checkins: checkins.data || [] }
   const schedules = await Promise.all(clients.map(c => loadProgramSchedule(sb, c.id).catch(() => null)))
   // last week's Scorecard for 1:1 clients (touchpoint cadence); a failure here
