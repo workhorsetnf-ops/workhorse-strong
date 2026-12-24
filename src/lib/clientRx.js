@@ -53,18 +53,33 @@ export function dayStatus(ymd, today, sessionsByDate, loggedDates) {
   return ymd < today ? 'missed' : 'planned'
 }
 
+// A completed workout counts, whatever day it was done (Update 216). Within a
+// Monday-Sunday week, a day they trained that had nothing scheduled makes up for
+// one scheduled day they didn't train, oldest first. One makes up for one.
+// -> Set of scheduled dates that were made up.
+export function madeUpDays(sessionsByDate, loggedDates, today) {
+  const weeks = {}
+  const monday = d => { const [y, m, n] = d.split('-').map(Number); return addDays(d, -((new Date(y, m - 1, n).getDay() + 6) % 7)) }
+  const week = d => (weeks[monday(d)] ||= { open: [], extra: 0 })
+  for (const [d, n] of Object.entries(sessionsByDate)) if (n > 0 && d < today && !loggedDates.has(d)) week(d).open.push(d)
+  for (const d of loggedDates) if (d <= today && !(sessionsByDate[d] > 0)) week(d).extra++
+  return new Set(Object.values(weeks).flatMap(w => w.open.sort().slice(0, w.extra)))
+}
+
 // Current streak of SCHEDULED sessions hit, CoachRx-style: walk back day by day
 // over days that had a session; a logged day adds one, a missed one ends it.
 // Today only counts once it's logged (an unlogged today doesn't break it).
-// Unscheduled days that were trained anyway add one and never break it.
+// Unscheduled days that were trained anyway add one and never break it, and a
+// session done on another day that week isn't a miss.
 export function sessionStreak(dates, today, sessionsByDate, loggedDates, since = null) {
   let n = 0
+  const madeUp = madeUpDays(sessionsByDate, loggedDates, today)
   for (const d of [...dates].sort().reverse()) {
     if (d > today) continue
     if (since && d < since) break   // nothing before their compliance start (Update 205)
     const had = (sessionsByDate[d] || 0) > 0
     if (loggedDates.has(d)) { n++; continue }
-    if (!had || d === today) continue
+    if (!had || d === today || madeUp.has(d)) continue
     break
   }
   return n

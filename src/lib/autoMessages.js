@@ -26,12 +26,18 @@
 //                     when nobody (you or the automation) has messaged them in
 //                     N days. N comes from last week's Scorecard: 75+ = 7 days,
 //                     50-74 = 3 days, under 50 = 2 days (no score yet = 3).
+// Update 216: shows and travel. A workout on a show/TV day, or the day they
+// leave or get back, never counts as missed, and while they're away today the
+// missed-workout nudge (and its "reach out yourself" task) waits until they're
+// back. Check-in and logging messages still go out.
+//
 // Priority each day (still one message max): check-in reminder, then a nudge,
 // then a shout-out, then a touchpoint.
 import { addDays, checkinDueDate, daysBetween } from './dashboard.js'
 import { complianceStart, daysSinceCounted, dueSince, onPause, lifestyleDays, latestDay } from './compliance.js'
 import { localDateStr, logDate } from './weeks.js'
 import { loadProgramSchedule, sessionsOnDate } from './conditioning.js'
+import { awayOn, excusedOn, loadEventsBetween } from './clientEvents.js'
 import { fetchAll } from './fetchAll.js'
 import { loadLastWeekScores } from './weekScore.js'
 
@@ -131,10 +137,12 @@ export function decideClient(f, log, { enabled = {}, templates = [], today }) {
   const sentToday = log.some(r => String(r.sent_on).slice(0, 10) === today && r.rung < 3)
 
   const nudges = []
+  let roadHold = false
   for (const t of NUDGE_ORDER) {
     const st = f.triggers[t]
     if (!st?.active || !on(t)) continue
     out.active.push(t)
+    if (t === 'missed' && f.away) { roadHold = true; continue }
     const sends = log.filter(r => r.trigger === t && String(r.sent_on).slice(0, 10) > st.episodeStart)
     const rung = nextRung(sends, today)
     if (rung) nudges.push({ trigger: t, rung, days: st.days, timesBefore: log.filter(r => r.trigger === t && r.rung === rung).length })
@@ -144,6 +152,7 @@ export function decideClient(f, log, { enabled = {}, templates = [], today }) {
   const task = nudges.find(n => n.rung === 3)
   if (task) out.task = { trigger: task.trigger, rung: 3, title: `Reach out to ${f.client.full_name || 'client'} yourself: ${TRIGGERS[task.trigger].label.toLowerCase()} (${task.days} ${task.trigger === 'missed' ? 'in a row' : 'days'}), 2 auto messages, no change` }
 
+  if (roadHold) out.skipped = 'at a show or traveling, missed-workout nudge waits'
   if (sentToday) { out.skipped = 'already messaged today'; return out }
   if (f.coachMessaged) { out.skipped = 'you messaged them in the last 24h'; return out }
 
@@ -212,7 +221,7 @@ export async function gatherFacts(sb, today = localDateStr(), now = Date.now()) 
   const clients = people || []
   if (!clients.length) return { coachId: coach?.id || null, facts: [] }
   const ids = clients.map(c => c.id)
-  const [workouts, daily, meals, habits, checkins, msgs, moves, log] = await Promise.all([
+  const [workouts, daily, meals, habits, checkins, msgs, moves, log, events] = await Promise.all([
     fetchAll(() => sb.from('workout_logs').select('id, client_id, logged_date, logged_at, session_track').in('client_id', ids).gte('logged_at', since + 'T00:00:00').order('logged_at').order('id')),
     fetchAll(() => sb.from('daily_logs').select('*').in('client_id', ids).gte('log_date', since).order('log_date').order('id')),
     fetchAll(() => sb.from('meal_logs').select('id, client_id, logged_on').in('client_id', ids).gte('logged_on', since).order('logged_on').order('id')),
@@ -224,6 +233,7 @@ export async function gatherFacts(sb, today = localDateStr(), now = Date.now()) 
       : Promise.resolve({ data: [] }),
     fetchAll(() => sb.from('session_moves').select('*').in('client_id', ids).order('id')),
     fetchAll(() => sb.from('auto_message_log').select('*').in('client_id', ids).gte('sent_on', addDays(today, -90)).order('sent_on').order('id')),
+    loadEventsBetween(sb, ids, addDays(today, -28), today),
   ])
   const autoIds = new Set((log.data || []).map(r => r.message_id).filter(Boolean))
   const lifeSrc = { daily: daily.data || [], meals: meals.data || [], habits: habits.data || [], checkins: checkins.data || [] }
@@ -240,8 +250,9 @@ export async function gatherFacts(sb, today = localDateStr(), now = Date.now()) 
     const sched = schedules[i]
     const mv = (moves.data || []).filter(m => m.client_id === c.id)
     const trained = new Set((workouts.data || []).filter(w => w.client_id === c.id && w.session_track !== 'lifestyle').map(logDate).filter(Boolean))
+    const evs = events.filter(e => e.client_id === c.id)
     const running = sched && !paused && (assigns || []).some(a => a.client_id === c.id && a.week_mode !== 'paused')
-    const scheduledOn = d => (running ? sessionsOnDate(d, sched, mv).filter(s => (s.track || 'exercise') !== 'lifestyle').length : 0)
+    const scheduledOn = d => (running && !excusedOn(evs, d) ? sessionsOnDate(d, sched, mv).filter(s => (s.track || 'exercise') !== 'lifestyle').length : 0)
 
     // missed in a row: scheduled days since the last workout (before today)
     let missed = 0
@@ -280,12 +291,13 @@ export async function gatherFacts(sb, today = localDateStr(), now = Date.now()) 
     const dow = (new Date(today + 'T00:00:00').getDay() + 6) % 7          // 0 = Monday
     if (dow === 0 && running) {
       const week = [1, 2, 3, 4, 5, 6, 7].map(k => addDays(today, -k)).filter(d => !start || d >= start)
+      // any day counts, not just the day it was scheduled
       const sessionDays = week.filter(d => scheduledOn(d) > 0)
-      if (week.length === 7 && sessionDays.length >= 2 && sessionDays.every(d => trained.has(d))) wins.perfect_week = { ref: `week:${addDays(today, -7)}` }
+      if (week.length === 7 && sessionDays.length >= 2 && week.filter(d => trained.has(d)).length >= sessionDays.length) wins.perfect_week = { ref: `week:${addDays(today, -7)}` }
     }
 
     return {
-      client: c, paused,
+      client: c, paused, away: awayOn(evs, today),
       coachMessaged: manual.some(m => m.recipient_id === c.id && Date.parse(m.created_at) >= now - 864e5),
       reminder,
       touch: group ? null : { score: scores[c.id] ?? null, every: touchpointEvery(scores[c.id] ?? null), lastCoach },

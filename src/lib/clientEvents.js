@@ -27,7 +27,7 @@ export function eventAdvice(events, today, addDays) {
   const showToday = t.find(isBooking)
   if (showToday) return { tone: 'show', title: `${EVENT_KINDS[showToday.kind].icon} ${name(showToday)} today`, body: 'No heavy session today. 10 minutes of activation and mobility before the show is plenty. Move today’s lift to another day below if it’s on today. Your fuel plan is on Home.', canMove: true }
   const travelToday = t.find(e => e.kind === 'travel')
-  if (travelToday) return { tone: 'travel', title: `✈️ Travel day${travelToday.location ? `: ${travelToday.location}` : ''}`, body: 'Use ✈️ Away mode for a hotel or bodyweight session, or move today’s session to a day you’re home.', canMove: true }
+  if (travelToday) return { tone: 'travel', title: `✈️ Travel day${travelToday.location ? `: ${travelToday.location}` : ''}`, body: 'Do today’s workout in the hotel: Road Warrior swaps every lift for one you can do there. Or move it to a day you’re home.', canMove: true }
   const showTomorrow = tm.find(isBooking)
   if (showTomorrow) return { tone: 'light', title: `${EVENT_KINDS[showTomorrow.kind].icon} ${name(showTomorrow)} tomorrow`, body: 'Keep today light: leave 1 extra rep in the tank (RIR +1) and skip anything that wrecks your legs.', canMove: false }
   const travelTomorrow = tm.find(e => e.kind === 'travel') && !t.some(e => e.kind === 'travel')
@@ -35,6 +35,28 @@ export function eventAdvice(events, today, addDays) {
   const showYesterday = y.find(isBooking)
   if (showYesterday) return { tone: 'light', title: 'Day after the show', body: 'Bumps add up. Longer warm-up and an extra rep in the tank (RIR +1) today.', canMove: false }
   return null
+}
+
+// Days a missed workout doesn't count (Update 216): any day of a show or TV
+// taping (up to 4 days in a row), and the day they leave and the day they get
+// back from a trip. The days in between are normal training days: that's what
+// Road Warrior mode is for. "Other" events never excuse a workout.
+const MAX_BOOKED = 4
+const gap = (a, b) => Math.round((Date.parse(b + 'T00:00:00Z') - Date.parse(a + 'T00:00:00Z')) / 864e5)
+export function excusedOn(events, date) {
+  return eventsOn(events, date).some(e => (isBooking(e) ? gap(e.start_date, date) < MAX_BOOKED
+    : e.kind === 'travel' && (date === e.start_date || date === e.end_date)))
+}
+// On the road today: don't send a "you missed workouts" message right now.
+export const awayOn = (events, date) => eventsOn(events, date).some(e => isBooking(e) || e.kind === 'travel')
+
+// Everyone's shows and travel touching from..to. Never breaks the caller: no
+// table or a failed read just means nobody is away.
+export async function loadEventsBetween(sb, ids, from, to) {
+  try {
+    const { data, error } = await sb.from('client_events').select('client_id, kind, start_date, end_date').in('client_id', ids).gte('end_date', from).lte('start_date', to)
+    return error ? [] : data || []
+  } catch { return [] }
 }
 
 // Coach view: events touching the next `days` days, soonest first.
