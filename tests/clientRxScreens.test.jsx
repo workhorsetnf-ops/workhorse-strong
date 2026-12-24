@@ -147,6 +147,7 @@ test('Profile hub: coach, compliance tiles and the moved screens', async () => {
   const days = [addDays(today, -2), addDays(today, -1)]
   sb = world({ workout_logs: days.map(d => ({ client_id: 'me', exercise_id: 'x1', set_number: 1, weight: 1, reps: 1, logged_date: d, logged_at: d + 'T10:00:00' })) })
   const el = await mount(<ProfileHub badges={{ checkin: true }} />)
+  await act(async () => [...el.querySelectorAll('button')].find(b => b.textContent.trim() === 'More').click())
   expect(el.textContent).toContain('Izzy Quinn')
   expect(el.textContent).toContain('izzy@example.com')
   expect(el.textContent).toContain('Your Coach')
@@ -159,7 +160,9 @@ test('Profile hub: coach, compliance tiles and the moved screens', async () => {
 
 test('Profile hub: group members don’t see 1:1 screens', async () => {
   auth.profile = { ...auth.profile, plan: 'group' }
+  sessionStorage.clear()
   const el = await mount(<ProfileHub />)
+  await act(async () => [...el.querySelectorAll('button')].find(b => b.textContent.trim() === 'More').click())
   for (const t of ['Weekly check-in', 'Form checks', 'Contracts', 'Bloodwork', 'Book a Call']) expect(el.textContent).not.toContain(t)
   expect(el.textContent).toContain('Leaderboard')
 })

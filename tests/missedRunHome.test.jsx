@@ -14,7 +14,7 @@ vi.mock('../src/lib/supabase', () => ({ supabase: {
 } }))
 vi.mock('../src/context/AuthContext', () => ({ useAuth: () => ({ profile: { id: 'coach1', role: 'coach' } }) }))
 vi.mock('../src/lib/push', () => ({ notifyEvent: () => {}, callApi: async () => ({}) }))
-import { missedRuns } from '../src/pages/coach/CoachHome'
+import { missedRuns, scheduleStats } from '../src/pages/coach/CoachHome'
 
 test('every-day program, last trained 4 days ago = 3 in a row; a coach rest day doesn\'t count', async () => {
   const today = localDateStr()
@@ -59,4 +59,22 @@ test('trained yesterday is never a missed run, however many rows the roster has'
   })
   const runs = await missedRuns([{ id: 'c1', full_name: 'Devin' }, { id: 'c2', full_name: 'Busy' }], assigns)
   expect(runs.c1).toBe(0)
+})
+
+// Update 217: a client who does every scheduled session is at 100% with an
+// unbroken streak; rest days never count against them.
+test('opened client: exercise % and streak follow the schedule, not the calendar', async () => {
+  const today = localDateStr()
+  const start = addDays(mondayOf(today), -35)
+  const dow = d => (new Date(d + 'T00:00:00').getDay() + 6) % 7 + 1
+  const trained = Array.from({ length: 34 }, (_, i) => addDays(today, -1 - i)).filter(d => [1, 3, 5].includes(dow(d)))
+  const assigns = [{ id: 'a1', client_id: 'c1', program_id: 'p1', week_mode: 'auto', start_date: start }]
+  sb = makeSb({
+    program_assignments: assigns, program_blocks: [{ id: 'b1', program_id: 'p1', name: 'B1', weeks: 12, position: 0 }],
+    program_days: [1, 3, 5].map(n => ({ id: 'd' + n, block_id: 'b1', program_id: 'p1', day_number: n, day_label: 'Day ' + n, position: 0, track: 'exercise' })), program_rotations: [], session_moves: [],
+    workout_logs: trained.map(d => ({ id: d, client_id: 'c1', logged_date: d, logged_at: d + 'T12:00:00', session_track: 'exercise' })),
+  })
+  const { runs, stats } = await scheduleStats([{ id: 'c1', full_name: 'On It', compliance_start: addDays(today, -30) }], assigns)
+  expect(runs.c1).toBe(0)
+  expect(stats.c1).toEqual({ streak: trained.filter(d => d >= addDays(today, -30)).length, pct14: 100, pct30: 100 })
 })
