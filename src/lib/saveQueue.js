@@ -35,6 +35,19 @@ function dropPending(uid, row) {
   return left
 }
 
+// Sets already sent today, kept on the phone too (Update 218): reopening the
+// workout with no signal still shows them. One day only.
+const sentKey = uid => `ws-sent-sets:${uid}`
+export function readSent(uid, date) {
+  try { const v = JSON.parse(storage()?.getItem(sentKey(uid)) || 'null'); return v?.date === date && Array.isArray(v.rows) ? v.rows : [] } catch { return [] }
+}
+function noteSent(uid, row) {
+  const ls = storage()
+  if (!ls || !uid || !row.logged_date) return
+  const rows = readSent(uid, row.logged_date).filter(r => rowKey(r) !== rowKey(row))
+  try { ls.setItem(sentKey(uid), JSON.stringify({ date: row.logged_date, rows: row._delete ? rows : [...rows, row] })) } catch { /* no copy */ }
+}
+
 async function upsert(sb, rows) {
   try {
     // a cleared set (Update 201) is a delete, queued the same way so it still
@@ -58,7 +71,7 @@ async function upsert(sb, rows) {
 // queued copy of the same set.
 export async function saveSet(sb, row) {
   const res = await upsert(sb, [row])
-  if (res.ok) dropPending(row.client_id, row)
+  if (res.ok) { dropPending(row.client_id, row); noteSent(row.client_id, row) }
   else addPending(row.client_id, row)
   return res
 }
@@ -78,7 +91,7 @@ export function flushPending(sb, uid) {
     const rows = readPending(uid)
     for (const r of rows) {
       const res = await upsert(sb, [r])
-      if (res.ok) dropPending(uid, r)
+      if (res.ok) { dropPending(uid, r); noteSent(uid, r) }
     }
     return readPending(uid).length
   })().finally(() => { flushing = null })

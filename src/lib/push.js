@@ -27,6 +27,23 @@ export async function registerSW() {
   return navigator.serviceWorker.register('/sw.js')
 }
 
+// Keep the app on the phone so it opens with no signal (Update 218): register the
+// worker for everyone (not just people with notifications on), then hand it the
+// files this visit loaded, now and as more pages are opened.
+export function keepAppOnPhone() {
+  if (!('serviceWorker' in navigator)) return
+  const send = async () => {
+    try {
+      const reg = await navigator.serviceWorker.ready
+      reg.active?.postMessage({ type: 'keep-files', urls: performance.getEntriesByType('resource').map(r => r.name).filter(u => u.includes('/assets/')) })
+    } catch { /* no worker, no copy */ }
+  }
+  const start = () => { registerSW().then(() => setTimeout(send, 3000)).catch(() => {}) }
+  if (document.readyState === 'complete') start()
+  else window.addEventListener('load', start)
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') send() })
+}
+
 async function currentSub() {
   const reg = await registerSW()
   return reg ? reg.pushManager.getSubscription() : null

@@ -11,7 +11,9 @@ import RestTimer from '../../lib/RestTimer'
 import IntervalTimer from '../../lib/IntervalTimer'
 import PlateCalc from '../../lib/PlateCalc'
 import TrainingDays from '../../components/TrainingDays'
-import { saveSet, deleteSet, flushPending, readPending, withPending } from '../../lib/saveQueue'
+import { saveSet, deleteSet, flushPending, readPending, readSent, withPending } from '../../lib/saveQueue'
+import { isOffline } from '../../lib/offline'
+import { assignmentQ, blocksQ, blockDaysQ, blockRotationsQ, exercisesQ, exerciseLogsQ, maxesQ, movesQ, libraryQ, alternativesQ, blockSwapsQ } from '../../lib/trainingQueries'
 import { CONDITIONING_COLOR, LIFESTYLE_COLOR, trackColor, programWeekDates, scheduledDate, effectiveDate, loadProgramSchedule, sessionsOnDate, workUnit, UNIT_LABEL, secondsToUnit } from '../../lib/conditioning'
 import { awayOn, eventAdvice, eventIcons } from '../../lib/clientEvents'
 import { bestOf, prFor, nameKey } from '../../lib/prs'
@@ -369,15 +371,13 @@ export default function ClientTraining() {
 
   useEffect(() => {
     if (!profile) return
-    supabase.from('program_assignments')
-      .select('*, programs(id, name, notes, weeks, main_gym_label, alt_gym_label)')
-      .eq('client_id', profile.id).maybeSingle()
+    assignmentQ(supabase, profile.id)
       .then(async ({ data }) => {
         if (!data) return
         setProgram(data.programs)
         setStartDate(data.start_date || null)
         setDayMap(data.day_map || null)
-        const { data: bs } = await supabase.from('program_blocks').select('*').eq('program_id', data.program_id).order('position')
+        const { data: bs } = await blocksQ(supabase, data.program_id)
         setAllBlocks(bs || [])
         // On 'auto' this walks the start date forward on its own; on 'manual' it's
         // whatever the coach last set. Either way one helper decides, so the day
@@ -388,8 +388,8 @@ export default function ClientTraining() {
         setBlock(activeBlock || null)
         if (activeBlock) {
           const [{ data: d }, { data: r }] = await Promise.all([
-            supabase.from('program_days').select('*').eq('block_id', activeBlock.id).order('day_number').order('position'),
-            supabase.from('program_rotations').select('*').eq('block_id', activeBlock.id).order('position'),
+            blockDaysQ(supabase, activeBlock.id),
+            blockRotationsQ(supabase, activeBlock.id),
           ])
           setDays(d || [])
           setRotations(r || [])
@@ -398,7 +398,7 @@ export default function ClientTraining() {
     loadMoves()
     loadEvents()
     loadProgramSchedule(supabase, profile.id).then(setSchedule).catch(() => setSchedule(null))
-    supabase.from('client_maxes').select('*').eq('client_id', profile.id)
+    maxesQ(supabase, profile.id)
       .then(({ data }) => {
         setMaxes(Object.fromEntries((data || []).map(m => [m.lift_name.toLowerCase(), m.max_weight])))
       })
@@ -416,7 +416,7 @@ export default function ClientTraining() {
 
   async function loadMoves() {
     if (!profile) return
-    const { data } = await supabase.from('session_moves').select('*').eq('client_id', profile.id)
+    const { data } = await movesQ(supabase, profile.id)
     setMoves(data || [])
     setMovesReady(true)
   }
@@ -756,8 +756,8 @@ export default function ClientTraining() {
   useEffect(() => {
     if (!profile) return
     Promise.all([
-      supabase.from('exercise_library').select('id, name, video_url, icon_url'),
-      supabase.from('exercise_alternatives').select('*'),
+      libraryQ(supabase),
+      alternativesQ(supabase),
     ]).then(([l, a]) => setSwapLib({ library: l.data || [], alts: a.error ? [] : a.data || [] }))
   }, [profile?.id])
   useEffect(() => {
@@ -767,7 +767,7 @@ export default function ClientTraining() {
   }, [profile?.id, activeDay?.id, sessionDate])
   useEffect(() => {
     if (!profile) return
-    supabase.from('exercise_block_swaps').select('*').eq('client_id', profile.id)
+    blockSwapsQ(supabase, profile.id)
       .then(({ data, error }) => { if (!error) setBlockSwaps(Object.fromEntries((data || []).map(w => [w.exercise_id, w]))) })
   }, [profile?.id, activeDay?.id])
   useEffect(() => {
@@ -892,8 +892,7 @@ export default function ClientTraining() {
 
   useEffect(() => {
     if (!activeDay) return
-    supabase.from('program_exercises').select('*')
-      .eq('day_id', activeDay.id).order('position')
+    exercisesQ(supabase, activeDay.id)
       .then(({ data }) => {
         setExercises(data || [])
         const init = {}
@@ -916,15 +915,13 @@ export default function ClientTraining() {
         // belong to: a client coming back to fix a workout lands on the day it
         // was logged, not on a blank today (Update 201). Older rows from before
         // logged_date existed fall back to the date part of logged_at.
-        supabase.from('workout_logs').select('exercise_id, exercise_name, set_number, weight, reps, rir, logged_date, logged_at')
-          .eq('client_id', profile.id).in('exercise_id', ids)
-          .order('logged_at', { ascending: false }).limit(600)
+        exerciseLogsQ(supabase, profile.id, ids)
           .then(({ data: logs }) => {
             loaded.current.logs = logs || []
             const waiting = readPending(profile.id).filter(r => !r._delete && ids.includes(r.exercise_id))
             const date = pickSessionDate({
               picked, today: todayStr(), addDays: addDaysStr,
-              logDates: [...(logs || []).filter(l => l.weight || l.reps).map(logDate), ...waiting.map(r => r.logged_date)],
+              logDates: [...(isOffline() ? readSent(profile.id, todayStr()).filter(r => ids.includes(r.exercise_id)).map(r => r.logged_date) : []), ...(logs || []).filter(l => l.weight || l.reps).map(logDate), ...waiting.map(r => r.logged_date)],
             })
             openSessionDate(date)
           })
@@ -959,30 +956,37 @@ export default function ClientTraining() {
       .eq('client_id', profile.id).eq('logged_date', date).in('exercise_id', ids)
       .then(({ data: serverLogs }) => {
         if (loaded.current.ids !== ids) return   // they've moved on to another workout
-        // anything still waiting on the phone wins: it's newer (Update 165)
-        const waiting = readPending(profile.id).filter(r => r.logged_date === date && ids.includes(r.exercise_id))
-        const dayLogs = withPending(serverLogs || [], waiting)
-        if (!dayLogs?.length) return
-        setLog(prev => {
-          const next = { ...prev }
-          for (const row of dayLogs) {
-            if (!next[row.exercise_id]) continue
-            const idx = row.set_number - 1
-            if (idx < 0) continue
-            // a set logged beyond what's programmed (an extra set) still shows, so it can be fixed
-            const rows = [...next[row.exercise_id]]
-            while (rows.length <= idx) rows.push({ weight: '', reps: '', rir: '' })
-            rows[idx] = { weight: row.weight ?? '', reps: row.reps ?? '', rir: row.rir ?? '' }
-            next[row.exercise_id] = rows
-          }
-          return next
-        })
-        // anything already saved counts as done, so the ticks survive a refresh
-        setDoneSets(new Set(dayLogs.filter(r => r.weight || r.reps).map(r => `${r.exercise_id}-${r.set_number}`)))
-        const resultsInit = {}
-        for (const row of dayLogs) if (row.result_text) resultsInit[row.exercise_id] = row.result_text
-        if (Object.keys(resultsInit).length) setResults(r => ({ ...r, ...resultsInit }))
+        showSaved(serverLogs)
       })
+    // what's on this phone shows right away, without waiting for signal (Update 218)
+    showSaved(null)
+    function showSaved(serverLogs) {
+      // anything still waiting on the phone wins: it's newer (Update 165)
+      const waiting = readPending(profile.id).filter(r => r.logged_date === date && ids.includes(r.exercise_id))
+      // no signal: sets sent earlier today come from the phone's own copy (Update 218)
+      const sent = isOffline() ? readSent(profile.id, date).filter(r => ids.includes(r.exercise_id)) : []
+      const dayLogs = withPending(withPending(serverLogs || [], sent), waiting)
+      if (!dayLogs?.length) return
+      setLog(prev => {
+        const next = { ...prev }
+        for (const row of dayLogs) {
+          if (!next[row.exercise_id]) continue
+          const idx = row.set_number - 1
+          if (idx < 0) continue
+          // a set logged beyond what's programmed (an extra set) still shows, so it can be fixed
+          const rows = [...next[row.exercise_id]]
+          while (rows.length <= idx) rows.push({ weight: '', reps: '', rir: '' })
+          rows[idx] = { weight: row.weight ?? '', reps: row.reps ?? '', rir: row.rir ?? '' }
+          next[row.exercise_id] = rows
+        }
+        return next
+      })
+      // anything already saved counts as done, so the ticks survive a refresh
+      setDoneSets(new Set(dayLogs.filter(r => r.weight || r.reps).map(r => `${r.exercise_id}-${r.set_number}`)))
+      const resultsInit = {}
+      for (const row of dayLogs) if (row.result_text) resultsInit[row.exercise_id] = row.result_text
+      if (Object.keys(resultsInit).length) setResults(r => ({ ...r, ...resultsInit }))
+    }
   }
 
   async function openExerciseComments(exId) {

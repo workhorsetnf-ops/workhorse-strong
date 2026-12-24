@@ -1,6 +1,8 @@
-import { useEffect, useState } from 'react'
-import ClientMeasurements from './ClientMeasurements'
-import ClientPhotos from './ClientPhotos'
+import { Suspense, useEffect, useState } from 'react'
+import { lazyPage } from '../../lib/lazyPage'
+import { isOffline, onOfflineChange } from '../../lib/offline'
+import { warmWorkouts } from '../../lib/trainingQueries'
+import { flushPending, readPending } from '../../lib/saveQueue'
 import { Routes, Route, NavLink, Navigate, useLocation } from 'react-router-dom'
 import { Home, Utensils, LineChart, MessageCircle, Users, UserCircle } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
@@ -16,35 +18,38 @@ import ClientTraining from './ClientTraining'
 import ClientNutrition from './ClientNutrition'
 import ClientMessages from './ClientMessages'
 import ClientCheckin from './ClientCheckin'
-import ClientProgress from './ClientProgress'
-import ClientFormChecks from './ClientFormChecks'
 import { startQueue } from '../../lib/formCheckQueue'
-import ClientLeaderboard from './ClientLeaderboard'
-import ClientResources from './ClientResources'
-import ClientRoadmap from './ClientRoadmap'
-import ClientCommunity from '../ClientCommunity'
-import ClientRecap from './ClientRecap'
-import ClientFAQ from './ClientFAQ'
-import ClientCalendar from './ClientCalendar'
-import ClientIntakeForms from './ClientIntakeForms'
-import ClientDocuments from './ClientDocuments'
-import ClientSupplements from './ClientSupplements'
-import ClientBloodwork from './ClientBloodwork'
-import ClientCardio from './ClientCardio'
-import ClientHabits from './ClientHabits'
-import ClientMealPlan from './ClientMealPlan'
-import ClientShopping from './ClientShopping'
-import ClientNutritionGuide from './ClientNutritionGuide'
-import ReminderSettings from '../ReminderSettings'
-import ClientProfile from './ClientProfile'
 import ProfileHub from './ProfileHub'
 import { ClientEquipment, ClientGoals, ClientSchedule, ClientConsultations } from './ProfilePages'
-import ClientTrends from './ClientTrends'
 import { tabFor } from '../../lib/clientRx'
-import StepsSync from './StepsSync'
-import ClientRecords from './ClientRecords'
-import ClientTests from './ClientTests'
 import { isGroup, groupHasAccess, hiddenForGroup, GroupPaywall, GroupPaymentBanner } from './GroupMembership'
+
+const ClientMeasurements = lazyPage(() => import('./ClientMeasurements'))
+const ClientPhotos = lazyPage(() => import('./ClientPhotos'))
+const ClientProgress = lazyPage(() => import('./ClientProgress'))
+const ClientFormChecks = lazyPage(() => import('./ClientFormChecks'))
+const ClientLeaderboard = lazyPage(() => import('./ClientLeaderboard'))
+const ClientResources = lazyPage(() => import('./ClientResources'))
+const ClientRoadmap = lazyPage(() => import('./ClientRoadmap'))
+const ClientRecap = lazyPage(() => import('./ClientRecap'))
+const ClientFAQ = lazyPage(() => import('./ClientFAQ'))
+const ClientCalendar = lazyPage(() => import('./ClientCalendar'))
+const ClientIntakeForms = lazyPage(() => import('./ClientIntakeForms'))
+const ClientDocuments = lazyPage(() => import('./ClientDocuments'))
+const ClientSupplements = lazyPage(() => import('./ClientSupplements'))
+const ClientBloodwork = lazyPage(() => import('./ClientBloodwork'))
+const ClientCardio = lazyPage(() => import('./ClientCardio'))
+const ClientHabits = lazyPage(() => import('./ClientHabits'))
+const ClientMealPlan = lazyPage(() => import('./ClientMealPlan'))
+const ClientShopping = lazyPage(() => import('./ClientShopping'))
+const ClientNutritionGuide = lazyPage(() => import('./ClientNutritionGuide'))
+const ClientProfile = lazyPage(() => import('./ClientProfile'))
+const ClientTrends = lazyPage(() => import('./ClientTrends'))
+const StepsSync = lazyPage(() => import('./StepsSync'))
+const ClientRecords = lazyPage(() => import('./ClientRecords'))
+const ClientTests = lazyPage(() => import('./ClientTests'))
+const ClientCommunity = lazyPage(() => import('../ClientCommunity'))
+const ReminderSettings = lazyPage(() => import('../ReminderSettings'))
 
 function Dot() {
   return <span style={{ position: 'absolute', top: 4, right: '28%', width: 8, height: 8, borderRadius: '50%', background: 'var(--red)', border: '1.5px solid var(--coal)' }} />
@@ -59,7 +64,7 @@ export default function ClientApp() {
   async function refreshBadges() {
     if (!profile) return
     const today = localDateStr()
-    const [{ count: msgCount }, { data: lastCheckin }, { data: myForms }, { data: recentDays }, { data: myAssign }] = await Promise.all([
+    const [{ count: msgCount }, { data: lastCheckin, error: ckError }, { data: myForms }, { data: recentDays }, { data: myAssign }] = await Promise.all([
       supabase.from('messages').select('id', { count: 'exact', head: true }).eq('recipient_id', profile.id).is('read_at', null),
       supabase.from('checkins').select('submitted_at').eq('client_id', profile.id).order('submitted_at', { ascending: false }).limit(1).maybeSingle(),
       supabase.from('form_checks').select('id').eq('client_id', profile.id),
@@ -68,6 +73,9 @@ export default function ClientApp() {
         : Promise.resolve({ data: [] }),
       supabase.from('program_assignments').select('client_id, week_mode').eq('client_id', profile.id),
     ])
+    // couldn't ask (no signal): keep what we had. Guessing here would call them
+    // late, and could lock someone out of their workout (Update 218)
+    if (ckError) return
     // on pause (status or program): no check-in due, no banner, no lock, no dot
     const paused = onPause(profile, myAssign || [])
     // dot = weekly check-in open (its day has come) or today's quick check-in due
@@ -113,6 +121,17 @@ export default function ClientApp() {
     document.addEventListener('visibilitychange', go)
     return () => { window.removeEventListener('online', go); document.removeEventListener('visibilitychange', go) }
   }, [profile?.id])
+  // no signal (Update 218): say so, get the block's workouts onto the phone while
+  // there is some, and send waiting sets from any page, not just Train
+  const [offline, setOffline] = useState(isOffline)
+  useEffect(() => onOfflineChange(setOffline), [])
+  useEffect(() => {
+    if (!profile?.id || offline) return
+    const send = () => { if (readPending(profile.id).length) flushPending(supabase, profile.id).catch(() => {}) }
+    const t = setTimeout(() => { send(); warmWorkouts(supabase, profile.id).catch(() => {}) }, 4000)
+    const again = setInterval(send, 20000)   // the first try can be refused while the sign-in is still renewing
+    return () => { clearTimeout(t); clearInterval(again) }
+  }, [profile?.id, offline])
   // "last seen" for the coach's Client radar, at most once an hour per device
   useEffect(() => {
     if (!profile?.id) return
@@ -147,9 +166,10 @@ export default function ClientApp() {
       {location.pathname !== '/app/checkin' && <CheckinBanner status={weekly} locked={locked} />}
       <CheckinTakeover status={weekly} locked={locked} onCheckinPage={location.pathname === '/app/checkin'} />
       <main className="client-main">
+        {offline && <div role="status" className="card" style={{ padding: '10px 14px', marginBottom: 12, fontSize: 13.5, borderLeft: '3px solid var(--orange)' }}><strong>No signal.</strong> <span className="muted">Your workout still works. Sets save on your phone and send when you’re back online.</span></div>}
         <GroupPaymentBanner />
         {group && hiddenForGroup(location.pathname) ? <Navigate to="/app" replace /> : locked && lockedPath(location.pathname) ? <CheckinLock status={weekly} /> : (
-        <Routes>
+        <Suspense fallback={<p className="muted">Loading…</p>}><Routes>
           <Route index element={<ClientHome />} />
           <Route path="training" element={<ClientTraining />} />
           <Route path="nutrition" element={<ClientNutrition />} />
@@ -187,7 +207,7 @@ export default function ClientApp() {
           <Route path="records" element={<ClientRecords />} />
           <Route path="tests" element={<ClientTests />} />
           <Route path="*" element={<Navigate to="/app" replace />} />
-        </Routes>
+        </Routes></Suspense>
         )}
       </main>
       <nav className="bottom-nav">
