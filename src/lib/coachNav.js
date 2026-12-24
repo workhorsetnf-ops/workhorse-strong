@@ -16,6 +16,7 @@ export const SECTIONS = [
       { to: '/coach/community', label: 'Community', icon: 'Users2', badge: 'community' },
       { to: '/coach/challenges', label: 'Challenges', icon: 'Trophy' },
       { to: '/coach/scorecard', label: 'Scorecard', icon: 'Gauge' },
+      { to: '/coach/scheduled', label: 'Scheduled messages', icon: 'CalendarClock' },
       { to: '/coach/texts', label: 'Text blast', icon: 'MessageSquareText' },
       { to: '/coach/auto-messages', label: 'Auto messages', icon: 'Bot' },
       { to: '/coach/alerts', label: 'Alerts', icon: 'Bell' },

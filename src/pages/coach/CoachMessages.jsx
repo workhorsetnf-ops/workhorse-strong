@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { supabase } from '../../lib/supabase'
 import { notifyEvent, clearShownNotifications } from '../../lib/push'
 import { coachBadgesChanged } from '../../lib/coachBadges'
@@ -48,6 +49,7 @@ async function markRead(me, other) {
 
 export default function CoachMessages() {
   const { profile, inboxId } = useAuth()
+  const navigate = useNavigate()
   // the inbox being worked: the coach's own, also when an assistant is signed in
   const me = inboxId
   const [clients, setClients] = useState([])
@@ -345,6 +347,7 @@ export default function CoachMessages() {
                     {attaching ? '…' : '📎'}
                     <input type="file" style={{ display: 'none' }} disabled={attaching} onChange={e => sendFile(e.target.files[0])} />
                   </label>
+                  <button className="btn-ghost" style={{ padding: '10px 12px' }} title="Send later" aria-label="Send later" onClick={() => navigate('/coach/scheduled', { state: { schedule: { body: text, to: [active.id] } } })}>🕒</button>
                   <VoiceRecorder userId={me} onSent={sendVoice} />
                 </MessageBox>
               </>}

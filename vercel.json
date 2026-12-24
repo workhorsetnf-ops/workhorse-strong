@@ -23,6 +23,10 @@
       "schedule": "*/5 * * * *"
     },
     {
+      "path": "/api/scheduled-messages",
+      "schedule": "*/5 * * * *"
+    },
+    {
       "path": "/api/auto-messages",
       "schedule": "0 16 * * *"
     }

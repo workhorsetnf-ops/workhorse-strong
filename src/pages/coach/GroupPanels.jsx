@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { supabase } from '../../lib/supabase'
 import { notifyEvent } from '../../lib/push'
 import RecipientPicker from './RecipientPicker'
@@ -115,6 +115,7 @@ export function Broadcast({ clients, coachId, onDone, onCancel }) {
   const [to, setTo] = useState(new Set())
   const [body, setBody] = useState('')
   const [busy, setBusy] = useState(false)
+  const navigate = useNavigate()
 
   async function send() {
     const text = body.trim()
@@ -140,6 +141,7 @@ export function Broadcast({ clients, coachId, onDone, onCancel }) {
         <button className="btn" disabled={busy || !body.trim() || !to.size} onClick={send}>
           {busy ? 'Sending…' : `Send to ${to.size} client${to.size === 1 ? '' : 's'}`}
         </button>
+        <button className="btn-ghost" onClick={() => navigate('/coach/scheduled', { state: { schedule: { body, to: [...to] } } })}>🕒 Send later</button>
         <button className="btn-ghost" onClick={onCancel}>Cancel</button>
       </div>
     </div>
