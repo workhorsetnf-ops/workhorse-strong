@@ -148,7 +148,7 @@ export default function ProfileHub({ badges = {} }) {
 
       <Section title="Coaching">
         {!group && <Row to="/app/checkin" icon={ClipboardCheck} label="Weekly check-in" dot={badges.checkin} />}
-        {!group && <Row to="/app/form-checks" icon={Video} label="Form checks" dot={badges.filmChecks} />}
+        {!group && <Row to="/app/form-checks" icon={Video} label="Past form checks" dot={badges.filmChecks} />}
         <Row to="/app/training" icon={ClipboardList} label="My program" />
         <Row to="/app/calendar" icon={Calendar} label="Calendar" />
         <Row to="/app/progress" icon={Activity} label="Log weight & steps" />

@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { coachBadgesChanged } from '../../lib/coachBadges'
 import { supabase } from '../../lib/supabase'
 import { useAuth } from '../../context/AuthContext'
+import { notifyEvent } from '../../lib/push'
+import { checkName, checkDay, tagText, loadSetNumbers } from '../../lib/formChecks'
 
 export default function CoachFormChecks() {
   const { inboxId: me } = useAuth()   // the coach's account, also for an assistant
@@ -10,6 +12,7 @@ export default function CoachFormChecks() {
   const [filter, setFilter] = useState('pending')
   const [open, setOpen] = useState(null)
   const [videoUrl, setVideoUrl] = useState({})
+  const [cantPlay, setCantPlay] = useState({})
   const [comments, setComments] = useState({})
   const [reply, setReply] = useState('')
   const bottomRef = useRef(null)
@@ -20,8 +23,11 @@ export default function CoachFormChecks() {
       supabase.from('profiles').select('id, full_name').eq('role', 'client').neq('status', 'exited'),
     ])
     const ids = new Set((clients || []).map(c => c.id))
-    setItems((items || []).filter(i => ids.has(i.client_id)))   // hide archived clients' videos
+    const shown = (items || []).filter(i => ids.has(i.client_id))   // hide archived clients' videos
+    setItems(shown)
     setClientsById(Object.fromEntries((clients || []).map(c => [c.id, c.full_name])))
+    // weight, reps and RIR as logged for the filmed set (Update 215)
+    setItems(await loadSetNumbers(supabase, shown))
   }
   useEffect(() => { load() }, [])
 
@@ -47,7 +53,9 @@ export default function CoachFormChecks() {
     if (!reply.trim()) return
     const body = reply.trim()
     setReply('')
-    await supabase.from('form_check_comments').insert({ form_check_id: itemId, sender_id: me, body })
+    const { error } = await supabase.from('form_check_comments').insert({ form_check_id: itemId, sender_id: me, body })
+    if (error) { setReply(body); alert('That didn’t send: ' + error.message); return }
+    notifyEvent('form_check_reply', { to: items.find(i => i.id === itemId)?.client_id, id: itemId })
     await supabase.from('form_checks').update({ reviewed: true }).eq('id', itemId)
     coachBadgesChanged()
     const { data: c } = await supabase.from('form_check_comments').select('*').eq('form_check_id', itemId).order('created_at')
@@ -81,8 +89,8 @@ export default function CoachFormChecks() {
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', cursor: 'pointer', flexWrap: 'wrap', gap: 8 }} onClick={() => openItem(item)}>
               <div>
                 <strong style={{ fontSize: 15 }}>{clientsById[item.client_id] || 'Client'}</strong>
-                <span className="muted" style={{ marginLeft: 8 }}>{item.title}</span>
-                <div className="muted" style={{ fontSize: 12, marginTop: 2 }}>{new Date(item.created_at).toLocaleDateString()}</div>
+                <span style={{ marginLeft: 8 }}>{checkName(item)}</span>
+                <div className="muted" style={{ fontSize: 13, marginTop: 2 }}>{[tagText(item), checkDay(item)].filter(Boolean).join(' · ')}</div>
               </div>
               <span style={{ fontSize: 11, fontWeight: 800, textTransform: 'uppercase', color: item.reviewed ? 'var(--green)' : 'var(--orange-hot)' }}>
                 {item.reviewed ? 'Reviewed' : 'Needs review'}
@@ -92,8 +100,9 @@ export default function CoachFormChecks() {
             {open === item.id && (
               <div style={{ marginTop: 12, borderTop: '1px solid var(--line)', paddingTop: 12 }}>
                 {videoUrl[item.id]
-                  ? <video src={videoUrl[item.id]} controls style={{ width: '100%', borderRadius: 8, maxHeight: 420 }} />
+                  ? <video src={videoUrl[item.id]} controls playsInline onError={() => setCantPlay(c => ({ ...c, [item.id]: true }))} style={{ width: '100%', borderRadius: 8, maxHeight: 420 }} />
                   : <p className="muted" style={{ fontSize: 13 }}>Loading video…</p>}
+                {cantPlay[item.id] && <p style={{ fontSize: 13.5, marginTop: 8 }}>This browser can’t play the clip. <a href={videoUrl[item.id]} target="_blank" rel="noreferrer">Open the video file</a> or watch it on your phone.</p>}
                 {item.notes && <p style={{ fontSize: 13.5, marginTop: 8 }}><span className="muted">Client note: </span>{item.notes}</p>}
 
                 <div className="chat-scroll" style={{ marginTop: 10, maxHeight: 220, overflowY: 'auto' }}>
