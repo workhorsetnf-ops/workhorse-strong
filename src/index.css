@@ -154,8 +154,10 @@ a { color: var(--orange-hot); text-decoration: none; }
   min-height: 100dvh;
   display: flex;
   flex-direction: column;
-  background: var(--black);
+  background: linear-gradient(180deg, #4A1B00 0, var(--black) 230px) no-repeat, var(--black);
 }
+/* client app buttons (Update 223): lit from the top, black text */
+.client-shell .btn { background: linear-gradient(180deg, var(--orange-hot), #E04B00); color: #140A02; }
 .client-main {
   flex: 1;
   padding: 22px 17px 98px;
