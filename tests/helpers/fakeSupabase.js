@@ -25,7 +25,7 @@ export function makeSb(tables = {}) {
       return { data: single ? (out[0] || null) : out, count: rows().filter(match).length, error: null }
     }
     const api = {
-      select() { return api }, order() { return api }, limit(n) { limitN = n; return api }, range(a, b) { rangeAt = [a, b]; return api },
+      select() { return api }, or() { return api }, order() { return api }, limit(n) { limitN = n; return api }, range(a, b) { rangeAt = [a, b]; return api },
       eq(c, v) { filters.push(r => r[c] === v); return api }, neq(c, v) { filters.push(r => r[c] !== v); return api },
       gte(c, v) { filters.push(r => r[c] != null && r[c] >= v); return api }, lte(c, v) { filters.push(r => r[c] != null && r[c] <= v); return api },
       lt(c, v) { filters.push(r => r[c] != null && r[c] < v); return api },
