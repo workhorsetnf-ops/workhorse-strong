@@ -75,6 +75,21 @@ export function taskTimedToday(t, today) {
   return !!t.due_time && (t.recurring || t.due_date === today)
 }
 
+// What a call is called: its type here, or the name it was booked under in HQ.
+export const callName = (b, fallback = 'Call') => b?.call_types?.name || b?.hq_title || fallback
+
+// The "Book a Call" link. On our own HQ booking page the client's name and email are filled in,
+// so the call matches their account. Any other link is left exactly as it was typed.
+export function bookingLink(url, profile) {
+  try {
+    const u = new URL(url)
+    if (u.hostname !== 'workhorse-hq.vercel.app' || !/^\/book(\/|$)/.test(u.pathname)) return url
+    if (profile?.full_name) u.searchParams.set('name', profile.full_name)
+    if (profile?.email) u.searchParams.set('email', profile.email)
+    return u.toString()
+  } catch { return url }
+}
+
 // Call state for the Join button.
 export function callPhase(b, now) {
   const s = new Date(b.starts_at), e = new Date(b.ends_at)
@@ -94,7 +109,7 @@ export function buildAgenda({ bookings = [], tasks = [], doneIds = new Set(), to
     if (b.status === 'cancelled') continue
     items.push({
       kind: 'call', id: b.id, at: new Date(b.starts_at), end: new Date(b.ends_at),
-      title: b.call_types?.name || 'Call', who: b.profiles?.full_name || 'Client',
+      title: callName(b), who: b.profiles?.full_name || 'Client',
       link: b.video_url || '', booking: b, done: b.status === 'completed',
     })
   }
@@ -130,7 +145,7 @@ export function dueReminders({ now, tz, today, bookings = [], tasks = [], doneId
     if (start <= now - grace) continue
     const date = localDateIn(tz, start)
     const name = b.profiles?.full_name || 'your client'
-    const type = b.call_types?.name || 'Call'
+    const type = callName(b)
     const recipients = [...coachIds.map(id => ({ id, coach: true })), { id: b.client_id, coach: false }]
     for (const r of recipients) {
       const p = prefs[r.id] || {}

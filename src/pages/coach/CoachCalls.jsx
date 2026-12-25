@@ -501,12 +501,12 @@ export default function CoachCalls() {
                   {fmtDateTime(b.starts_at, tz)}
                   <span className="muted"> · {Math.round((new Date(b.ends_at) - new Date(b.starts_at)) / 60000)} min</span>
                 </div>
-                {b.call_type_id && (
+                {(b.call_type_id || b.hq_title) && (
                   <span style={{
                     display: 'inline-block', marginTop: 4, fontSize: 10.5, fontWeight: 700,
                     textTransform: 'uppercase', letterSpacing: .5, padding: '2px 8px',
                     borderRadius: 20, background: 'var(--steel)', color: 'var(--orange-hot)',
-                  }}>{types.find(t => t.id === b.call_type_id)?.name || 'Deleted type'}</span>
+                  }}>{b.hq_title || types.find(t => t.id === b.call_type_id)?.name || 'Deleted type'}</span>
                 )}
                 {b.status === 'cancelled' && (
                   <div style={{ fontSize: 12, color: 'var(--red)', marginTop: 2 }}>
@@ -517,16 +517,19 @@ export default function CoachCalls() {
               </div>
               {b.status === 'booked' && (
                 <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                  <a className="btn" href={b.video_url} target="_blank" rel="noreferrer"
+                  {b.video_url && <a className="btn" href={b.video_url} target="_blank" rel="noreferrer"
                     style={{ padding: '7px 14px', fontSize: 13, textDecoration: 'none' }}>
                     <Video size={14} style={{ verticalAlign: -2, marginRight: 5 }} />Join
-                  </a>
+                  </a>}
                   <button className="btn-ghost" style={{ padding: '7px 11px', fontSize: 13 }}
                     title="Copy the room link" onClick={() => copyLink(b.video_url)}><Copy size={14} /></button>
                   <button className="btn-ghost" style={{ padding: '7px 11px', fontSize: 13 }}
                     onClick={() => markComplete(b)}>Done</button>
-                  <button className="btn-ghost" style={{ padding: '7px 11px', fontSize: 13, color: 'var(--red)' }}
-                    onClick={() => cancel(b)}>Cancel</button>
+                  {b.hq_booking_id
+                    ? b.hq_manage_url && <a className="btn-ghost" href={b.hq_manage_url} target="_blank" rel="noreferrer"
+                        style={{ padding: '7px 11px', fontSize: 13, textDecoration: 'none' }}>Reschedule / cancel</a>
+                    : <button className="btn-ghost" style={{ padding: '7px 11px', fontSize: 13, color: 'var(--red)' }}
+                        onClick={() => cancel(b)}>Cancel</button>}
                 </div>
               )}
               {b.status !== 'booked' && b.video_url && (

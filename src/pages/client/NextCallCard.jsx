@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react'
 import { Video } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
-import { callPhase, startsInText } from '../../lib/agenda'
+import { callName, callPhase, startsInText } from '../../lib/agenda'
 
 export default function NextCallCard({ profile }) {
   const [call, setCall] = useState(null)
@@ -13,7 +13,7 @@ export default function NextCallCard({ profile }) {
     if (!profile?.id) return
     const from = new Date(Date.now() - 2 * 3600000).toISOString()
     const to = new Date(Date.now() + 7 * 86400000).toISOString()
-    supabase.from('bookings').select('id, starts_at, ends_at, status, video_url, call_types(name)')
+    supabase.from('bookings').select('id, starts_at, ends_at, status, video_url, hq_title, hq_manage_url, call_types(name)')
       .eq('client_id', profile.id).eq('status', 'booked').gte('starts_at', from).lte('starts_at', to).order('starts_at')
       .then(({ data }) => setCall((data || []).find(b => new Date(b.ends_at) > new Date()) || null))
   }, [profile?.id])
@@ -33,12 +33,15 @@ export default function NextCallCard({ profile }) {
     <div className="card" style={{ padding: 14, display: 'flex', gap: 12, alignItems: 'center', borderColor: hot ? 'var(--orange)' : undefined }}>
       <Video size={22} color="var(--orange)" style={{ flexShrink: 0 }} />
       <div style={{ flex: 1, fontSize: 14 }}>
-        <b>{call.call_types?.name || 'Call with your coach'}</b>
+        <b>{callName(call, 'Call with your coach')}</b>
         <br />
         <span className="muted" style={{ fontSize: 13 }}>
           {sameDay ? `Today at ${when}` : when}
           {hot && <span style={{ color: phase === 'live' ? 'var(--green)' : 'var(--orange)' }}> · {phase === 'live' ? 'Happening now' : startsInText(start, now)}</span>}
         </span>
+        {call.hq_manage_url && phase !== 'live' && (
+          <a className="muted" href={call.hq_manage_url} target="_blank" rel="noreferrer" style={{ display: 'block', fontSize: 12.5, marginTop: 4 }}>Reschedule or cancel</a>
+        )}
       </div>
       {call.video_url && (
         <a className={hot ? 'btn' : 'btn-ghost'} href={call.video_url} target="_blank" rel="noreferrer" style={{ whiteSpace: 'nowrap', textDecoration: 'none' }}>
