@@ -5,7 +5,7 @@
 // same program week. Since Update 162 any lifting session can move too. Moves live in session_moves as (day_id, from_date,
 // to_date), and every screen that lays sessions out on dates runs them through
 // withMoves() so the Train calendar and the Calendar page always agree.
-import { localDateStr, mondayOf, weekDaysFrom, weekdayNumber, resolveAssignment, dayShowsInWeek, dayWeekday, isPausedOn } from './weeks'
+import { localDateStr, mondayOf, weekDaysFrom, weekdayNumber, resolveAssignment, dayShowsInWeek, dayWeekday, isPausedOn } from './weeks.js'
 
 export const CONDITIONING_COLOR = '#4A9BD1'
 export const LIFESTYLE_COLOR = '#3E8E7E'

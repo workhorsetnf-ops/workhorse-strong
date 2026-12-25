@@ -1,4 +1,4 @@
-import { toNum } from './num'
+import { toNum } from './num.js'
 // Shared program resolution: weeks, rotations, and per-set targets.
 //
 // One place that answers three questions, so the day tabs, the calendar and the
