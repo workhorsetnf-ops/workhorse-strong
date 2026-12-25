@@ -9,6 +9,7 @@ import { sendReplyMedia, asList, isMediaLabel } from '../../lib/checkinMedia'
 import { supabase } from '../../lib/supabase'
 import { WeekTable } from '../client/ClientProgress'
 import CheckinEditor from '../CheckinEditor'
+import { useConsults, ConsultForm, ConsultCard, ConsultTemplates, hasDraft, itemDate } from './Consultations'
 
 const EMPTY_LOG = { client_id: '', weight: '', waist: '', sleep_avg: '', energy: 7, hunger: 5, notes: '' }
 const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
@@ -284,6 +285,9 @@ export default function CoachCheckins() {
   const [showDaily, setShowDaily] = useState(() => new Set())   // checkin ids with the 7-day table open
   const [editingId, setEditingId] = useState(null)   // check-in whose responses are being edited
 
+  const cs = useConsults()                            // every client's consultations (Update 226)
+  const [consult, setConsult] = useState(null)        // null | { client_id, row? }
+
   async function load() {
     // select('*') on profiles: naming columns made the whole query fail when one
     // of them hadn't been added yet (a migration not run), which showed
@@ -463,12 +467,35 @@ export default function CoachCheckins() {
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10, flexWrap: 'wrap' }}>
         <div>
           <div className="eyebrow">Review</div>
-          <h1 style={{ fontSize: 28, margin: '6px 0 6px' }}>Check-ins</h1>
+          <h1 style={{ fontSize: 28, margin: '6px 0 6px' }}>Check-ins & consultations</h1>
         </div>
-        <button className="btn" style={{ display: 'flex', alignItems: 'center', gap: 6 }} onClick={() => setLogging(l => !l)}>
-          {logging ? <X size={15} /> : <Plus size={15} />} {logging ? 'Cancel' : 'Log check-in for a client'}
-        </button>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <button className="btn" style={{ display: 'flex', alignItems: 'center', gap: 6 }} onClick={() => { setConsult(v => (v ? null : { client_id: '' })); setLogging(false) }}>
+            {consult ? <X size={15} /> : <Plus size={15} />} {consult ? 'Close consultation' : 'Add consultation'}
+          </button>
+          <button className="btn-ghost" style={{ display: 'flex', alignItems: 'center', gap: 6 }} onClick={() => { setLogging(l => !l); setConsult(null) }}>
+            {logging ? <X size={15} /> : <Plus size={15} />} {logging ? 'Cancel' : 'Log check-in'}
+          </button>
+        </div>
       </div>
+
+      {consult && (
+        <div className="card" style={{ marginTop: 16, marginBottom: 20, display: 'flex', flexDirection: 'column', gap: 12 }}>
+          {!consult.row && (
+            <select aria-label="Consultation client" value={consult.client_id} onChange={e => setConsult({ client_id: e.target.value })}>
+              <option value="">Select client…</option>
+              {clients.map(c => <option key={c.id} value={c.id}>{c.full_name || c.email || c.id.slice(0, 8)}{hasDraft(c.id) ? ' (unsaved draft)' : ''}</option>)}
+            </select>
+          )}
+          {consult.client_id && cs.list && (
+            <ConsultForm key={consult.client_id + (consult.row?.id || '')} client={clients.find(c => c.id === consult.client_id)} templates={cs.templates} initial={consult.row || null}
+              first={!cs.list.some(x => x.client_id === consult.client_id)}
+              onDone={saved => { const id = consult.client_id; setConsult(null); if (saved) { cs.reload(); setOnlyNeedsReview(false); setExpanded(e => new Set(e).add(id)) } }} />
+          )}
+          <ConsultTemplates templates={cs.templates} onChange={cs.reload} />
+        </div>
+      )}
+      {cs.msg && <p className="muted" style={{ fontSize: 13, marginTop: 10 }}>{cs.msg}</p>}
 
       {logging && (
         <div className="card" style={{ marginTop: 16, marginBottom: 20, display: 'flex', flexDirection: 'column', gap: 8 }}>
@@ -513,6 +540,8 @@ export default function CoachCheckins() {
         {filteredGroups.map(g => {
           const latest = g.checkins[0]
           const isOpen = expanded.has(g.profile.id)
+          const consults = (cs.list || []).filter(x => x.client_id === g.profile.id)   // newest first
+          const consultCard = x => <ConsultCard key={'consult' + x.id} c={x} onEdit={() => { setLogging(false); setConsult({ client_id: x.client_id, row: x }); window.scrollTo?.(0, 0) }} onDeleted={cs.reload} />
           return (
             <div className="card" key={g.profile.id}>
               <div onClick={() => toggleExpand(g.profile.id)} style={{ cursor: 'pointer', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
@@ -523,6 +552,7 @@ export default function CoachCheckins() {
                   </strong>
                   {latest && <span className="muted" style={{ fontSize: 12.5, marginLeft: 8 }}>Last check-in {new Date(latest.submitted_at).toLocaleDateString()}</span>}
                   {!latest && <span className="muted" style={{ fontSize: 12.5, marginLeft: 8 }}>No check-ins yet</span>}
+                  {consults[0] && <span className="muted" style={{ fontSize: 12.5, marginLeft: 8 }}>· Last consultation {new Date(consults[0].consult_date + 'T00:00:00').toLocaleDateString()}</span>}
                   {onPause(g.profile, assigns) && <span className="muted" style={{ fontSize: 12.5, marginLeft: 8 }}>· Paused, nothing due</span>}
                   {!onPause(g.profile, assigns) && (() => {
                     const o = checkinOutlook({ checkinDay: g.profile.checkin_day, frequency: g.profile.checkin_frequency, lastCheckin: latest ? localDateStr(new Date(latest.submitted_at)) : null, today: localDateStr(), startDate: g.profile.start_date || null })
@@ -555,10 +585,15 @@ export default function CoachCheckins() {
 
               {isOpen && (
                 <div style={{ marginTop: 14, borderTop: '1px solid var(--line)', paddingTop: 14, display: 'flex', flexDirection: 'column', gap: 14 }}>
-                  {g.checkins.length === 0 && <p className="muted" style={{ fontSize: 13 }}>Nothing submitted yet — you can log one for them above.</p>}
-                  {g.checkins.map(c => {
+                  {g.checkins.length === 0 && !consults.length && <p className="muted" style={{ fontSize: 13 }}>Nothing submitted yet — you can log one for them above.</p>}
+                  {/* newest first, each consultation in its place among the check-ins */}
+                  {!g.checkins.length && consults.map(consultCard)}
+                  {g.checkins.flatMap((c, i) => {
                     const snap = snapshot[c.id] || EMPTY_SNAPSHOT
-                    return (
+                    const day = itemDate(c), newer = i ? itemDate(g.checkins[i - 1]) : null
+                    const above = consults.filter(x => x.consult_date >= day && (!newer || x.consult_date < newer))
+                    const below = i === g.checkins.length - 1 ? consults.filter(x => x.consult_date < day) : []
+                    const card = (
                       <div key={c.id} style={{ border: '1px solid var(--line)', borderRadius: 10, padding: 14 }}>
                         <ClientFieldsStrip profile={g.profile} program={programs[g.profile.id]} />
                         <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
@@ -755,6 +790,7 @@ export default function CoachCheckins() {
                         </div>
                       </div>
                     )
+                    return [...above.map(consultCard), card, ...below.map(consultCard)]
                   })}
                 </div>
               )}

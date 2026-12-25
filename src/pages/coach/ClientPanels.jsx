@@ -2,7 +2,7 @@
 // Each one works on a single client and saves as it goes.
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { MessageCircle, LineChart, ClipboardCheck, StickyNote, ListChecks, Gauge, Target, CalendarClock, Dumbbell, UserCog, Check, Trash2, Pencil, ExternalLink, Plus } from 'lucide-react'
+import { MessageCircle, LineChart, ClipboardCheck, StickyNote, ListChecks, Gauge, Target, CalendarClock, Dumbbell, UserCog, Check, Trash2, Pencil, ExternalLink, Plus, ChevronDown, CheckCircle2 } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
 import ReplyMedia from '../../lib/ReplyMedia'
 import ReplyRecorder from '../../lib/ReplyRecorder'
@@ -12,10 +12,13 @@ import { coachBadgesChanged } from '../../lib/coachBadges'
 import { useAuth } from '../../context/AuthContext'
 import { localDateStr } from '../../lib/weeks'
 import { EQUIPMENT, toggleEquipment } from '../../lib/clientRx'
-import { GOAL_OPTIONS, toggleGoal, templateToNotes } from '../../lib/workspace'
+import { GOAL_OPTIONS, toggleGoal } from '../../lib/workspace'
+import { CHECKIN_FREQS, checkinSlots, freqLabel } from '../../lib/dashboard'
+import { complianceStart, onPause } from '../../lib/compliance'
 import { toNum } from '../../lib/num'
 import ClientTrends from '../client/ClientTrends'
 import { TrainingSchedule } from './CoachClientDay'
+import { useConsults, ConsultForm, ConsultCard, ConsultTemplates, hasDraft } from './Consultations'
 import MetricTests from '../MetricTests'
 
 export const PANELS = [
@@ -102,44 +105,164 @@ function ChatPanel({ client }) {
 function TrendsPanel({ client }) { return <ClientTrends client={client} asCoach /> }
 
 // ---------------------------------------------------------------- check-ins & consultations
-function CheckinsPanel({ client }) {
-  const [tab, setTab] = useState('consults')
+// Two tabs (Update 226). Check-ins: what's being sent and when, then every
+// due date with a tick if it came in. Consultations: your notes from calls.
+function CheckinsPanel({ client, onClientChange }) {
+  const [tab, setTab] = useState('checkins')
   return (
     <div>
       <Tabs tabs={[['checkins', 'Check-ins'], ['consults', 'Consultations']]} value={tab} onChange={setTab} />
-      {tab === 'checkins' ? <CheckinList client={client} /> : <Consultations client={client} />}
+      {tab === 'checkins' ? <Checkins client={client} onClientChange={onClientChange} /> : <Consults client={client} />}
     </div>
   )
 }
 
-function CheckinList({ client }) {
+function Consults({ client }) {
+  const [form, setForm] = useState(null)      // null | {} new | a saved consultation being edited
+  const cs = useConsults(client.id)
+  if (!cs.list) return <span className="muted">Loading…</span>
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+      {form
+        ? <ConsultForm key={form.id || 'new'} client={client} templates={cs.templates} initial={form.id ? form : null} first={!cs.list.length} onDone={saved => { setForm(null); if (saved) cs.reload() }} />
+        : <Btn onClick={() => setForm({})}>{hasDraft(client.id) ? 'Continue unsaved consultation' : 'Add consultation'}</Btn>}
+      <Status msg={cs.msg} />
+      {cs.list.filter(c => c.id !== form?.id).map(c => <ConsultCard key={c.id} c={c} onEdit={() => setForm(c)} onDeleted={cs.reload} />)}
+      {!cs.list.length && !form && !cs.msg && <p className="muted" style={{ fontSize: 13.5 }}>No consultations yet.</p>}
+      <ConsultTemplates templates={cs.templates} onChange={cs.reload} />
+    </div>
+  )
+}
+
+function Checkins({ client, onClientChange }) {
   const [rows, setRows] = useState(null)
+  const [paused, setPaused] = useState(false)
   const [open, setOpen] = useState(null)
   useEffect(() => {
-    supabase.from('checkins').select('*').eq('client_id', client.id).order('submitted_at', { ascending: false }).limit(20).then(({ data }) => setRows(data || []))
+    Promise.all([
+      supabase.from('checkins').select('*').eq('client_id', client.id).order('submitted_at', { ascending: false }).limit(30),
+      supabase.from('program_assignments').select('client_id, week_mode').eq('client_id', client.id),
+    ]).then(([c, a]) => { setPaused(onPause(client, a.data || [])); setRows(c.data || []) })
+  }, [client.id, client.status])
+  const today = localDateStr()
+  const slots = rows && checkinSlots(rows.map(row => ({ ymd: localDateStr(new Date(row.submitted_at)), row })), {
+    checkinDay: client.checkin_day, frequency: client.checkin_frequency, startDate: client.start_date, from: complianceStart(client), today, paused }).slice(0, 30)
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+      <CheckinSchedule client={client} paused={paused} onSaved={onClientChange} />
+      {slots === null ? <span className="muted">Loading…</span> : !slots.length ? <p className="muted">No check-ins yet.</p> : slots.map(s => (s.row
+        ? <CheckinRow key={s.row.id} c={s.row} due={s.due} open={open === s.row.id} onOpen={() => setOpen(o => (o === s.row.id ? null : s.row.id))}
+            onChange={patch => setRows(l => l.map(x => (x.id === s.row.id ? { ...x, ...patch } : x)))} />
+        : <div key={s.due} data-item="missed" style={{ ...box, display: 'flex', gap: 10, alignItems: 'center' }}>
+            <span style={{ width: 20 }} /><strong style={{ flex: 1, fontWeight: 600 }}>{fmtD(s.due)}</strong>
+            <span style={{ fontSize: 12.5, fontWeight: 700, color: s.due === today ? 'var(--gold)' : 'var(--red)' }}>{s.due === today ? 'Due today' : 'Not sent'}</span>
+          </div>))}
+      <Link to="/coach/checkins" className="muted" style={{ fontSize: 12.5 }}>Everyone's check-ins →</Link>
+    </div>
+  )
+}
+
+// Which day, which questions, how often
+const Q_CHIP = { scale: '1-10', number: '123', text: 'Text', choice: 'Pick', body_prev: 'Auto', body_now: 'Auto' }
+function CheckinSchedule({ client, paused, onSaved }) {
+  const [forms, setForms] = useState(null)
+  const [saved, setSaved] = useState(null)      // what's in the database now
+  const [f, setF] = useState(null)
+  const [show, setShow] = useState(false)
+  const [qs, setQs] = useState(null)
+  const [msg, setMsg] = useState('')
+  useEffect(() => {
+    Promise.all([
+      supabase.from('checkin_forms').select('*').order('created_at', { ascending: false }),
+      supabase.from('checkin_form_assignments').select('form_id').eq('client_id', client.id).maybeSingle(),
+    ]).then(([a, b]) => {
+      const now = { day: client.checkin_day ?? '', freq: client.checkin_frequency || 'weekly', form: b.data?.form_id || '' }
+      setForms(a.data || []); setSaved(now); setF(now)
+    })
   }, [client.id])
-  async function sendMedia(c, rec) {
+  const def = forms?.find(x => x.is_default)
+  const using = f && (forms.find(x => x.id === f.form) || def)
+  useEffect(() => {
+    if (!show || !using) return
+    setQs(null)
+    supabase.from('checkin_form_questions').select('*').eq('form_id', using.id).order('position').then(({ data }) => setQs(data || []))
+  }, [show, using?.id])
+  if (!f) return null
+  const dirty = ['day', 'freq', 'form'].some(k => String(f[k]) !== String(saved[k]))
+  const set = patch => { setF({ ...f, ...patch }); setMsg('') }
+  async function save() {
+    setMsg('Saving…')
+    const a = await supabase.from('profiles').update({ checkin_day: f.day === '' ? null : Number(f.day), checkin_frequency: f.freq }).eq('id', client.id)
+    const b = a.error || f.form === saved.form ? { error: null } : f.form
+      ? await supabase.from('checkin_form_assignments').upsert({ client_id: client.id, form_id: f.form }, { onConflict: 'client_id' })
+      : await supabase.from('checkin_form_assignments').delete().eq('client_id', client.id)
+    onSaved?.()
+    if (a.error || b.error) return setMsg('Couldn’t save: ' + (a.error || b.error).message)
+    setSaved(f); setMsg('Saved')
+  }
+  const every = { weekly: 'every', biweekly: 'every other', monthly: 'every 4th' }[f.freq] || 'every'
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginBottom: 10 }} data-schedule>
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+        <select aria-label="Check-in day" value={f.day} onChange={e => set({ day: e.target.value })}>
+          <option value="">No set day</option>
+          {WD.map((d, i) => <option key={d} value={i}>{d}</option>)}
+        </select>
+        <select aria-label="Check-in form" value={f.form} onChange={e => set({ form: e.target.value })}>
+          <option value="">{def ? `Default (${def.name})` : 'Standard'}</option>
+          {forms.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}
+        </select>
+      </div>
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: 8 }}>
+        <select aria-label="How often" value={f.freq} onChange={e => set({ freq: e.target.value })}>
+          {CHECKIN_FREQS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+        </select>
+        <button type="button" className="btn" disabled={!dirty} onClick={save} style={{ background: 'var(--blue)', color: '#04121c', fontWeight: 800, padding: '0 22px', opacity: dirty ? 1 : 0.45 }}>Save</button>
+      </div>
+      <Status msg={msg} />
+      <button type="button" aria-expanded={show} onClick={() => setShow(v => !v)} disabled={!using}
+        style={{ all: 'unset', cursor: using ? 'pointer' : 'default', display: 'flex', alignItems: 'center', gap: 8, fontSize: 14, color: 'var(--muted)' }}>
+        <span style={{ flex: 1 }}>{paused ? 'Paused, so nothing is being asked for. ' : ''}Sending <b style={{ color: 'var(--white)' }}>{using?.name || 'the standard check-in'}</b>{' '}
+          {f.day === '' ? freqLabel(f.freq).toLowerCase() : <>{every} <b style={{ color: 'var(--white)' }}>{WD[f.day]}</b></>}</span>
+        {using && <ChevronDown size={18} style={{ transform: show ? 'rotate(180deg)' : 'none', transition: 'transform .15s' }} />}
+      </button>
+      {show && using && (
+        <div style={{ ...box, background: 'var(--steel)', display: 'flex', flexDirection: 'column', gap: 9 }} data-questions>
+          <span className="muted" style={{ fontSize: 13 }}>{qs === null ? 'Loading…' : `${qs.length} question${qs.length === 1 ? '' : 's'}`}</span>
+          {(qs || []).map(q => (
+            <div key={q.id} style={{ display: 'flex', gap: 9, alignItems: 'flex-start', fontSize: 14, lineHeight: 1.4 }}>
+              <span style={{ flexShrink: 0, minWidth: 42, textAlign: 'center', fontSize: 12, fontWeight: 700, borderRadius: 5, padding: '2px 6px', background: q.qtype === 'text' ? 'var(--line)' : 'rgba(63,169,232,.22)', color: q.qtype === 'text' ? 'var(--white)' : 'var(--blue)' }}>{Q_CHIP[q.qtype] || 'Text'}</span>
+              <span>{q.label}</span>
+            </div>
+          ))}
+          <Link to="/coach/forms" style={{ fontSize: 13, color: 'var(--blue)' }}>Edit these questions</Link>
+        </div>
+      )}
+    </div>
+  )
+}
+
+function CheckinRow({ c, due, open, onOpen, onChange }) {
+  const waiting = !String(c.coach_feedback || '').trim()
+  const sent = localDateStr(new Date(c.submitted_at))
+  async function sendMedia(rec) {
     const res = await sendReplyMedia(supabase, c, rec)
     if (res.error) return res
-    setRows(list => list.map(x => (x.id === c.id ? { ...x, ...res.patch } : x)))
+    onChange(res.patch)
     notifyEvent('checkin_reply', { to: c.client_id, checkin: c.id })
     coachBadgesChanged()
     return res
   }
-  if (rows === null) return <span className="muted">Loading…</span>
-  if (!rows.length) return <p className="muted">No check-ins yet.</p>
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-      <Link to="/coach/checkins" className="muted" style={{ fontSize: 12.5 }}>Reply on the Check-ins page →</Link>
-      {rows.map(c => (
-        <div key={c.id} style={box}>
-          <button type="button" onClick={() => setOpen(open === c.id ? null : c.id)} style={{ all: 'unset', cursor: 'pointer', display: 'flex', width: '100%', gap: 8, alignItems: 'baseline' }}>
-            <strong style={{ flex: 1 }}>{fmtD(c.submitted_at)}</strong>
-            <span className="muted" style={{ fontSize: 13 }}>{[c.weight && `${c.weight} lb`, c.waist && `${c.waist} in`].filter(Boolean).join(' · ')}</span>
-            <span className="cw-pill" style={{ background: c.status === 'reviewed' ? 'rgba(76,175,109,0.16)' : 'rgba(224,179,65,0.16)', color: c.status === 'reviewed' ? 'var(--green)' : 'var(--gold)', fontSize: 11 }}>{c.status || 'pending'}</span>
+    <div style={box} data-item="checkin">
+          <button type="button" aria-expanded={open} onClick={onOpen} style={{ all: 'unset', cursor: 'pointer', display: 'flex', width: '100%', gap: 10, alignItems: 'center' }}>
+            <CheckCircle2 size={20} color="var(--green)" aria-label="Sent" style={{ flexShrink: 0 }} />
+            <strong style={{ flex: 1, fontWeight: 600 }}>{fmtD(due)}{sent !== due && <span className="muted" style={{ fontWeight: 500, fontSize: 12.5 }}> · sent {fmtD(sent, { month: 'short', day: 'numeric' })}</span>}</strong>
+            {waiting && <span className="cw-pill" style={{ background: 'rgba(255,85,0,0.14)', color: 'var(--orange-hot)', fontSize: 11 }}>Needs reply</span>}
           </button>
-          {open === c.id && (
-            <div style={{ marginTop: 8, display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13.5 }}>
+          {open && (
+            <div style={{ marginTop: 10, display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13.5 }}>
+              {(c.weight || c.waist) && <span className="muted">{[c.weight && `${c.weight} lb`, c.waist && `${c.waist} in`].filter(Boolean).join(' · ')}</span>}
               {(Array.isArray(c.form_responses) ? c.form_responses : []).map((r, i) => (
                 <div key={i}><span className="muted">{r.label}</span><div style={{ whiteSpace: 'pre-wrap' }}>{String(r.value ?? '')}</div></div>
               ))}
@@ -149,135 +272,12 @@ function CheckinList({ client }) {
                 <ReplyMedia items={c.feedback_media} /></div>}
               {/* reply with a recording right here (Update 202) */}
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'flex-start', marginTop: 4 }}>
-                <ReplyRecorder kind="audio" onSend={rec => sendMedia(c, rec)} />
-                <ReplyRecorder kind="video" onSend={rec => sendMedia(c, rec)} />
-                <ReplyRecorder kind="screen" onSend={rec => sendMedia(c, rec)} />
+                <ReplyRecorder kind="audio" onSend={sendMedia} />
+                <ReplyRecorder kind="video" onSend={sendMedia} />
+                <ReplyRecorder kind="screen" onSend={sendMedia} />
               </div>
             </div>
           )}
-        </div>
-      ))}
-    </div>
-  )
-}
-
-function Consultations({ client }) {
-  const { profile } = useAuth() || {}
-  const [templates, setTemplates] = useState([])
-  const [list, setList] = useState(null)
-  const [form, setForm] = useState(null)        // { id?, consult_date, template_name, notes, shared }
-  const [editTpl, setEditTpl] = useState(false)
-  const [msg, setMsg] = useState('')
-  async function load() {
-    const [t, c] = await Promise.all([
-      supabase.from('consultation_templates').select('*').order('position').order('created_at'),
-      supabase.from('consultations').select('*').eq('client_id', client.id).order('consult_date', { ascending: false }).order('created_at', { ascending: false }),
-    ])
-    if (needsMigration(c.error)) { setMsg(migrationMsg); setList([]); return }
-    setTemplates(t.data || []); setList(c.data || [])
-  }
-  useEffect(() => { load() }, [client.id])
-  const startNew = () => {
-    const first = templates[0]
-    setForm({ consult_date: localDateStr(), template_name: first?.name || '', notes: first ? templateToNotes(first.body) : '', shared: true })
-  }
-  const pickTemplate = name => {
-    const t = templates.find(x => x.name === name)
-    const blank = !form.notes.trim() || templates.some(x => templateToNotes(x.body) === form.notes)
-    if (!blank && !confirm('Replace what you’ve typed with this template?')) return
-    setForm(f => ({ ...f, template_name: name, notes: t ? templateToNotes(t.body) : '' }))
-  }
-  async function save() {
-    setMsg('Saving…')
-    const row = { client_id: client.id, consult_date: form.consult_date, template_name: form.template_name, notes: form.notes, shared: form.shared, updated_at: new Date().toISOString() }
-    const { error } = form.id
-      ? await supabase.from('consultations').update(row).eq('id', form.id)
-      : await supabase.from('consultations').insert({ ...row, created_by: profile?.id || null })
-    if (error) return setMsg(needsMigration(error) ? migrationMsg : 'Couldn’t save: ' + error.message)
-    setMsg('Saved'); setForm(null); load()
-  }
-  async function remove(c) {
-    if (!confirm(`Delete the ${fmtD(c.consult_date)} consultation?`)) return
-    await supabase.from('consultations').delete().eq('id', c.id)
-    load()
-  }
-  if (list === null) return <span className="muted">Loading…</span>
-  return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-      {!form ? <Btn onClick={startNew}>Add consultation</Btn> : (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }} data-consult-form>
-          <label style={{ fontSize: 13 }}>Consultation date<input type="date" value={form.consult_date} onChange={e => setForm({ ...form, consult_date: e.target.value })} /></label>
-          <label style={{ fontSize: 13 }}>Template
-            <select value={form.template_name} onChange={e => pickTemplate(e.target.value)}>
-              <option value="">Blank</option>
-              {templates.map(t => <option key={t.id} value={t.name}>{t.name}</option>)}
-            </select>
-          </label>
-          <textarea rows={18} value={form.notes} onChange={e => setForm({ ...form, notes: e.target.value })} aria-label="Consultation notes" style={{ fontSize: 14, lineHeight: 1.5 }} />
-          <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 13.5 }}>
-            <input type="checkbox" checked={form.shared} onChange={e => setForm({ ...form, shared: e.target.checked })} style={{ width: 'auto' }} />
-            Client can see these notes (in their app)
-          </label>
-          <div style={{ display: 'flex', gap: 8 }}>
-            <button type="button" className="btn" onClick={save} style={{ flex: 1 }}>Save consultation</button>
-            <button type="button" className="btn-ghost" onClick={() => setForm(null)}>Cancel</button>
-          </div>
-        </div>
-      )}
-      <Status msg={msg} />
-      {list.map(c => (
-        <details key={c.id} style={box}>
-          <summary style={{ cursor: 'pointer', display: 'flex', gap: 8, alignItems: 'center' }}>
-            <strong style={{ flex: 1 }}>{fmtD(c.consult_date)}</strong>
-            <span className="muted" style={{ fontSize: 12.5 }}>{c.template_name || 'Notes'}</span>
-            <span className="cw-pill" style={{ fontSize: 11, background: c.shared ? 'rgba(63,169,232,0.15)' : 'var(--steel)', color: c.shared ? 'var(--blue)' : 'var(--muted)' }}>{c.shared ? 'Client sees' : 'Private'}</span>
-          </summary>
-          <p style={{ whiteSpace: 'pre-wrap', fontSize: 13.5, lineHeight: 1.5, marginTop: 8 }}>{c.notes}</p>
-          <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
-            <button type="button" className="btn-ghost" style={{ padding: '4px 10px', fontSize: 12.5 }} onClick={() => setForm({ id: c.id, consult_date: c.consult_date, template_name: c.template_name, notes: c.notes, shared: c.shared })}><Pencil size={12} /> Edit</button>
-            <button type="button" className="btn-ghost" style={{ padding: '4px 10px', fontSize: 12.5, color: 'var(--red)' }} onClick={() => remove(c)}><Trash2 size={12} /> Delete</button>
-          </div>
-        </details>
-      ))}
-      {!list.length && !form && !msg && <p className="muted" style={{ fontSize: 13.5 }}>No consultations yet.</p>}
-      <button type="button" onClick={() => setEditTpl(v => !v)} style={{ background: 'none', border: 'none', color: 'var(--blue)', fontSize: 13, cursor: 'pointer', textAlign: 'left', padding: 0 }}>{editTpl ? 'Done editing templates' : 'Edit templates'}</button>
-      {editTpl && <TemplateEditor templates={templates} onChange={load} />}
-    </div>
-  )
-}
-
-function TemplateEditor({ templates, onChange }) {
-  const [drafts, setDrafts] = useState({})
-  const [msg, setMsg] = useState('')
-  const val = (t, k) => (drafts[t.id]?.[k] ?? t[k])
-  async function save(t) {
-    const patch = { name: val(t, 'name').trim() || 'Untitled', body: val(t, 'body') }
-    const { error } = await supabase.from('consultation_templates').update(patch).eq('id', t.id)
-    setMsg(error ? 'Couldn’t save: ' + error.message : 'Saved'); if (!error) { setDrafts(d => { const n = { ...d }; delete n[t.id]; return n }); onChange() }
-  }
-  async function add() {
-    const { error } = await supabase.from('consultation_templates').insert({ name: 'New template', body: 'Heading\n- First question?', position: templates.length })
-    setMsg(error ? 'Couldn’t add: ' + error.message : 'Added'); onChange()
-  }
-  async function del(t) {
-    if (!confirm(`Delete the "${t.name}" template? Past consultations keep their notes.`)) return
-    await supabase.from('consultation_templates').delete().eq('id', t.id); onChange()
-  }
-  return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-      <p className="muted" style={{ fontSize: 12.5 }}>Start a line with “-” for a question; other lines are headings.</p>
-      {templates.map(t => (
-        <div key={t.id} style={{ ...box, display: 'flex', flexDirection: 'column', gap: 6 }}>
-          <input value={val(t, 'name')} onChange={e => setDrafts(d => ({ ...d, [t.id]: { ...d[t.id], name: e.target.value } }))} aria-label="Template name" />
-          <textarea rows={8} value={val(t, 'body')} onChange={e => setDrafts(d => ({ ...d, [t.id]: { ...d[t.id], body: e.target.value } }))} aria-label="Template questions" style={{ fontSize: 13 }} />
-          <div style={{ display: 'flex', gap: 8 }}>
-            <button type="button" className="btn" style={{ padding: '5px 12px', fontSize: 12.5 }} disabled={!drafts[t.id]} onClick={() => save(t)}>Save</button>
-            <button type="button" className="btn-ghost" style={{ padding: '5px 12px', fontSize: 12.5, color: 'var(--red)' }} onClick={() => del(t)}>Delete</button>
-          </div>
-        </div>
-      ))}
-      <button type="button" className="btn-ghost" onClick={add} style={{ fontSize: 13 }}><Plus size={13} /> New template</button>
-      <Status msg={msg} />
     </div>
   )
 }

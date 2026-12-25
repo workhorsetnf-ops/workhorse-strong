@@ -9,7 +9,7 @@ import { MemoryRouter, Routes, Route } from 'react-router-dom'
 import { makeSb } from './helpers/fakeSupabase.js'
 import { localDateStr, mondayOf, weekdayNumber } from '../src/lib/weeks'
 import { addDays } from '../src/lib/dashboard'
-import { monthGrid, sessionState, templateToNotes, toggleGoal } from '../src/lib/workspace'
+import { monthGrid, sessionState, toggleGoal } from '../src/lib/workspace'
 
 let sb
 const loose = o => new Proxy(o, { get: (t, k) => (k in t ? t[k] : () => loose(t)) })
@@ -80,7 +80,6 @@ test('helpers: Monday-first month grid, states, templates, goals', () => {
   expect(sessionState('2026-12-01', '2026-12-05', false)).toBe('missed')
   expect(sessionState('2026-12-05', '2026-12-05', false)).toBe('today')
   expect(sessionState('2026-12-09', '2026-12-05', false)).toBe('planned')
-  expect(templateToNotes('Goals\n- What are you after?\n- By when?')).toBe('Goals\n- What are you after?\n\n- By when?\n')
   expect(toggleGoal(['A'], 'B')).toEqual(['A', 'B']); expect(toggleGoal(['A', 'B'], 'A')).toEqual(['B'])
 })
 
@@ -107,10 +106,10 @@ test('rail: consultation from a template, private note, goals and equipment all 
   // consultations
   await act(async () => byLabel(el, 'Check-ins & Consultations').click()); for (let i = 0; i < 4; i++) await tick()
   expect(el.querySelector('[aria-label="Check-ins & Consultations"][aria-pressed="true"]')).toBeTruthy()
+  await act(async () => btns(el).find(b => b.textContent === 'Consultations').click()); for (let i = 0; i < 4; i++) await tick()
   await act(async () => btn(el, 'Add consultation').click()); await tick()
-  const notes = byLabel(el, 'Consultation notes')
-  expect(notes.value).toContain('- What are you after?')
-  await typeInto(notes, notes.value + 'Wants to drop 10 lb before TV.')
+  const q = [...el.querySelectorAll('[data-consult-form] label')].find(l => l.textContent.includes('What are you after?'))
+  await typeInto(q.querySelector('textarea'), 'Wants to drop 10 lb before TV.')
   await act(async () => btn(el, 'Save consultation').click()); for (let i = 0; i < 4; i++) await tick()
   expect(sb.db.consultations).toHaveLength(1)
   expect(sb.db.consultations[0]).toMatchObject({ client_id: 'c1', template_name: 'Initial Consultation', shared: true, created_by: 'coach1' })

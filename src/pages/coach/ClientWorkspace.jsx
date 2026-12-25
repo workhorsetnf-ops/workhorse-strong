@@ -7,11 +7,11 @@
 // CoachRx-style day menu (Update 204): Assign program (starting that day),
 // Rest day (skip what's scheduled, so it isn't missed), New workout (a one-off
 // for just this client) and Paste (a copied session onto that day).
-// Every session card has a Copy button for Paste. On a phone the rail becomes a row of
-// chips and the calendar becomes the existing Day view.
+// Every session card has a Copy button for Paste. On a phone the rail stays
+// down the side (the arrow shows the names) and the calendar becomes the existing Day view.
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
-import { ArrowLeft, ChevronLeft, ChevronRight, Plus, Check, X, Dumbbell, HeartPulse, ClipboardList, Copy, ClipboardPaste, FilePlus, Footprints, CalendarPlus, Undo2 } from 'lucide-react'
+import { ArrowLeft, ArrowRight, ChevronLeft, ChevronRight, Plus, Check, X, Dumbbell, HeartPulse, ClipboardList, Copy, ClipboardPaste, FilePlus, Footprints, CalendarPlus, Undo2 } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
 import { localDateStr, logDate, WEEKDAY_SHORT, weekdayNumber } from '../../lib/weeks'
 import { addDays } from '../../lib/dashboard'
@@ -46,6 +46,7 @@ export default function ClientWorkspace() {
   const wide = useWide()
   const [client, setClient] = useState(null)
   const panel = params.get('panel') || null
+  const [names, setNames] = useState(false)   // phone: the rail with its labels showing
   const setPanel = k => setParams(p => { const n = new URLSearchParams(p); if (k) n.set('panel', k); else n.delete('panel'); return n }, { replace: true })
 
   const loadClient = () => supabase.from('profiles').select('*').eq('id', clientId).maybeSingle().then(({ data }) => setClient(data || null))
@@ -68,23 +69,18 @@ export default function ClientWorkspace() {
   const active = PANELS.find(p => p.id === panel)
   return (
     <div className="cw" data-client-workspace>
-      <nav className="cw-rail" aria-label="Client tools">
+      <nav className={names ? 'cw-rail names' : 'cw-rail'} aria-label="Client tools">
         <Avatar url={client?.avatar_url} name={client?.full_name} size={34} />
         <span style={{ height: 1, width: 32, background: 'var(--line)', margin: '8px 0' }} />
         {PANELS.map(p => (
           <button key={p.id} type="button" aria-label={p.label} aria-pressed={panel === p.id} style={{ '--accent': p.color }}
-            onClick={() => setPanel(panel === p.id ? null : p.id)}>
+            onClick={() => { setNames(false); setPanel(panel === p.id ? null : p.id) }}>
             <p.Icon size={20} />
             <span className="cw-tip">{p.label} <kbd>{p.key}</kbd></span>
           </button>
         ))}
+        <button type="button" className="cw-names" aria-expanded={names} aria-label={names ? 'Hide names' : 'Show names'} onClick={() => setNames(n => !n)}><ArrowRight size={20} style={{ transform: names ? 'rotate(180deg)' : 'none' }} /></button>
       </nav>
-      <div className="cw-mobilebar">
-        {PANELS.map(p => (
-          <button key={p.id} type="button" onClick={() => setPanel(p.id)}><p.Icon size={15} color={p.color} /> {p.short || p.label}</button>
-        ))}
-      </div>
-
       {active && client && (
         <aside className="cw-panel" aria-label={active.label}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
@@ -96,7 +92,7 @@ export default function ClientWorkspace() {
       )}
 
       <section className="cw-body">
-        <header style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 14, flexWrap: 'wrap' }}>
+        <header className="cw-head" style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 14, flexWrap: 'wrap' }}>
           <Link to="/coach/clients" aria-label="Back to clients" style={{ color: 'inherit', display: 'flex' }}><ArrowLeft size={22} /></Link>
           <Avatar url={client?.avatar_url} name={client?.full_name} size={40} />
           <div style={{ flex: 1, minWidth: 0 }}>
