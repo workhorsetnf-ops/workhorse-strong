@@ -519,3 +519,31 @@ table.data tr:hover td { background: rgba(255,255,255,0.04); }
   .rx-feed .rx-tabs { gap: 16px; }
   .rx-feed .rx-tabs button { font-size: 15px; }
 }
+
+/* ===== Client info beside the message thread (Update 227) ===== */
+.ci { position: sticky; top: 80px; width: 310px; flex-shrink: 0; max-height: calc(100vh - 96px); overflow-y: auto; overscroll-behavior: contain; background: var(--coal); border: 1px solid var(--line); border-radius: 12px; padding: 18px 16px; }
+.ci h3 { font-size: 15px; letter-spacing: .05em; margin: 20px 0 8px; padding-top: 16px; border-top: 1px solid var(--line); }
+.ci-close { position: absolute; top: 14px; right: 12px; background: none; color: var(--muted); padding: 4px; display: flex; z-index: 1; }
+.ci-close:hover { color: var(--white); }
+.ci-name { display: block; color: var(--white); font-weight: 800; font-size: 17px; line-height: 1.25; text-decoration: none; overflow-wrap: anywhere; }
+.ci-name:hover { text-decoration: underline; }
+.ci-note { display: flex; align-items: center; gap: 8px; margin-top: 14px; padding: 8px 12px; border-radius: 8px; font-size: 13.5px; font-weight: 700; color: var(--green); background: rgba(76,175,109,.12); }
+.ci-row { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; padding: 4px 0; }
+.ci-row > :last-child { text-align: right; min-width: 0; overflow-wrap: anywhere; font-weight: 600; }
+.ci-sub { font-size: 13px; color: var(--muted); margin: 10px 0 5px; }
+.ci-workout { display: block; padding: 7px 10px; margin-bottom: 5px; background: var(--steel); border-radius: 8px; color: inherit; text-decoration: none; font-size: 13px; line-height: 1.4; }
+.ci-workout > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ci-workout:hover { background: #2d2d2d; }
+.ci-stat { display: flex; align-items: center; gap: 8px; font-size: 14px; padding: 4px 0; }
+.ci-stat b { margin-left: auto; min-width: 28px; text-align: center; background: var(--steel); border-radius: 999px; padding: 1px 9px; font-size: 13px; }
+.ci-pills { display: flex; flex-wrap: wrap; gap: 6px; }
+.ci-pill { display: inline-flex; align-items: center; gap: 6px; background: var(--steel); border-radius: 8px; padding: 4px 9px; font-size: 13px; overflow-wrap: anywhere; }
+.ci-insight { display: flex; gap: 9px; font-size: 13.5px; line-height: 1.4; padding: 5px 0; }
+.ci-insight svg { flex-shrink: 0; margin-top: 1px; }
+.ci-open { display: flex; justify-content: center; align-items: center; gap: 7px; margin-top: 20px; padding: 9px; font-size: 13.5px; text-decoration: none; }
+.ci-back { display: none; }
+@media (min-width: 1201px) { .msg-thread { min-width: 0; } }   /* lets the chat narrow to make room */
+@media (max-width: 1200px) {
+  .ci { position: fixed; top: 0; right: 0; bottom: 0; width: min(360px, 100vw); max-height: none; border-radius: 0; z-index: 70; padding-bottom: 40px; }
+  .ci-back { display: block; position: fixed; inset: 0; background: rgba(0,0,0,.6); z-index: 69; }
+}

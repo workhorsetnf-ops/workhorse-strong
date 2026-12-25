@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
+import { PanelRight } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
 import { notifyEvent, clearShownNotifications } from '../../lib/push'
 import { coachBadgesChanged } from '../../lib/coachBadges'
@@ -10,6 +11,7 @@ import VoiceRecorder from '../../lib/VoiceRecorder'
 import GroupThread from '../GroupThread'
 import { NewGroup, ManageGroup, Broadcast } from './GroupPanels'
 import Announcements from './Announcements'
+import ClientInfoSidebar from './ClientInfoSidebar'
 
 // Group unread messages (newest first) by who sent them.
 export function unreadBySender(rows) {
@@ -47,6 +49,15 @@ async function markRead(me, other) {
   coachBadgesChanged()
 }
 
+// Client info sidebar (Update 227): beside the chat on a wide screen, where
+// showing or hiding it is remembered; a slide-over below that, closed to start.
+const INFO_KEY = 'coach-messages-info'
+const isWide = () => !window.matchMedia || window.matchMedia('(min-width: 1201px)').matches
+function infoAtStart() {
+  if (!isWide()) return false
+  try { return localStorage.getItem(INFO_KEY) !== 'off' } catch { return true }
+}
+
 export default function CoachMessages() {
   const { profile, inboxId } = useAuth()
   const navigate = useNavigate()
@@ -74,6 +85,24 @@ export default function CoachMessages() {
   const [activeGroup, setActiveGroup] = useState(null)
   const [groupsReady, setGroupsReady] = useState(true) // false until migration 137 is run
   const [flash, setFlash] = useState('')
+  const [info, setInfo] = useState(infoAtStart)
+  function showInfo(on) {
+    setInfo(on)
+    if (isWide()) try { localStorage.setItem(INFO_KEY, on ? 'on' : 'off') } catch { /* private mode */ }
+  }
+  // Leaving wide closes it (it would cover the chat); going wide brings it back.
+  useEffect(() => {
+    const m = window.matchMedia?.('(min-width: 1201px)')
+    const on = () => setInfo(infoAtStart())
+    m?.addEventListener?.('change', on)
+    return () => m?.removeEventListener?.('change', on)
+  }, [])
+  useEffect(() => {
+    if (!info) return
+    const esc = e => { if (e.key === 'Escape' && !isWide()) setInfo(false) }
+    window.addEventListener('keydown', esc)
+    return () => window.removeEventListener('keydown', esc)
+  }, [info])
 
   async function loadGroups() {
     const { data, error } = await supabase.rpc('my_groups')
@@ -285,7 +314,7 @@ export default function CoachMessages() {
             </button>
           )}
         </div>
-        <div className="card" style={{ flex: 1, display: 'flex', flexDirection: 'column', height: '65vh', overflowY: pane === 'client' || pane === 'group' ? undefined : 'auto' }}>
+        <div className="card msg-thread" style={{ flex: 1, display: 'flex', flexDirection: 'column', height: '65vh', overflowY: pane === 'client' || pane === 'group' ? undefined : 'auto' }}>
           {pane === 'announce' ? (
             <Announcements coachId={me} />
           ) : pane === 'newGroup' ? (
@@ -303,6 +332,11 @@ export default function CoachMessages() {
           ) : !active
             ? <p className="muted" style={{ margin: 'auto' }}>Select a client or group.</p>
             : <>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10, paddingBottom: 10, marginBottom: 10, borderBottom: '1px solid var(--line)' }}>
+                  <Link to={`/coach/client/${active.id}`} style={{ flex: 1, minWidth: 0, color: 'inherit', fontWeight: 800, fontSize: 16, textDecoration: 'none', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{active.full_name || 'Client'}</Link>
+                  <button type="button" className="btn-ghost" aria-pressed={info} aria-label="Client info" title={info ? 'Hide client info' : 'Show client info'} onClick={() => showInfo(!info)}
+                    style={{ padding: 7, display: 'flex', ...(info ? { color: 'var(--orange-hot)', borderColor: 'var(--orange)' } : {}) }}><PanelRight size={18} /></button>
+                </div>
                 <div className="chat-scroll" style={{ flex: 1, overflowY: 'auto', paddingBottom: 10 }}>
                   {msgs.map(m => (
                     <div key={m.id} className={`bubble ${m.sender_id === me ? 'me' : 'them'}`}>
@@ -352,6 +386,10 @@ export default function CoachMessages() {
                 </MessageBox>
               </>}
         </div>
+        {info && pane === 'client' && active && <>
+          <div className="ci-back" onClick={() => showInfo(false)} />
+          <ClientInfoSidebar key={active.id} clientId={active.id} onClose={() => showInfo(false)} />
+        </>}
       </div>
     </div>
   )
