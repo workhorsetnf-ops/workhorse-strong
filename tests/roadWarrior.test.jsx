@@ -183,11 +183,12 @@ function world(extra = {}) {
 const tick = (ms = 20) => act(async () => { await new Promise(r => setTimeout(r, ms)) })
 const btn = (el, text) => [...el.querySelectorAll('button')].find(b => b.textContent.trim() === text)
 const click = async (el, t) => { expect(btn(el, t), t).toBeTruthy(); await act(async () => btn(el, t).click()); await tick(); await tick() }
+const menu = async (el, label) => { await act(async () => [...el.querySelectorAll('button')].find(b => b.textContent.includes('Workout options')).click()); await act(async () => [...el.querySelectorAll('button')].find(b => b.textContent.startsWith(label)).click()) }   // Update 220: extras live in one menu
 async function mount(state = {}, list = true) {
   const el = document.createElement('div'); document.body.appendChild(el)
   await act(async () => { createRoot(el).render(<MemoryRouter initialEntries={[{ pathname: '/app/training', state: { targetDayId: 'd1', ...state } }]}><ClientTraining /></MemoryRouter>) })
   for (let i = 0; i < 5; i++) await tick()
-  if (list && btn(el, '☰ List')) await click(el, '☰ List')
+  if (list) { await menu(el, '☰ List'); await tick(); await tick() }
   return el
 }
 
@@ -195,7 +196,7 @@ test('tapping Road rewrites the workout, saves the choice, and going back restor
   sb = world()
   const el = await mount()
   expect(el.textContent).toContain('320'); expect(el.textContent).toContain('180 × 9')
-  await click(el, '✈️ Road')
+  await menu(el, '✈️ Road'); await tick(); await tick()
   expect(el.textContent).toContain('Goblet Squat'); expect(el.textContent).toContain('DB Floor Press')
   expect(el.textContent).toContain('Hotel gym version of Machine Chest Press')
   expect(el.textContent).not.toContain('320'); expect(el.textContent).not.toContain('80%'); expect(el.textContent).not.toContain('180 × 9')
@@ -239,6 +240,6 @@ test('a travel day started from Home stops at the overview with a one-tap switch
 test('a normal day started from Home still goes straight to the first exercise', async () => {
   sb = world()
   const el = await mount({ startNow: true }, false)
-  expect(btn(el, '✈️ Road')).toBeFalsy()
+  expect(el.textContent).not.toContain('Workout options')
   expect(el.textContent).toContain('Back Squat')
 })

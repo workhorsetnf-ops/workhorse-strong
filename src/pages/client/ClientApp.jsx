@@ -15,7 +15,8 @@ import { onPause } from '../../lib/compliance'
 import { CheckinBanner, CheckinTakeover, CheckinLock } from './CheckinNag'
 import ClientHome from './ClientHome'
 import ClientTraining from './ClientTraining'
-import ClientNutrition from './ClientNutrition'
+import ClientEat from './ClientEat'
+import ClientLifestyle from './ClientLifestyle'
 import ClientMessages from './ClientMessages'
 import ClientCheckin from './ClientCheckin'
 import { startQueue } from '../../lib/formCheckQueue'
@@ -24,6 +25,9 @@ import { ClientEquipment, ClientGoals, ClientSchedule, ClientConsultations } fro
 import { tabFor } from '../../lib/clientRx'
 import { isGroup, groupHasAccess, hiddenForGroup, GroupPaywall, GroupPaymentBanner } from './GroupMembership'
 
+const ClientNutrition = lazyPage(() => import('./ClientNutrition'))
+const ClientOverview = lazyPage(() => import('./ClientOverview'))
+const ClientMyPlan = lazyPage(() => import('./ClientOverview').then(m => ({ default: m.ClientMyPlan })))
 const ClientMeasurements = lazyPage(() => import('./ClientMeasurements'))
 const ClientPhotos = lazyPage(() => import('./ClientPhotos'))
 const ClientProgress = lazyPage(() => import('./ClientProgress'))
@@ -170,9 +174,13 @@ export default function ClientApp() {
         <GroupPaymentBanner />
         {group && hiddenForGroup(location.pathname) ? <Navigate to="/app" replace /> : locked && lockedPath(location.pathname) ? <CheckinLock status={weekly} /> : (
         <Suspense fallback={<p className="muted">Loading…</p>}><Routes>
-          <Route index element={<ClientHome />} />
+          <Route index element={<ClientHome weekly={weekly} />} />
           <Route path="training" element={<ClientTraining />} />
-          <Route path="nutrition" element={<ClientNutrition />} />
+          <Route path="nutrition" element={<ClientEat />} />
+          <Route path="nutrition/log" element={<ClientNutrition />} />
+          <Route path="lifestyle" element={<ClientLifestyle />} />
+          <Route path="overview" element={<ClientOverview />} />
+          <Route path="my-plan" element={<ClientMyPlan />} />
           <Route path="nutrition/plan" element={<ClientMealPlan />} />
           <Route path="nutrition/shopping" element={<ClientShopping />} />
           <Route path="nutrition/guide" element={<ClientNutritionGuide />} />

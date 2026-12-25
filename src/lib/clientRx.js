@@ -124,9 +124,9 @@ export function tickLabel(ymd, span) {
 // Which of the 5 bottom tabs a screen belongs to, so the right one lights up
 // on screens that moved off the bar (Train lives under Home, Check-in under Profile...).
 const TAB_OF = [
-  ['home', ['/app/training', '/app/calendar']],
+  ['home', ['/app/training', '/app/calendar', '/app/lifestyle']],
   ['eat', ['/app/nutrition']],
-  ['progress', ['/app/trends', '/app/progress', '/app/measurements', '/app/photos', '/app/records', '/app/recap']],
+  ['progress', ['/app/trends', '/app/overview', '/app/progress', '/app/measurements', '/app/photos', '/app/records', '/app/recap']],
   ['chat', ['/app/messages', '/app/community']],
 ]
 export function tabFor(path) {

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabase'
 import { useAuth } from '../../context/AuthContext'
 import { NutritionGuideCard } from './ClientNutritionGuide'
@@ -6,7 +7,7 @@ import SelfAdjustCard from './SelfAdjustCard'
 import { localDateStr } from '../../lib/weeks'
 import NutritionTabs from './NutritionTabs'
 import { mondayOf, weekDaysFrom } from '../../lib/weeks'
-import { MEAL_SLOTS, weekTable, planMealToLogs, countedLogs } from '../../lib/foodlog'
+import { MEAL_SLOTS, weekTable, planMealToLogs, countedLogs, isDailyTotals } from '../../lib/foodlog'
 import DailyTotalsCard from './DailyTotalsCard'
 import { itemMacros, sumMacros, targetsFrom } from '../../lib/mealplan'
 import { WeekTotals, DayLog } from '../coach/FoodLogViews'
@@ -244,6 +245,12 @@ export default function ClientNutrition() {
           {totals.p * 4 + totals.c * 4 + totals.f * 9} <span className="muted">/ {profile?.calories || 0} kcal</span>
         </div>
       </div>
+
+      {meals.some(isDailyTotals) && (
+        <div className="card" style={{ padding: '12px 14px', fontSize: 14, borderLeft: '3px solid var(--orange)' }}>
+          <strong>You typed totals for today.</strong> <span className="muted">They count for the whole day, so foods you log here aren't added on top.</span> <Link to="/app/nutrition">Change it under Macros</Link>
+        </div>
+      )}
 
       <DailyTotalsCard clientId={profile.id} onSaved={load} openDay={totalsDay} onClose={() => setTotalsDay(null)} />
 

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { ChevronDown, Zap } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
 import { localDateStr } from '../../lib/weeks'
 import { toNum } from '../../lib/num'
@@ -65,6 +66,21 @@ export default function QuickCheckin({ profile }) {
     )
   }
 
+  // closed until they tap it, so Home stays short (Update 220)
+  if (!open) {
+    return (
+      <button type="button" className="card" aria-expanded={false} onClick={() => setOpen(true)}
+        style={{ display: 'flex', alignItems: 'center', gap: 14, width: '100%', minHeight: 74, padding: '14px 16px', color: 'inherit', textAlign: 'left', font: 'inherit', borderLeft: '3px solid var(--orange)' }}>
+        <Zap size={26} color="var(--orange-hot)" style={{ flexShrink: 0 }} />
+        <span style={{ flex: 1 }}>
+          <strong style={{ display: 'block', fontSize: 20, lineHeight: 1.2 }}>Quick check-in</strong>
+          <span className="muted" style={{ fontSize: 13.5 }}>Due today · about 30 seconds</span>
+        </span>
+        <ChevronDown size={20} color="var(--muted)" aria-hidden="true" />
+      </button>
+    )
+  }
+
   const lab = { fontSize: 11.5, color: 'var(--muted)', fontWeight: 700 }
   return (
     <div className="card" style={{ borderLeft: '3px solid var(--orange)', display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -92,7 +108,7 @@ export default function QuickCheckin({ profile }) {
       </div>
       <div style={{ display: 'flex', gap: 8 }}>
         <button className="btn" disabled={!any || busy} onClick={save} style={{ flex: 1 }}>{busy ? 'Saving…' : 'Done'}</button>
-        {doneToday && <button className="btn-ghost" onClick={() => setOpen(false)}>Cancel</button>}
+        <button className="btn-ghost" onClick={() => setOpen(false)}>{doneToday ? 'Cancel' : 'Close'}</button>
       </div>
     </div>
   )

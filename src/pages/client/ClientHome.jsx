@@ -2,8 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabase'
 import { useAuth } from '../../context/AuthContext'
-import { localDateStr } from '../../lib/weeks'
-import ClientDashboard from './ClientDashboard'
+import { EventBanner } from '../coach/PhasePlanner'
 import { RemindersPrompt } from '../ReminderSettings'
 import QuickCheckin from './QuickCheckin'
 import DailyRx from './DailyRx'
@@ -15,38 +14,18 @@ import SetupChecklist from './SetupChecklist'
 import WinsCard from './WinsCard'
 import CoachCommentsCard from './CoachCommentsCard'
 import ShowFuelCard from './ShowFuelCard'
-import { countedLogs } from '../../lib/foodlog'
 
-export default function ClientHome() {
+export default function ClientHome({ weekly = null }) {
   const [setupShown, setSetupShown] = useState(false)
   const { profile } = useAuth()
-  const [todayMacros, setTodayMacros] = useState({ p: 0, c: 0, f: 0 })
-  const [readiness, setReadiness] = useState(null)
-  const [readinessSaved, setReadinessSaved] = useState(false)
   const [milestonePrompt, setMilestonePrompt] = useState(null)
   const [testimonialText, setTestimonialText] = useState('')
   const [testimonialSent, setTestimonialSent] = useState(false)
   const [pendingForms, setPendingForms] = useState(0)
   const [pendingContracts, setPendingContracts] = useState(0)
-  const [hasFoodToday, setHasFoodToday] = useState(true)
-  const [hasStepsToday, setHasStepsToday] = useState(true)
 
   useEffect(() => {
     if (!profile) return
-    const today = localDateStr()
-    supabase.from('meal_logs').select('protein_g,carbs_g,fat_g,meal,logged_on')
-      .eq('client_id', profile.id).eq('logged_on', today)
-      .then(({ data }) => {
-        const t = countedLogs(data || []).reduce((a, m) => ({
-          p: a.p + m.protein_g, c: a.c + m.carbs_g, f: a.f + m.fat_g
-        }), { p: 0, c: 0, f: 0 })
-        setTodayMacros(t)
-        setHasFoodToday((data || []).length > 0)
-      })
-    supabase.from('daily_logs').select('steps').eq('client_id', profile.id).eq('log_date', today).maybeSingle()
-      .then(({ data }) => setHasStepsToday(data?.steps != null))
-    supabase.from('daily_logs').select('readiness').eq('client_id', profile.id).eq('log_date', localDateStr()).maybeSingle()
-      .then(({ data }) => setReadiness(data?.readiness ?? null))
     supabase.from('standalone_form_assignments').select('id', { count: 'exact', head: true })
       .eq('client_id', profile.id).eq('status', 'pending')
       .then(({ count }) => setPendingForms(count || 0))
@@ -88,17 +67,15 @@ export default function ClientHome() {
     setTimeout(() => { setMilestonePrompt(null); setTestimonialSent(false); setTestimonialText('') }, 1800)
   }
 
-  async function saveReadiness(val) {
-    setReadiness(val)
-    await supabase.from('daily_logs').upsert({ client_id: profile.id, log_date: localDateStr(), readiness: val }, { onConflict: 'client_id,log_date' })
-    setReadinessSaved(true); setTimeout(() => setReadinessSaved(false), 1500)
-  }
-
-
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-      <DailyRx profile={profile} />
+      <DailyRx profile={profile} weekly={weekly} />
+      <QuickCheckin profile={profile} />
 
+      {/* Below here only shows when something is waiting on them. The stat tiles,
+          to-do list, macro table, split and profile moved to Progress → My week
+          and Profile → My plan (Update 220). */}
+      {profile?.event_date && <EventBanner name={profile.event_name} date={profile.event_date} compact />}
       <AnnouncementBanner profile={profile} />
       <CoachCommentsCard profile={profile} />
       <OnboardingCard profile={profile} />
@@ -125,19 +102,6 @@ export default function ClientHome() {
         </div>
       )}
 
-      {(!hasFoodToday || !hasStepsToday) && (
-        <div className="card" style={{ borderLeft: '3px solid var(--orange)' }}>
-          <div style={{ fontSize: 13.5, fontWeight: 700, color: 'var(--orange-hot)' }}>
-            {!hasFoodToday && !hasStepsToday ? "Log today's food & steps" : !hasFoodToday ? "Log today's food" : "Log today's steps"}
-          </div>
-          <div className="muted" style={{ fontSize: 12, marginTop: 2 }}>Keeps your coach in the loop and your streak alive</div>
-          <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
-            {!hasFoodToday && <Link to="/app/nutrition" className="btn" style={{ display: 'inline-block', textDecoration: 'none', padding: '7px 14px', fontSize: 12 }}>Log food</Link>}
-            {!hasStepsToday && <Link to="/app/progress" className="btn" style={{ display: 'inline-block', textDecoration: 'none', padding: '7px 14px', fontSize: 12 }}>Log steps</Link>}
-          </div>
-        </div>
-      )}
-
       {(pendingContracts > 0 || pendingForms > 0) && (
         <div className="card" style={{ borderLeft: '3px solid var(--orange)', display: 'flex', flexDirection: 'column', gap: 8 }}>
           <div style={{ fontSize: 13.5, fontWeight: 700, color: 'var(--orange-hot)' }}>
@@ -152,51 +116,7 @@ export default function ClientHome() {
 
       {/* the check-in reminder is now pinned to the top of every screen (CheckinNag, Update 158) */}
 
-      <QuickCheckin profile={profile} />
-
       {!setupShown && <RemindersPrompt />}
-
-      {profile && <ClientDashboard profile={profile} />}
-
-      {/* clients on an adherence tier rate recovery in the quick check-in instead */}
-      {!profile?.adherence_tier && (
-      <div className="card">
-        <div className="eyebrow" style={{ fontSize: 10, marginBottom: 8 }}>How are you feeling today?</div>
-        <div style={{ display: 'flex', gap: 8 }}>
-          {[1,2,3,4,5].map(v => (
-            <button key={v} onClick={() => saveReadiness(v)}
-              style={{
-                flex: 1, padding: '10px 0', borderRadius: 8, fontSize: 15, fontWeight: 800,
-                background: readiness === v ? 'var(--orange)' : 'var(--steel)',
-                color: readiness === v ? '#fff' : 'var(--muted)',
-              }}>{v}</button>
-          ))}
-        </div>
-        <div className="muted" style={{ fontSize: 10.5, marginTop: 6, display: 'flex', justifyContent: 'space-between' }}>
-          <span>Rough</span><span>{readinessSaved ? 'Saved ✓' : 'Great'}</span>
-        </div>
-      </div>
-      )}
-
-      <div className="card">
-        <div className="eyebrow" style={{ marginBottom: 12 }}>Today's macros</div>
-        {[
-          ['Protein', todayMacros.p, profile?.protein_g],
-          ['Carbs', todayMacros.c, profile?.carbs_g],
-          ['Fat', todayMacros.f, profile?.fat_g],
-        ].map(([label, val, target]) => (
-          <div key={label} style={{ marginBottom: 12 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, fontWeight: 700, marginBottom: 5 }}>
-              <span>{label}</span>
-              <span className="muted">{val} / {target || 0} g</span>
-            </div>
-            <div className="bar-track">
-              <div className={`bar-fill${target && val > target ? ' over' : ''}`}
-                style={{ width: `${target ? Math.min(100, (val / target) * 100) : 0}%` }} />
-            </div>
-          </div>
-        ))}
-      </div>
     </div>
   )
 }

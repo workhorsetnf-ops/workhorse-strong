@@ -28,7 +28,7 @@ import { alternativesFor, applySwap, activeSwap, scopeForReason, SCOPES, REASONS
 import { applyGym, gymLabels, dayHasGymVersions, pickGym, logsForGym } from '../../lib/gyms'
 import { ROAD_KITS, isRoad, roadWorkout, roadOptions, roadPick, homeRows, swapForPlace, logsForRoad } from '../../lib/road'
 import { addDays as addDaysStr } from '../../lib/dashboard'
-import { Thermometer, Snowflake, X as XIcon, Check as CheckIcon, History as HistoryIcon, Play, MessageSquare } from 'lucide-react'
+import { Thermometer, Snowflake, X as XIcon, Check as CheckIcon, ChevronDown, History as HistoryIcon, Play, MessageSquare } from 'lucide-react'
 
 function roundTo5(n) { return Math.round(n / 5) * 5 }
 
@@ -189,6 +189,7 @@ const cellStyle = {
 }
 
 export default function ClientTraining() {
+  const location = useLocation()
   const { profile } = useAuth()
   const [program, setProgram] = useState(null)
   // form checks live on each exercise (Update 215); 1:1 clients only
@@ -201,6 +202,7 @@ export default function ClientTraining() {
   const [schedule, setSchedule] = useState(null) // whole program, for the calendar view
   const [dayMap, setDayMap] = useState(null) // client's own training days (Update 164)
   const [daysOpen, setDaysOpen] = useState(false)
+  const [menuOpen, setMenuOpen] = useState(() => !!location.state?.options)   // everything that isn't the workout itself (Update 220)
   const [calMode, setCalMode] = useState(false)
   const [calMonth, setCalMonth] = useState(() => { const d = new Date(); return { y: d.getFullYear(), m: d.getMonth() } })
   const [rotations, setRotations] = useState([])
@@ -209,7 +211,6 @@ export default function ClientTraining() {
   const [eventsReady, setEventsReady] = useState(false)
   const [days, setDays] = useState([])
   const [activeDay, setActiveDay] = useState(null)
-  const location = useLocation()
   const navigate = useNavigate()
   const autoOpened = useRef(false) // open today's (or the tapped) session once, on arrival
   const [movesReady, setMovesReady] = useState(false)
@@ -1507,9 +1508,8 @@ export default function ClientTraining() {
             <div className="eyebrow" style={cardioDay ? { color: CONDITIONING_COLOR } : undefined}>
               {cardioDay ? 'Conditioning · ' : ''}Week {week}{totalSets ? ` · ${exercises.length} ${cardioDay ? 'piece' : 'exercise'}${exercises.length === 1 ? '' : 's'} · ${totalSets} ${cardioDay ? 'rounds' : 'sets'}` : ''}
             </div>
-            <h2 style={{ fontSize: 34, lineHeight: 1, marginTop: 4, textTransform: 'uppercase' }}>{activeDay.day_label}</h2>
+            <h2 style={{ fontSize: 34, lineHeight: 1.05, marginTop: 4, textTransform: 'uppercase', overflowWrap: 'anywhere' }}>{String(activeDay.day_label || '').replace(/\//g, '/\u200b')}</h2>
           </div>
-          {renderMovePanel()}
           {activeDay.warmup && (
             <div style={{ ...RX_BLOCK, cursor: 'pointer' }} role="button" tabIndex={0} onClick={e => { if (e.target.tagName !== 'A') goStep(0) }}>
               <div style={RX_HEAD}><Thermometer size={16} /> WARMUP</div>
@@ -1562,9 +1562,6 @@ export default function ClientTraining() {
           <button className="btn" style={{ height: 56, fontSize: 17, marginTop: 4 }}
             onClick={() => goStep(anyDone && firstOpen >= 0 ? firstOpen : 0)}>
             {anyDone ? (cardioDay ? 'Continue session' : 'Continue workout') : (cardioDay ? 'Start session' : 'Start workout')}
-          </button>
-          <button type="button" className="btn-ghost" style={{ padding: '8px 12px', fontSize: 12.5, alignSelf: 'center' }} onClick={() => setViewMode('list')}>
-            Show everything on one page instead
           </button>
         </div>
       )
@@ -1911,35 +1908,29 @@ export default function ClientTraining() {
         <TrainingDays programId={program.id} initialMap={dayMap} onClose={() => setDaysOpen(false)}
           onSaved={m => { setDayMap(m); setSchedule(sc => (sc ? { ...sc, assignment: { ...sc.assignment, day_map: m } } : sc)) }} />
       )}
-      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-        <button className={calMode ? 'btn' : 'btn-ghost'} style={{ padding: '10px 14px', fontSize: 13 }}
-          onClick={() => setCalMode(!calMode)}>📅</button>
-        {canRoad && !calMode && (
-          <button className={onRoad ? 'btn' : 'btn-ghost'} style={{ padding: '10px 14px', fontSize: 12.5 }} aria-pressed={onRoad}
-            onClick={() => chooseGym(onRoad ? homeGym : 'road')} title="On the road? Turn this workout into one you can do in a hotel">✈️ Road</button>
-        )}
-        <button className={daysOpen ? 'btn' : 'btn-ghost'} style={{ padding: '10px 14px', fontSize: 12.5 }}
-          onClick={() => setDaysOpen(!daysOpen)} title="Pick which days you train">🗓 My days</button>
-        <button className="btn-ghost" style={{ padding: '10px 14px', fontSize: 12.5 }}
-          onClick={() => { setCalMode(true) }} title="Go back into a past workout and fix what you logged">✎ Fix a past workout</button>
-        {activeDay && !calMode && (
-          <button className="btn-ghost" style={{ padding: '10px 14px', fontSize: 12.5 }}
-            onClick={() => setViewMode(viewMode === 'focus' ? 'list' : 'focus')}
-            title={viewMode === 'focus' ? 'Show the whole workout on one page' : 'One exercise at a time'}>
-            {viewMode === 'focus' ? '☰ List' : '▣ Focus'}
-          </button>
-        )}
+      <div style={{ display: 'flex', gap: 8 }}>
+        {calMode && <button type="button" className="btn" style={{ flex: 1 }} onClick={() => setCalMode(false)}>Back to workout</button>}
+        <button type="button" className="btn-ghost" aria-expanded={menuOpen} onClick={() => setMenuOpen(!menuOpen)}
+          style={{ flex: 1, minHeight: 50, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+          Workout options <ChevronDown size={18} aria-hidden="true" style={{ transform: menuOpen ? 'rotate(180deg)' : 'none' }} />
+        </button>
+      </div>
+      {menuOpen && (
+        <div className="card" style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 10 }}>
+          {!calMode && days.length > 0 && <>
+            <strong style={{ fontSize: 15 }}>This week’s sessions</strong>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
         {!calMode && byThisWeek(days.filter(d => (d.track || 'exercise') === 'exercise' && dayShowsInWeek(d, rotations, week))).map(d => (
           <button key={d.id} className={activeDay?.id === d.id ? 'btn' : 'btn-ghost'}
             style={{ padding: '10px 16px', fontSize: 13 }}
-            onClick={() => setActiveDay(d)}>{d.day_label}{sessionDateThisWeek(d) && <span style={{ opacity: 0.75, fontWeight: 600 }}> · {weekdayShort(sessionDateThisWeek(d))}</span>}</button>
+            onClick={() => { setActiveDay(d); setMenuOpen(false) }}>{d.day_label}{sessionDateThisWeek(d) && <span style={{ opacity: 0.75, fontWeight: 600 }}> · {weekdayShort(sessionDateThisWeek(d))}</span>}</button>
         ))}
         {!calMode && byThisWeek(days.filter(d => d.track === 'conditioning' && dayShowsInWeek(d, rotations, week))).map(d => {
           const on = sessionDateThisWeek(d)
           return (
             <button key={d.id} className={activeDay?.id === d.id ? 'btn' : 'btn-ghost'}
               style={{ padding: '10px 16px', fontSize: 13, borderColor: activeDay?.id === d.id ? undefined : CONDITIONING_COLOR, color: activeDay?.id === d.id ? undefined : CONDITIONING_COLOR }}
-              onClick={() => setActiveDay(d)}>
+              onClick={() => { setActiveDay(d); setMenuOpen(false) }}>
               {d.day_label}{on && <span style={{ opacity: 0.75, fontWeight: 600 }}> · {weekdayShort(on)}</span>}
             </button>
           )
@@ -1947,9 +1938,25 @@ export default function ClientTraining() {
         {!calMode && days.filter(d => (d.track || 'exercise') === 'lifestyle' && dayShowsInWeek(d, rotations, week)).map(d => (
           <button key={d.id} className={activeDay?.id === d.id ? 'btn' : 'btn-ghost'}
             style={{ padding: '10px 16px', fontSize: 13, borderColor: activeDay?.id === d.id ? undefined : LIFESTYLE_COLOR, color: activeDay?.id === d.id ? undefined : LIFESTYLE_COLOR }}
-            onClick={() => setActiveDay(d)}>{d.day_label}</button>
+            onClick={() => { setActiveDay(d); setMenuOpen(false) }}>{d.day_label}</button>
         ))}
-      </div>
+            </div>
+          </>}
+          {!calMode && renderMovePanel()}
+          {[
+            canRoad && !calMode && ['✈️ Road', onRoad ? 'Back to my normal workout' : 'Turn this into a hotel-gym workout', () => chooseGym(onRoad ? homeGym : 'road')],
+            ['📅 Calendar', 'See the whole month', () => setCalMode(true)],
+            ['✎ Fix a past workout', 'Change something you already logged', () => setCalMode(true)],
+            program && ['🗓 My days', 'Pick which days you train', () => setDaysOpen(true)],
+            activeDay && !calMode && [viewMode === 'focus' ? '☰ List' : '▣ Focus', viewMode === 'focus' ? 'Whole workout on one page' : 'One exercise at a time', () => setViewMode(viewMode === 'focus' ? 'list' : 'focus')],
+          ].filter(Boolean).map(([label, sub, go]) => (
+            <button key={label} type="button" className="btn-ghost" onClick={() => { go(); setMenuOpen(false) }} style={{ textAlign: 'left', padding: '12px 14px' }}>
+              <span style={{ display: 'block', fontSize: 16 }}>{label}</span>
+              <span className="muted" style={{ fontSize: 13 }}>{sub}</span>
+            </button>
+          ))}
+        </div>
+      )}
       {(() => {
         const adv = eventAdvice(events, localDateStr(), addDaysStr)
         if (!adv) return null
@@ -2062,8 +2069,6 @@ export default function ClientTraining() {
           </div>
         )
       })()}
-
-      {!calMode && activeDay && showList && renderMovePanel()}
 
       {!calMode && activeDay && (showList || screen === 'overview') && (activeDay.notes || activeDay.video_note || (showList && activeDay.warmup)) && (
         <div className="card">
