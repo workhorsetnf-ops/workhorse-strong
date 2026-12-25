@@ -43,7 +43,7 @@ function world(extra = {}) {
     program_blocks: [{ id: 'b1', program_id: 'p1', name: 'Block 1', weeks: 4, position: 0 }],
     program_days: [
       { id: 'd1', block_id: 'b1', day_number: wd, day_label: 'First Workout', position: 0, track: 'exercise',
-        warmup: '5 min airbike', cooldown: '5 minutes belly breathing' },
+        notes: 'Shift in exercise selection', warmup: '5 min airbike', cooldown: '5 minutes belly breathing' },
       ...(wd > 1 ? [{ id: 'd0', block_id: 'b1', day_number: wd - 1, day_label: 'Yesterday Lift', position: 0, track: 'exercise' }] : []),
     ],
     program_exercises: [
@@ -81,7 +81,7 @@ test('Home: greeting, week strip, and the whole session laid out', async () => {
   if (wd > 1) expect(tabs[wd - 2].dataset.status).toBe('missed')
   expect(el.textContent).not.toContain('START WORKOUT')
   await openCard(el, 'First Workout')
-  for (const t of ['First Workout', 'START WORKOUT', 'WARMUP', '5 min airbike', 'Weighted Pull-Up', '4 × 4-6 @ RIR 2 · rest 1 min', 'Front Squat', '10 burpees', 'COOLDOWN', 'belly breathing']) expect(el.textContent).toContain(t)
+  for (const t of ['First Workout', 'START WORKOUT', 'COACH NOTES', 'Shift in exercise selection', 'WARMUP', '5 min airbike', 'Weighted Pull-Up', '4 × 4-6 @ RIR 2 · rest 1 min', 'Front Squat', '10 burpees', 'COOLDOWN', 'belly breathing']) expect(el.textContent).toContain(t)
   // the A1→A2 connector line is drawn, B stands alone
   expect(el.querySelectorAll('span[aria-hidden="true"]').length).toBeGreaterThanOrEqual(1)
 })
@@ -138,8 +138,18 @@ test('START WORKOUT opens step 1 with Missed / Completed / Comments', async () =
   expect(missed[1].getAttribute('aria-pressed')).toBe('true')
 
   // comments open right under the button
-  await act(async () => btn(el, 'Comments (0) · A1').click()); await tick()
+  await act(async () => btn(el, 'Comments (0)').click()); await tick()
   expect(el.textContent).toContain('No notes on this exercise yet.')
+  // Update 223: one button for the superset, tabs inside pick the exercise
+  expect([...el.querySelectorAll('button')].filter(b => b.textContent.includes('Comments ('))).toHaveLength(1)
+  expect([...el.querySelectorAll('[role="tab"]')].map(b => b.textContent)).toEqual(['A1', 'A2'])
+  await act(async () => el.querySelectorAll('[role="tab"]')[1].click()); await tick()
+  expect(el.querySelectorAll('[role="tab"]')[1].getAttribute('aria-selected')).toBe('true')
+  // the line joins A1 to A2, and the coaching detail is one tap away, not gone
+  expect(el.querySelectorAll('[data-superset-line]')).toHaveLength(1)
+  expect(el.querySelectorAll('[data-today]')).toHaveLength(2)
+  expect(el.querySelector('[data-today]').textContent).toContain('What\'s RIR?')
+  expect(el.textContent).toContain('⇄ Swap')
 
   // EXIT -> overview shows A1 done, A2 missed, warmup + cooldown blocks
   await act(async () => btn(el, 'EXIT').click()); await tick()

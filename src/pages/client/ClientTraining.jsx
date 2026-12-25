@@ -42,9 +42,10 @@ const isNumbered = l => /^[A-Z]+\d+$/.test(l || '')
 const GROUP_COLORS = ['#FF5500', '#7C5CBF', '#3E8E7E', '#B0533E', '#4A6FA5', '#8E6E3E']
 
 // CoachRx-style blocks (Update 189)
-const RX_BLOCK = { background: 'rgba(255,85,0,0.07)', border: '1px solid rgba(255,85,0,0.22)', borderRadius: 14, padding: '14px 16px' }
-const RX_LINK = { display: 'inline-flex', alignItems: 'center', gap: 6, background: 'none', border: 'none', padding: 0, color: 'var(--orange-hot)', fontSize: 16, fontWeight: 600, cursor: 'pointer' }
-const RX_PILL = { flex: 1, height: 48, borderRadius: 10, border: '1px solid', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, fontSize: 16, fontWeight: 800, letterSpacing: '.04em', cursor: 'pointer' }
+export const RX_BROWN = '#3D1800'   // Workhorse orange, turned right down
+const RX_BLOCK = { background: RX_BROWN, border: 'none', borderRadius: 12, padding: '16px 16px' }
+const RX_LINK = { display: 'inline-flex', alignItems: 'center', gap: 5, background: 'none', border: 'none', padding: 0, color: 'var(--orange-hot)', fontSize: 15, fontWeight: 600, cursor: 'pointer' }
+const RX_PILL = { minHeight: 46, padding: '0 14px', borderRadius: 8, border: 'none', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, fontSize: 15, fontWeight: 700, letterSpacing: '.03em', cursor: 'pointer' }
 const RX_HEAD = { display: 'flex', alignItems: 'center', gap: 6, fontWeight: 800, letterSpacing: '.06em', fontSize: 13.5, marginBottom: 6 }
 function LetterBadge({ l, size = 40 }) {
   return <span style={{ width: size, height: size, flexShrink: 0, borderRadius: '50%', border: '2px solid var(--orange-hot)', background: 'var(--black)', display: 'grid', placeItems: 'center', fontWeight: 800, fontSize: size > 44 ? 17 : 14 }}>{l || '•'}</span>
@@ -165,7 +166,7 @@ export function fmtClock(s) {
   return `${m}:${r < 10 ? '0' : ''}${r}`
 }
 
-const GRID_COLS_BIG ='34px minmax(0, 1fr) 70px 58px 50px 46px'
+const GRID_COLS_BIG ='32px minmax(0, 1fr) 58px 46px 42px 42px'
 // conditioning pieces log one number per round (time or distance), no load or RIR
 const GRID_COLS_CARDIO = '34px minmax(0, 1fr) 96px 42px'
 const GRID_COLS_CARDIO_BIG = '34px minmax(0, 1fr) 110px 46px'
@@ -180,8 +181,8 @@ export function workNumber(work, unit) {
   return m ? String(Math.round(+m[1])) : ''
 }
 const cellStyleBig = {
-  width: '100%', height: 50, boxSizing: 'border-box', padding: '0 4px', borderRadius: 11,
-  fontSize: 18, fontWeight: 700, textAlign: 'center', fontVariantNumeric: 'tabular-nums',
+  width: '100%', height: 50, boxSizing: 'border-box', padding: '0 2px', borderRadius: 11,
+  fontSize: 17, fontWeight: 700, textAlign: 'center', fontVariantNumeric: 'tabular-nums',
 }
 const cellStyle = {
   width: '100%', height: 42, boxSizing: 'border-box', padding: '0 4px', borderRadius: 9,
@@ -683,6 +684,21 @@ export default function ClientTraining() {
           </details>
         )}
       </div>
+    )
+  }
+
+  // One line on what to do today, with the full guide a tap away (Update 223).
+  function todayLine(ex) {
+    if (ex.kind === 'conditioning') return null
+    const g = guideFor(ex)
+    const box = effortBox(ex)
+    if (!g && !box) return null
+    const headline = g?.call?.title || (g?.change?.changed ? g.change.headline : '') || 'What to aim for today'
+    return (
+      <details data-today style={{ background: RX_BROWN, borderRadius: 10, padding: '11px 14px' }}>
+        <summary style={{ fontSize: 15, fontWeight: 700, cursor: 'pointer' }}>{headline}</summary>
+        <div style={{ marginTop: 8 }}>{box}{progressNote(ex)}</div>
+      </details>
     )
   }
 
@@ -1369,8 +1385,8 @@ export default function ClientTraining() {
                       {t.reps != null && t.reps !== '' && <span className="muted" style={{ fontSize: 10.5 }}>{dash(t.reps)}</span>}
                       {t.target != null && t.target !== '' && ex.progression_type !== 'percent' && <span style={{ fontSize: 10, fontWeight: 800, color: 'var(--orange-hot)', whiteSpace: 'nowrap' }}>{effortHead} {dash(t.target)}</span>}
                     </div>
-                    <div className="muted" style={{ fontSize: 13, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                      {prev ? `${prev.weight || '–'} × ${prev.reps || '–'}` : '—'}
+                    <div className="muted" style={{ fontSize: 13, fontVariantNumeric: 'tabular-nums', lineHeight: 1.3, whiteSpace: big ? 'normal' : 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                      {prev ? `${prev.weight || '–'} ×${big ? '\u00a0' : ' '}${prev.reps || '–'}` : '—'}
                       {isSaving && <div style={{ fontSize: 10 }}>Saving…</div>}
                       {!isSaving && pendingSets.has(key) && <div title="Saved on your phone. Sends when you have signal." style={{ fontSize: 10, fontWeight: 800, color: 'var(--orange-hot)' }}>Not sent yet</div>}
                       {!isSaving && prSets[key] && <div title={prSets[key]} style={{ fontSize: 10.5, fontWeight: 900, color: 'var(--orange-hot)' }}>🏆 PR</div>}
@@ -1380,7 +1396,7 @@ export default function ClientTraining() {
                     <input inputMode="decimal" aria-label={`${label} ${effortHead}`} {...cell('rir')} />
                     <button type="button" onClick={() => toggleDone(ex, i)}
                       aria-label={`${isDone ? 'Unmark' : 'Mark'} ${label} done`} aria-pressed={isDone}
-                      style={{ width: big ? 46 : 42, height: big ? 46 : 42, padding: 0, borderRadius: 23, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 18, fontWeight: 900, cursor: 'pointer',
+                      style={{ width: 42, height: 42, padding: 0, borderRadius: 23, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 18, fontWeight: 900, cursor: 'pointer',
                         background: isDone ? 'var(--orange)' : 'transparent', color: isDone ? '#140A02' : 'var(--muted)',
                         border: isDone ? '1px solid var(--orange)' : '1.5px solid #3A3A40' }}>
                       ✓
@@ -1538,7 +1554,7 @@ export default function ClientTraining() {
                     {ex.icon_url && <img className="thumb" src={ex.icon_url} alt="" style={{ width: 40, height: 40, borderRadius: 8, objectFit: 'cover', flexShrink: 0 }} />}
                     <span style={{ flex: 1, minWidth: 0, paddingTop: 2 }}>
                       <strong style={{ display: 'block', fontSize: 16 }}>{ex.name}</strong>
-                      <span className="muted" style={{ fontSize: 13.5, whiteSpace: ex.kind === 'conditioning' ? 'pre-wrap' : undefined }}>{ex.kind === 'conditioning' ? (ex.description || 'Conditioning') : targetText(ex)}</span>
+                      <span style={{ fontSize: 14.5, whiteSpace: ex.kind === 'conditioning' ? 'pre-wrap' : undefined }}>{ex.kind === 'conditioning' ? (ex.description || 'Conditioning') : targetText(ex)}</span>
                     </span>
                     <span style={{ flexShrink: 0, minWidth: 44, height: 28, padding: '0 9px', borderRadius: 14, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 12, fontWeight: 800,
                       background: full ? 'var(--orange)' : skip ? 'rgba(214,69,69,0.16)' : c.done ? 'rgba(255,85,0,0.14)' : 'var(--steel)', color: full ? '#140A02' : skip ? 'var(--red)' : c.done ? 'var(--orange-hot)' : 'var(--muted)' }}>
@@ -1666,7 +1682,7 @@ export default function ClientTraining() {
         }}
         style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
 
-        <div style={{ position: 'sticky', top: 0, zIndex: 5, background: 'rgba(11,11,12,0.94)', backdropFilter: 'blur(6px)', padding: '8px 0', display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <div style={{ position: 'sticky', top: 0, zIndex: 5, background: 'rgba(24,9,0,0.95)', backdropFilter: 'blur(6px)', margin: '-8px -17px 0', padding: '8px 17px', display: 'flex', flexDirection: 'column', gap: 10 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
             <div aria-hidden="true" style={{ flex: 1, display: 'flex', gap: 6 }}>
               {steps.map((_, i) => (
@@ -1727,78 +1743,80 @@ export default function ClientTraining() {
           </span>
         )}
 
-        {st.items.map(ex => ex.kind === 'conditioning' ? renderCard(ex, false) : (
-          <div key={ex.id} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-            <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}>
-              <LetterBadge l={ex.letter} size={52} />
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <h2 style={{ fontSize: 28, lineHeight: 1, textTransform: 'uppercase' }}>
-                  {ex.name}
-                </h2>
-                <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginTop: 4 }}>{swappedNote(ex)}{swapButton(ex)}</div>
-                <div style={{ color: 'var(--orange-hot)', fontSize: 13, fontWeight: 700, marginTop: 4 }}>{targetText(ex)}</div>
-                {effortBox(ex)}
-                {progressNote(ex)}
-              </div>
-              {ex.icon_url && <img className="thumb" src={ex.icon_url} alt="" style={{ width: 52, height: 52, borderRadius: 8, objectFit: 'cover', flexShrink: 0 }} />}
-            </div>
-
-            <div style={{ display: 'flex', gap: 22, flexWrap: 'wrap', alignItems: 'center', paddingLeft: 2 }}>
-              <button type="button" aria-expanded={!!histOpen[ex.id]} disabled={!history[ex.id]?.length}
-                onClick={() => setHistOpen(h => ({ ...h, [ex.id]: !h[ex.id] }))}
-                style={{ ...RX_LINK, opacity: history[ex.id]?.length ? 1 : 0.45 }}><HistoryIcon size={18} /> History</button>
-              {ex.video_url
-                ? <a href={ex.video_url} target="_blank" rel="noreferrer" style={{ ...RX_LINK, textDecoration: 'none' }}><Play size={16} fill="currentColor" /> Demo</a>
-                : <span style={{ ...RX_LINK, opacity: 0.45, cursor: 'default' }}><Play size={16} /> No demo</span>}
-              <button type="button" onClick={() => setFlagging(flagging === ex.id ? null : ex.id)} title="Flag pain or discomfort"
-                style={{ ...RX_LINK, color: flaggedIds.has(ex.id) ? 'var(--red)' : 'var(--muted)' }}>⚠️ Pain</button>
-            </div>
-
-            {renderExtras(ex, { noComments: true })}
-            {ex.progression_type === 'percent' && !maxes[(ex.based_on_lift || ex.name).toLowerCase()] && (
-              <p className="muted" style={{ fontSize: 12.5 }}>No max on file for {ex.based_on_lift || ex.name} — ask your coach to set it.</p>
-            )}
-            {ex.notes && <p className="muted" style={{ fontSize: 12.5 }}>{ex.notes}</p>}
-
-            {histOpen[ex.id] && (
-              <div className="card" style={{ padding: '10px 12px', display: 'flex', flexDirection: 'column', gap: 6 }}>
-                {(history[ex.id] || []).map(h => (
-                  <div key={h.date} style={{ display: 'flex', justifyContent: 'space-between', gap: 10, fontSize: 12.5 }}>
-                    <span className="muted">{new Date(h.date + 'T00:00:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</span>
-                    <span style={{ fontVariantNumeric: 'tabular-nums', textAlign: 'right' }}>
-                      {Object.keys(h.sets).sort((a, b) => a - b).map(n => `${h.sets[n].weight || '–'}×${h.sets[n].reps || '–'}`).join(' · ')}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            )}
-
-            {renderFormCheck(ex)}
-
-            {renderSetGrid(ex, true)}
-
-            {(() => {
-              const c = exDoneCount(ex)
-              const full = c.total > 0 && c.done >= c.total
-              const skip = missed.has(ex.id) && !full
-              return (
-                <>
-                <div style={{ display: 'flex', gap: 12 }}>
-                  <button type="button" aria-pressed={skip} onClick={() => toggleMissed(ex)}
-                    style={{ ...RX_PILL, color: 'var(--red)', borderColor: skip ? 'var(--red)' : 'var(--line)', background: skip ? 'rgba(214,69,69,0.16)' : 'var(--coal)' }}>
-                    MISSED <XIcon size={18} />
-                  </button>
-                  <button type="button" aria-pressed={full} onClick={() => completeAll(ex)}
-                    style={{ ...RX_PILL, color: full ? '#06140B' : 'var(--green)', borderColor: full ? 'var(--green)' : 'var(--line)', background: full ? 'var(--green)' : 'var(--coal)' }}>
-                    COMPLETED <CheckIcon size={18} />
-                  </button>
+        {/* CoachRx-style (Update 223): letter on the left, a line running down through
+            the superset, and the coaching detail one tap away under the target. */}
+        {st.items.length > 0 && <div>{st.items.map((ex, xi) => ex.kind === 'conditioning' ? <div key={ex.id} style={{ marginBottom: 18 }}>{renderCard(ex, false)}</div> : (
+          <div key={ex.id} style={{ display: 'flex', gap: 12, position: 'relative', paddingBottom: xi < st.items.length - 1 ? 34 : 4 }}>
+            {st.grouped && xi < st.items.length - 1 && <span aria-hidden="true" data-superset-line style={{ position: 'absolute', left: 18, top: 38, bottom: 0, width: 2, background: 'var(--orange-hot)' }} />}
+            <LetterBadge l={ex.letter} size={38} />
+            <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 12 }}>
+              <div style={{ display: 'flex', gap: 10, alignItems: 'flex-start' }}>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <h2 style={{ fontFamily: 'inherit', fontWeight: 800, fontSize: 23, lineHeight: 1.15, textTransform: 'none', letterSpacing: 0, paddingTop: 5, overflowWrap: 'anywhere' }}>{ex.name}</h2>
+                  {swappedNote(ex)}
                 </div>
-                {needNumbers.has(ex.id) && !full && <p style={{ fontSize: 13, color: 'var(--orange-hot)', margin: 0 }}>Add your weight and reps for each set, then tap Completed.</p>}
-              </>
-              )
-            })()}
+                {ex.icon_url && <img className="thumb" src={ex.icon_url} alt="" style={{ width: 44, height: 44, borderRadius: 8, objectFit: 'cover', flexShrink: 0 }} />}
+              </div>
+
+              <div style={{ display: 'flex', gap: '10px 14px', flexWrap: 'wrap', alignItems: 'center' }}>
+                <button type="button" aria-expanded={!!histOpen[ex.id]} disabled={!history[ex.id]?.length}
+                  onClick={() => setHistOpen(h => ({ ...h, [ex.id]: !h[ex.id] }))}
+                  style={{ ...RX_LINK, opacity: history[ex.id]?.length ? 1 : 0.45 }}><HistoryIcon size={18} /> History</button>
+                {ex.video_url
+                  ? <a href={ex.video_url} target="_blank" rel="noreferrer" style={{ ...RX_LINK, textDecoration: 'none' }}><Play size={16} /> Demo</a>
+                  : <span style={{ ...RX_LINK, opacity: 0.45, cursor: 'default' }}><Play size={16} /> No demo</span>}
+                <button type="button" onClick={() => openSwap(ex)} title="Swap this exercise" style={RX_LINK}>⇄ Swap</button>
+                <button type="button" onClick={() => setFlagging(flagging === ex.id ? null : ex.id)} title="Flag pain or discomfort"
+                  style={{ ...RX_LINK, color: flaggedIds.has(ex.id) ? 'var(--red)' : 'var(--muted)' }}>⚠️ Pain</button>
+              </div>
+
+              {histOpen[ex.id] && (
+                <div className="card" style={{ padding: '10px 12px', display: 'flex', flexDirection: 'column', gap: 6 }}>
+                  {(history[ex.id] || []).map(h => (
+                    <div key={h.date} style={{ display: 'flex', justifyContent: 'space-between', gap: 10, fontSize: 13 }}>
+                      <span className="muted">{new Date(h.date + 'T00:00:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</span>
+                      <span style={{ fontVariantNumeric: 'tabular-nums', textAlign: 'right' }}>
+                        {Object.keys(h.sets).sort((a, b) => a - b).map(n => `${h.sets[n].weight || '–'}×${h.sets[n].reps || '–'}`).join(' · ')}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {renderExtras(ex, { noComments: true })}
+              <div style={{ fontSize: 17, lineHeight: 1.4 }}>{targetText(ex)}</div>
+              {todayLine(ex)}
+              {ex.progression_type === 'percent' && !maxes[(ex.based_on_lift || ex.name).toLowerCase()] && (
+                <p className="muted" style={{ fontSize: 13 }}>No max on file for {ex.based_on_lift || ex.name}. Ask your coach to set it.</p>
+              )}
+              {ex.notes && <p style={{ fontSize: 14.5, lineHeight: 1.45, whiteSpace: 'pre-wrap', borderLeft: '2px solid var(--orange)', paddingLeft: 10 }}>{ex.notes}</p>}
+
+              {renderSetGrid(ex, true)}
+              {renderFormCheck(ex)}
+
+              {(() => {
+                const c = exDoneCount(ex)
+                const full = c.total > 0 && c.done >= c.total
+                const skip = missed.has(ex.id) && !full
+                return (
+                  <>
+                  <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+                    <button type="button" aria-pressed={skip} onClick={() => toggleMissed(ex)}
+                      style={{ ...RX_PILL, color: 'var(--red)', background: skip ? 'rgba(214,69,69,0.22)' : 'var(--steel)' }}>
+                      MISSED <XIcon size={17} />
+                    </button>
+                    <button type="button" aria-pressed={full} onClick={() => completeAll(ex)}
+                      style={{ ...RX_PILL, color: full ? '#06140B' : 'var(--green)', background: full ? 'var(--green)' : 'var(--steel)' }}>
+                      COMPLETED <CheckIcon size={17} />
+                    </button>
+                  </div>
+                  {needNumbers.has(ex.id) && !full && <p style={{ fontSize: 13.5, color: 'var(--orange-hot)', margin: 0 }}>Add your weight and reps for each set, then tap Completed.</p>}
+                  </>
+                )
+              })()}
+            </div>
           </div>
-        ))}
+        ))}</div>}
 
         <div style={{ display: 'flex', gap: 10, marginTop: 4 }}>
           <button type="button" className="btn-ghost" aria-label="Previous exercise" disabled={step === 0} onClick={() => goStep(step - 1)}
@@ -1808,13 +1826,30 @@ export default function ClientTraining() {
           </button>
         </div>
 
-        {st.items.filter(e => e.kind !== 'conditioning').map(ex => (
-          <button key={'c' + ex.id} type="button" className="btn" aria-expanded={openComments === ex.id} onClick={() => openExerciseComments(ex.id)}
-            style={{ height: 52, fontSize: 16, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10, background: '#43B5E8', borderColor: '#43B5E8', color: '#06121B' }}>
-            <MessageSquare size={18} /> Comments ({commentCounts[ex.id] || 0}){st.items.length > 1 ? ` · ${ex.letter || ex.name}` : ''}
-          </button>
-        ))}
-        {st.items.map(ex => <div key={'p' + ex.id}>{renderComments(ex)}</div>)}
+        {/* one Comments button per screen; a superset picks which exercise inside it */}
+        {(() => {
+          const lifts = st.items.filter(e => e.kind !== 'conditioning')
+          if (!lifts.length) return null
+          const openHere = lifts.find(e => e.id === openComments)
+          const total = lifts.reduce((n, e) => n + (commentCounts[e.id] || 0), 0)
+          return (
+            <div>
+              <button type="button" aria-expanded={!!openHere} onClick={() => openExerciseComments((openHere || lifts[0]).id)}
+                style={{ width: '100%', height: 54, borderRadius: 8, fontSize: 17, fontWeight: 800, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10, background: RX_BROWN, color: 'var(--white)' }}>
+                <MessageSquare size={18} /> Comments ({total})
+              </button>
+              {openHere && lifts.length > 1 && (
+                <div role="tablist" aria-label="Which exercise" style={{ display: 'flex', gap: 6, marginTop: 10, flexWrap: 'wrap' }}>
+                  {lifts.map(e => (
+                    <button key={e.id} type="button" role="tab" aria-selected={e.id === openComments} onClick={() => { if (e.id !== openComments) openExerciseComments(e.id) }}
+                      className={e.id === openComments ? 'btn' : 'btn-ghost'} style={{ padding: '9px 14px', fontSize: 14 }}>{e.letter || e.name}{commentCounts[e.id] ? ` (${commentCounts[e.id]})` : ''}</button>
+                  ))}
+                </div>
+              )}
+              {openHere && renderComments(openHere)}
+            </div>
+          )
+        })()}
       </div>
     )
   }
@@ -2069,7 +2104,8 @@ export default function ClientTraining() {
       })()}
 
       {!calMode && activeDay && (showList || screen === 'overview') && (activeDay.notes || activeDay.video_note || (showList && activeDay.warmup)) && (
-        <div className="card">
+        <div className="card" style={{ ...RX_BLOCK, boxShadow: 'none' }}>
+          <div style={RX_HEAD}>COACH NOTES</div>
           {activeDay.notes && <p style={{ fontSize: 13.5, lineHeight: 1.5, whiteSpace: 'pre-wrap' }}>{activeDay.notes}</p>}
           {activeDay.video_note && (loomEmbed(activeDay.video_note)
             ? <iframe src={loomEmbed(activeDay.video_note)} style={{ width: '100%', height: 210, border: 'none', borderRadius: 8, marginTop: activeDay.notes ? 8 : 0 }} allowFullScreen title="Coach video note" />

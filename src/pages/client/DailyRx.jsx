@@ -241,7 +241,7 @@ function Letter({ l, color = 'var(--orange-hot)' }) {
   return <span style={{ width: 40, height: 40, flexShrink: 0, borderRadius: '50%', border: `2px solid ${color}`, background: 'var(--black)', display: 'grid', placeItems: 'center', fontWeight: 800, fontSize: 14 }}>{l || '•'}</span>
 }
 
-const blockCard = { background: 'rgba(255,85,0,0.07)', border: '1px solid rgba(255,85,0,0.22)', borderRadius: 14, padding: '14px 16px' }
+const blockCard = { background: '#3D1800', borderRadius: 12, padding: '16px 16px' }   // same as RX_BROWN in ClientTraining
 
 function SessionRx({ s, exercises, done, canStart, onStart, onOpen, time }) {
   const cond = s.track === 'conditioning'
@@ -255,6 +255,14 @@ function SessionRx({ s, exercises, done, canStart, onStart, onOpen, time }) {
         </button>
       )}
       <button type="button" className="btn-ghost" onClick={onOpen}>{canStart ? 'Move, travel & other options' : 'Preview or move this workout'}</button>
+
+      {(s.notes || s.video_note) && (
+        <div style={blockCard}>
+          <div style={{ fontWeight: 800, letterSpacing: '.06em', fontSize: 13.5, marginBottom: 6 }}>COACH NOTES</div>
+          {s.notes && <p style={{ fontSize: 15.5, lineHeight: 1.45, whiteSpace: 'pre-wrap' }}>{s.notes}</p>}
+          {s.video_note && <a href={s.video_note} target="_blank" rel="noreferrer" style={{ display: 'inline-block', fontWeight: 800, fontSize: 15, marginTop: s.notes ? 8 : 0 }}>▶ Watch coach’s video note</a>}
+        </div>
+      )}
 
       {s.warmup && (
         <div style={blockCard}>
@@ -275,7 +283,7 @@ function SessionRx({ s, exercises, done, canStart, onStart, onOpen, time }) {
                 <strong style={{ display: 'block', fontSize: 16 }}>{ex.name}</strong>
                 {ex.kind === 'conditioning'
                   ? <p style={{ fontSize: 14, lineHeight: 1.45, marginTop: 3, whiteSpace: 'pre-wrap' }}>{ex.description || ex.notes || ''}</p>
-                  : <div className="muted" style={{ fontSize: 14, marginTop: 3 }}>{rxLine(ex, s.wk)}</div>}
+                  : <div style={{ fontSize: 15, marginTop: 4 }}>{rxLine(ex, s.wk)}</div>}
               </div>
             </div>
           ))}
