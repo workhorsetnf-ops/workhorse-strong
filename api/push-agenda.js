@@ -8,7 +8,7 @@
 // Env: CRON_SECRET (sent automatically by Vercel Cron). Times use the timezone
 // on the Calls page settings, falling back to COACH_TIMEZONE / America/New_York.
 import { admin, sendToUsers } from './_push.js'
-import { buildAgenda, dueReminders, morningDigest, localDateIn, dueGroupCallReminders } from '../src/lib/agenda.js'
+import { buildAgenda, dueReminders, morningDigest, localDateIn, loadDone, dueGroupCallReminders } from '../src/lib/agenda.js'
 import { groupAccess } from '../src/lib/groupAccess.js'
 
 export default async function handler(req, res) {
@@ -34,16 +34,15 @@ export async function runAgenda(sb, now) {
   // rest of today for the morning rundown.
   const from = new Date(now.getTime() - 15 * 60000).toISOString()
   const until = new Date(now.getTime() + 26 * 3600000).toISOString()
-  const [{ data: coaches }, { data: bookings }, { data: tasks }, { data: comp }, { data: sentRows }] = await Promise.all([
+  const [{ data: coaches }, { data: bookings }, { data: tasks }, { data: sentRows }] = await Promise.all([
     sb.from('profiles').select('id').eq('role', 'coach'),
     sb.from('bookings').select('*, profiles(full_name), call_types(name)')
       .in('status', ['booked', 'completed']).gte('starts_at', from).lte('starts_at', until).order('starts_at'),
     sb.from('coach_tasks').select('*'),
-    sb.from('coach_task_completions').select('task_id').eq('completed_date', today),
     sb.from('agenda_sends').select('kind, item_id, user_id, for_date').gte('sent_at', new Date(now.getTime() - 2 * 86400000).toISOString()),
   ])
   const coachIds = (coaches || []).map(c => c.id).filter(id => withDevice.has(id))
-  const doneIds = new Set((comp || []).map(c => c.task_id))
+  const doneIds = await loadDone(sb, tasks, today)
   const sent = new Set((sentRows || []).map(r => `${r.kind}:${r.item_id}:${r.user_id}:${r.for_date}`))
 
   const people = [...new Set([...coachIds, ...(bookings || []).map(b => b.client_id)])].filter(id => withDevice.has(id))

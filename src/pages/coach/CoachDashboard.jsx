@@ -122,7 +122,8 @@ export default function CoachDashboard() {
         )}
       <main className="coach-main">
         <Routes>
-          <Route index element={<CoachHome />} />
+          <Route index element={<CoachHome key="dashboard" />} />
+          <Route path="attention" element={<CoachHome key="attention" page="attention" />} />
           <Route path="clients" element={<CoachClients />} />
           <Route path="group" element={<CoachGroup />} />
           <Route path="programs" element={<CoachPrograms />} />

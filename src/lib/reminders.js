@@ -83,5 +83,5 @@ export function coachDigest(coachId, prefs, clients, today, pendingCheckins = 0)
   if (p.slipping && quiet.length) parts.push(`${quiet.length} going quiet: ${quiet.slice(0, 4).map(c => `${c.name} (${c.days === null ? 'never opened' : c.days + 'd'})`).join(', ')}${quiet.length > 4 ? '…' : ''}`)
   if (p.checkin && pendingCheckins > 0) parts.push(`${pendingCheckins} check-in${pendingCheckins === 1 ? '' : 's'} to review`)
   if (!parts.length) return null
-  return { user_id: coachId, title: 'Client radar', body: parts.join(' · '), url: quiet.length ? '/coach' : '/coach/checkins', tag: 'coach-evening' }
+  return { user_id: coachId, title: 'Client radar', body: parts.join(' · '), url: quiet.length ? '/coach/attention' : '/coach/checkins', tag: 'coach-evening' }
 }

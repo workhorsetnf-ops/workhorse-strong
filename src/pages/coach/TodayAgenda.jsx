@@ -1,13 +1,13 @@
-// Coach Home "Today" card: today's booked calls and tasks in one time-ordered
-// list, with a Join button on calls and an Open button on tasks that carry a
-// link. Tasks can have a time and a reminder; /api/push-agenda sends those
-// (and the call reminders) to the coach's phone.
+// Dashboard "My Tasks" (Update 225): today's booked calls and tasks in one
+// time-ordered list, split into In Progress and Completed. It folds away (and
+// remembers); folded, your next call still shows so it can't be missed.
+// Calls get a Join button, tasks with a link get Open. Tasks can have a time
+// and a reminder; /api/push-agenda sends those and the call reminders.
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
-import { CheckSquare, Square, Plus, Repeat, Trash2, Pencil, Video, ExternalLink, Bell, Webcam } from 'lucide-react'
+import { CheckSquare, Square, Plus, Repeat, Trash2, Pencil, Video, ExternalLink, Bell, ChevronDown } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
 import { localDateStr } from '../../lib/weeks'
-import { buildAgenda, callPhase, fmtTime, fmtTaskTime, localDateIn, startsInText, TASK_REMIND_OPTIONS } from '../../lib/agenda'
+import { buildAgenda, callPhase, fmtTime, fmtTaskTime, localDateIn, loadDone, startsInText, TASK_REMIND_OPTIONS } from '../../lib/agenda'
 
 const BLANK = { title: '', recurring: false, due_date: '', due_time: '', link: '', remind_minutes: 10 }
 
@@ -23,8 +23,11 @@ const remindLabel = m => m === 0 ? 'At the start time' : `${m} min before`
 export default function TodayAgenda() {
   const [tz, setTz] = useState('America/New_York')
   const [tasks, setTasks] = useState([])
-  const [doneIds, setDoneIds] = useState(new Set())
+  const [doneIds, setDoneIds] = useState(new Map())   // task id -> day ticked
   const [bookings, setBookings] = useState([])
+  const [tab, setTab] = useState('open')        // open | done
+  const [open, setOpen] = useState(() => { try { return localStorage.getItem('ws-my-tasks') === '1' } catch { return false } })
+  const fold = v => { setOpen(v); try { localStorage.setItem('ws-my-tasks', v ? '1' : '0') } catch { /* not remembered */ } }
   const [form, setForm] = useState(null)        // null | { ...fields, id? }
   const [now, setNow] = useState(() => new Date())
   const todayStr = localDateStr()
@@ -32,17 +35,16 @@ export default function TodayAgenda() {
   async function load() {
     const from = new Date(Date.now() - 30 * 3600000).toISOString()
     const to = new Date(Date.now() + 30 * 3600000).toISOString()
-    const [{ data: cfg }, { data: t }, { data: comp }, { data: b }] = await Promise.all([
+    const [{ data: cfg }, { data: t }, { data: b }] = await Promise.all([
       supabase.from('coach_call_settings').select('timezone').eq('id', 1).maybeSingle(),
       supabase.from('coach_tasks').select('*').order('created_at'),
-      supabase.from('coach_task_completions').select('task_id').eq('completed_date', todayStr),
       supabase.from('bookings').select('*, profiles(full_name), call_types(name)')
         .neq('status', 'cancelled').gte('starts_at', from).lte('starts_at', to).order('starts_at'),
     ])
     const zone = cfg?.timezone || 'America/New_York'
     setTz(zone)
     setTasks(t || [])
-    setDoneIds(new Set((comp || []).map(c => c.task_id)))
+    setDoneIds(await loadDone(supabase, t || [], todayStr))
     const today = localDateIn(zone)
     setBookings((b || []).filter(x => localDateIn(zone, new Date(x.starts_at)) === today))
   }
@@ -69,7 +71,7 @@ export default function TodayAgenda() {
   }
 
   async function toggle(task) {
-    if (doneIds.has(task.id)) await supabase.from('coach_task_completions').delete().eq('task_id', task.id).eq('completed_date', todayStr)
+    if (doneIds.has(task.id)) await supabase.from('coach_task_completions').delete().eq('task_id', task.id).eq('completed_date', doneIds.get(task.id))
     else await supabase.from('coach_task_completions').insert({ task_id: task.id, completed_date: todayStr })
     load()
   }
@@ -94,23 +96,25 @@ export default function TodayAgenda() {
   const browserTz = Intl.DateTimeFormat().resolvedOptions().timeZone
   const showZone = browserTz && browserTz !== tz
   const nextId = timed.find(i => !i.done && (i.kind === 'call' ? callPhase(i.booking, now) !== 'over' : i.at > now))?.id
-  const pendingUntimed = untimed.filter(i => !i.done)
-  const doneUntimed = untimed.filter(i => i.done)
-  const empty = !timed.length && !untimed.length
+  const isOver = i => i.done || (i.kind === 'call' && callPhase(i.booking, now) === 'over')
+  // finished one-time tasks drop off the Completed tab after a week
+  const weekAgo = localDateStr(new Date(now.getTime() - 7 * 86400000))
+  const all = [...timed, ...untimed].filter(i => !(i.kind === 'task' && i.done && doneIds.get(i.id) < weekAgo))
+  const todo = all.filter(i => !isOver(i)), done = all.filter(isOver)
+  const list = tab === 'done' ? done : todo
+  const folded = tab === 'open' ? todo.filter(i => i.kind === 'call').slice(0, 1) : []
+  const rows = open ? list : folded
 
   return (
-    <div className="card" style={{ marginBottom: 20, borderLeft: '3px solid var(--orange)' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10, gap: 8 }}>
-        <strong style={{ fontSize: 15 }}>Today</strong>
-        <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-          <Link to="/coach/calls" className="muted" style={{ fontSize: 12, textDecoration: 'none', display: 'flex', alignItems: 'center', gap: 4 }}>
-            <Webcam size={13} /> Calls
-          </Link>
-          <button className="btn-ghost" style={{ padding: '5px 11px', fontSize: 12, display: 'flex', alignItems: 'center', gap: 5 }}
-            onClick={() => setForm(f => f ? null : { ...BLANK })}>
-            <Plus size={13} /> Add
-          </button>
+    <section className="rx-tasks" aria-label="My Tasks">
+      <div className="rx-tasks-head">
+        <h2>My Tasks</h2>
+        <div className="rx-seg" role="tablist" aria-label="Tasks">
+          <button role="tab" aria-selected={tab === 'open'} onClick={() => { setTab('open'); fold(true) }}>In Progress <b>{todo.length}</b></button>
+          <button role="tab" aria-selected={tab === 'done'} onClick={() => { setTab('done'); fold(true) }}>Completed</button>
         </div>
+        <button className="rx-fold" aria-expanded={open} aria-label={open ? 'Hide tasks' : 'Show tasks'} onClick={() => fold(!open)}><ChevronDown size={20} /></button>
+        <button className="btn rx-add" onClick={() => setForm(f => f ? null : { ...BLANK })}><Plus size={15} /> Add</button>
       </div>
 
       {form && (
@@ -146,17 +150,15 @@ export default function TodayAgenda() {
         </div>
       )}
 
-      {empty && <p className="muted" style={{ fontSize: 13 }}>Nothing on today. Add a task, or book a call from Calls and it shows up here.</p>}
-
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-        {timed.map(i => i.kind === 'call'
-          ? <CallRow key={'c' + i.id} item={i} now={now} tz={tz} showZone={showZone} next={i.id === nextId} />
-          : <TaskRow key={'t' + i.id} item={i} now={now} next={i.id === nextId} onToggle={toggle} onEdit={edit} onDelete={remove} />)}
-        {timed.length > 0 && untimed.length > 0 && <div style={{ borderTop: '1px solid var(--line)', margin: '4px 0' }} />}
-        {[...pendingUntimed, ...doneUntimed].map(i =>
-          <TaskRow key={'t' + i.id} item={i} now={now} onToggle={toggle} onEdit={edit} onDelete={remove} />)}
-      </div>
-    </div>
+      {(rows.length > 0 || open) && (
+        <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: '12px 16px' }}>
+          {rows.length === 0 && <p className="muted" style={{ fontSize: 14 }}>{tab === 'done' ? 'Nothing finished yet.' : 'All clear. Add a task and it shows up here.'}</p>}
+          {rows.map(i => i.kind === 'call'
+            ? <CallRow key={'c' + i.id} item={i} now={now} tz={tz} showZone={showZone} next={i.id === nextId} />
+            : <TaskRow key={'t' + i.id} item={i} now={now} next={i.id === nextId} onToggle={toggle} onEdit={edit} onDelete={remove} />)}
+        </div>
+      )}
+    </section>
   )
 }
 
