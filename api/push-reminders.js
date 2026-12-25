@@ -13,6 +13,7 @@ import { resolveAssignment, dayShowsInWeek } from '../src/lib/weeks.js'
 import { splitForWeek, addDays } from '../src/lib/dashboard.js'
 import { checkinState, morningFor, middayFor, eveningFor, coachDigest } from '../src/lib/reminders.js'
 import { onPause } from '../src/lib/compliance.js'
+import { runCheckpoints } from './_checkpoints.js'
 import { quickDone, quickDue } from '../src/lib/adherence.js'
 import { loadEnding, programEndPush } from '../src/lib/programEnd.js'
 
@@ -25,8 +26,10 @@ export default async function handler(req, res) {
     const sb = admin()
     const tz = process.env.COACH_TIMEZONE || 'America/New_York'
     const today = localDateIn(tz)
+    // phase checkpoints (Update 220): on its own, so neither can stop the other
+    const checkpoints = slot === 'morning' ? await runCheckpoints(sb, today).catch(e => ({ error: e.message })) : undefined
     const out = await runSlot(sb, slot, today, tz)
-    res.json({ slot, today, ...out })
+    res.json({ slot, today, ...out, checkpoints })
   } catch (e) { res.status(500).json({ error: e.message }) }
 }
 
