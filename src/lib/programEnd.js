@@ -112,7 +112,7 @@ export function programEndPush(coachId, ending, sent) {
     ? `${fresh[0].program?.name || 'Their program'} · last day ${fresh[0].end.endDate}. Time to build the next block.`
     : `${list}. Time to build their next blocks.`
   return {
-    msg: { user_id: coachId, title, body, url: '/coach', tag: 'program-end' },
+    msg: { user_id: coachId, title, body, url: '/coach/attention', tag: 'program-end' },
     claims: fresh.map(r => ({ assignment_id: r.assignment.id, end_key: r.end.key, bucket: r.bucket })),
   }
 }

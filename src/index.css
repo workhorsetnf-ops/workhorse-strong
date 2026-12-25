@@ -407,7 +407,7 @@ table.data tr:hover td { background: rgba(255,255,255,0.04); }
 @media print { .coach-bar, .coach-menu { display: none !important; } }
 .rx-dash { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 22px; align-items: start; }
 .rx-dash-side { display: flex; flex-direction: column; gap: 14px; position: sticky; top: 80px; max-height: calc(100vh - 96px); overflow-y: auto; overscroll-behavior: contain; padding-right: 4px; }
-@media (max-width: 1100px) { .rx-dash { grid-template-columns: 1fr; } .rx-dash-side { position: static; order: -1; max-height: none; overflow: visible; padding-right: 0; } }
+@media (max-width: 1100px) { .rx-dash { grid-template-columns: 1fr; } .rx-dash-side { position: static; max-height: none; overflow: visible; padding-right: 0; } }
 .rx-count { display: inline-grid; place-items: center; min-width: 24px; height: 22px; padding: 0 7px; margin-left: 6px; border-radius: 11px; background: var(--steel); color: var(--muted); font-size: 12.5px; }
 .rx-prog-head, .rx-prog-row { display: grid; grid-template-columns: minmax(0, 1fr) 70px 100px 520px; gap: 16px; align-items: center; }
 .rx-prog-row > div:last-child { justify-content: flex-end; flex-wrap: nowrap !important; }
@@ -482,3 +482,31 @@ table.data tr:hover td { background: rgba(255,255,255,0.04); }
 .cw-daymenu button:hover:not(:disabled) { background: #f2f2f2; color: #000; }
 .cw-daymenu button:disabled { color: #aaa; cursor: not-allowed; }
 .cw-flash { position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%); z-index: 80; background: var(--white); color: #111; font-weight: 700; font-size: 14px; padding: 10px 16px; border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.4); }
+
+/* Simple Dashboard (Update 225): My Tasks, one heads-up line, Activity Feed */
+.rx-simple { max-width: 860px; margin: 0 auto; }
+.rx-tasks { margin-bottom: 14px; }
+.rx-tasks-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+.rx-tasks-head h2 { font-size: 20px; }
+.rx-seg { display: inline-flex; padding: 4px; border-radius: 10px; background: var(--steel); }
+.rx-seg button { display: inline-flex; align-items: center; gap: 7px; padding: 7px 13px; border: none; border-radius: 7px; background: none; color: var(--muted); font-size: 14.5px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.rx-seg button[aria-selected="true"] { background: var(--black); color: var(--white); }
+.rx-seg b { display: inline-grid; place-items: center; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 11px; background: var(--green); color: #04140A; font-size: 12.5px; font-weight: 900; }
+.rx-fold { display: grid; place-items: center; width: 36px; height: 36px; border: none; border-radius: 8px; background: none; color: var(--white); cursor: pointer; }
+.rx-fold svg { transition: transform .15s; }
+.rx-fold[aria-expanded="true"] svg { transform: rotate(180deg); }
+.rx-add { display: inline-flex; align-items: center; gap: 5px; padding: 8px 16px; font-size: 14px; margin-left: auto; }
+.rx-headsup { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 18px; }
+.rx-headsup-all { display: inline-flex; align-items: center; gap: 2px; padding: 6px 4px; color: var(--muted); font-size: 14px; font-weight: 600; text-decoration: none; }
+.rx-headsup-all:hover { color: var(--white); }
+.rx-empty { padding: 56px 0; text-align: center; font-size: 17px; }
+@media (max-width: 600px) {
+  .rx-tasks-head { gap: 8px; }
+  .rx-tasks-head h2 { font-size: 18px; }
+  .rx-seg button { padding: 7px 9px; font-size: 13.5px; }
+  .rx-fold { margin-left: auto; }
+  .rx-add { margin-left: 0; }
+  .rx-feed { padding: 16px 12px; }
+  .rx-feed .rx-tabs { gap: 16px; }
+  .rx-feed .rx-tabs button { font-size: 15px; }
+}

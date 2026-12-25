@@ -8,6 +8,7 @@ export const SECTIONS = [
     key: 'clients', label: 'Clients', to: '/coach/clients',
     items: [
       { to: '/coach/clients', label: 'All clients', icon: 'Users' },
+      { to: '/coach/attention', label: 'Needs attention', icon: 'Target' },
       { to: '/coach/checkins', label: 'Check-ins', icon: 'CalendarCheck', badge: 'checkins' },
       { to: '/coach/messages', label: 'Messages', icon: 'MessageCircle', badge: 'messages' },
       { to: '/coach/form-checks', label: 'Form checks', icon: 'Video', badge: 'formChecks' },

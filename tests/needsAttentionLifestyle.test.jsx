@@ -39,7 +39,7 @@ test('food counts, a steps-only sync does not, group clients show up', async () 
     habit_logs: [], checkins: [], messages: [], workout_logs: [], program_assignments: [], client_ratings: [], exercise_flags: [],
   })
   const el = document.createElement('div'); document.body.appendChild(el)
-  await act(async () => { createRoot(el).render(<MemoryRouter><CoachHome /></MemoryRouter>) })
+  await act(async () => { createRoot(el).render(<MemoryRouter><CoachHome page="attention" /></MemoryRouter>) })
   await act(async () => { await new Promise(r => setTimeout(r, 80)) })
   const row = name => [...el.querySelectorAll('.card')].find(c => c.querySelector('strong')?.textContent === name)
   expect(row('Paul Sync')?.textContent).toContain('Lifestyle due')        // sync alone isn't logging

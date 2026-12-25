@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
-import { Square, MessageCircle, MessageSquare, ClipboardList, MoreVertical, Target, CalendarDays, Dumbbell, Leaf, CalendarCheck, Users } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
+import { Square, MessageCircle, MessageSquare, ClipboardList, MoreVertical, Target, CalendarDays, Dumbbell, Leaf, CalendarCheck, Users, ChevronRight, TriangleAlert, Hammer } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
 import { localDateStr, logDate, mondayOf } from '../../lib/weeks'
 import { checkinDueDate, daysBetween, addDays } from '../../lib/dashboard'
@@ -19,6 +19,7 @@ import ClientEventsCard from './ClientEventsCard'
 import SetupStatusCard from './SetupStatusCard'
 import ProgramsEndingCard from './ProgramsEndingCard'
 import CheckinTexts from './CheckinTexts'
+import { loadEnding } from '../../lib/programEnd'
 import { fetchAll } from '../../lib/fetchAll'
 
 // One color per kind of thing that needs attention, used on the filter chips,
@@ -83,13 +84,20 @@ function Ring({ pct, color, label }) {
   )
 }
 
-export default function CoachHome() {
+// Update 225: two pages from one load.
+//   Dashboard (/coach): My Tasks, a one-line heads-up, and the Activity Feed.
+//   Needs Attention (/coach/attention): who's due, insights, touchpoints, and the cards that used to sit beside them.
+export default function CoachHome({ page = 'dashboard' }) {
+  const attentionPage = page === 'attention'
+  const [params] = useSearchParams()
+  const [ending, setEnding] = useState(0)   // clients whose program runs out within 2 weeks
+  const raw = useRef(null)                  // last load, so switching feed tabs is instant
   const [clients, setClients] = useState([])
   const [groupClients, setGroupClients] = useState([])   // Update 208: group plan, Needs Attention only
   const [scope, setScope] = useState('everyone')        // Needs Attention: everyone | coaching | group
   const [statuses, setStatuses] = useState({})     // clientId -> { exercise, lifestyle, checkin }
   const [contacted, setContacted] = useState(new Set())
-  const [filter, setFilter] = useState('all')
+  const [filter, setFilter] = useState(TAG[params.get('show')] ? params.get('show') : 'all')
   const [feedClient, setFeedClient] = useState('')
   const [feedTab, setFeedTab] = useState('exercises')
   const [feed, setFeed] = useState([])
@@ -115,8 +123,7 @@ export default function CoachHome() {
   const [healthPoints, setHealthPoints] = useState({})
   const [flags, setFlags] = useState([])
 
-  async function load(tab = feedTab) {   // tab passed in: state hasn't updated yet when a feed tab is clicked
-    setLoading(true)
+  async function load(tab = feedTab) {   // refreshes in place: only the first load shows "Loading"
     const [{ data: everyone }, { data: assigns }, { data: workoutLogs }, { data: dailyLogs }, { data: checkins }, { data: msgs }, { data: mealLogs }, { data: ratingsData }, { data: flagsData }, { data: habitLogs }] = await Promise.all([
       supabase.from('profiles').select('*').eq('role', 'client').neq('status', 'exited').order('full_name'),
       supabase.from('program_assignments').select('*'),
@@ -327,7 +334,8 @@ export default function CoachHome() {
 
     // effort + minutes for the feed cards (Update 190); empty before its migration
     const { data: fbRows, error: fbErr } = await supabase.from('session_feedback').select('*').gte('session_date', addDays(localDateStr(), -21)).limit(500)
-    buildFeed(tab, cl || [], workoutLogs || [], dailyLogs || [], checkins || [], fbErr ? [] : fbRows || [])
+    raw.current = [cl || [], workoutLogs || [], dailyLogs || [], checkins || [], fbErr ? [] : fbRows || []]
+    buildFeed(tab, ...raw.current)
     setLoading(false)
   }
 
@@ -370,7 +378,15 @@ export default function CoachHome() {
     }
   }
 
-  useEffect(() => { load() }, [])
+  function pickTab(tab) {
+    setFeedTab(tab)
+    if (raw.current) buildFeed(tab, ...raw.current)
+  }
+
+  useEffect(() => {
+    load()
+    if (!attentionPage) loadEnding(supabase, localDateStr()).then(x => setEnding((x || []).length)).catch(() => {})
+  }, [])
 
   // Update 201: one query for every comment thread on the visible feed cards
   useEffect(() => {
@@ -416,13 +432,13 @@ export default function CoachHome() {
   if (loading) return <div className="muted">Loading your dashboard…</div>
 
 
-  return (
+  if (attentionPage) return (
     <div>
-      <h1 style={{ fontSize: 30, marginBottom: 18 }}>Dashboard</h1>
+      <h1 style={{ fontSize: 30, marginBottom: 18 }}>Needs Attention</h1>
       <div className="rx-dash">
         <div className="rx-panel rx-dash-main">
       <div className="rx-tabs" role="tablist">
-        <button role="tab" aria-selected={view === 'attention'} onClick={() => setView('attention')}>Needs Attention</button>
+        <button role="tab" aria-selected={view === 'attention'} onClick={() => setView('attention')}>Who's due</button>
         <button role="tab" aria-selected={view === 'insights'} onClick={() => setView('insights')}>Client insights</button>
       </div>
 
@@ -685,18 +701,48 @@ export default function CoachHome() {
 
       </>}
 
-      <div>
-        <h2 style={{ fontSize: 22, marginBottom: 14 }}>Activity Feed</h2>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14, flexWrap: 'wrap', gap: 10 }}>
-          <select aria-label="Filter feed by client" value={feedClient} onChange={e => setFeedClient(e.target.value)} style={{ width: 'auto', minWidth: 220 }}>
-            <option value="">All clients</option>
-            {clients.map(c => <option key={c.id} value={c.id}>{c.full_name || c.email || 'Client'}</option>)}
-          </select>
-          <div className="rx-tabs" role="tablist" style={{ border: 'none', margin: 0 }}>
-            {[['exercises','Exercises'],['lifestyle','Lifestyle'],['checkins','Weekly Check-Ins']].map(([k,l]) => (
-              <button key={k} role="tab" aria-selected={feedTab === k} style={{ fontSize: 16 }} onClick={() => { setFeedTab(k); load(k) }}>{l}{k === 'checkins' && toReply > 0 && <span className="nav-count" style={{ marginLeft: 6, background: 'var(--orange)', color: '#140A02', borderRadius: 999, padding: '0 7px', fontSize: 12, fontWeight: 800 }}>{toReply}</span>}</button>
-            ))}
-          </div>
+        </div>
+        <aside className="rx-dash-side">
+          <CheckinTexts />
+          <ProgramsEndingCard />
+          <ClientEventsCard />
+          <SetupStatusCard />
+        </aside>
+      </div>
+    </div>
+  )
+
+  const shown = feed.filter(item => !feedClient || item.client_id === feedClient).filter(item => !(feedTab === 'checkins' && onlyToReply && item.raw && !needsReply(item.raw)))
+  const nUp = { late: attention.filter(c => statuses[c.id]?.checkinLateDays > 0).length, missed: attention.filter(c => statuses[c.id]?.missedRun >= 2).length }
+  const headsUp = [
+    flags.length && { k: 'flags', n: flags.length, label: `injury flag${flags.length === 1 ? '' : 's'}`, Icon: TriangleAlert, color: TAG.late.color, to: '/coach/attention' },
+    nUp.late && { k: 'late', n: nUp.late, label: `late check-in${nUp.late === 1 ? '' : 's'}`, Icon: CalendarCheck, color: TAG.late.color, to: '/coach/attention?show=checkin' },
+    nUp.missed && { k: 'missed', n: nUp.missed, label: 'missing workouts', Icon: Dumbbell, color: TAG.exercise.color, to: '/coach/attention?show=exercise' },
+    ending && { k: 'ending', n: ending, label: `program${ending === 1 ? '' : 's'} ending`, Icon: Hammer, color: TAG.checkin.color, to: '/coach/attention' },
+  ].filter(Boolean)
+
+  return (
+    <div className="rx-simple">
+      <h1 style={{ fontSize: 32, marginBottom: 14 }}>Dashboard</h1>
+      <TodayAgenda />
+      <nav className="rx-headsup" aria-label="Needs attention">
+        {headsUp.map(h => (
+          <Link key={h.k} to={h.to} className="rx-chip" data-tone style={{ '--chip': h.color, textDecoration: 'none' }}>
+            <h.Icon size={15} color={h.color} strokeWidth={2.5} /> <b>{h.n}</b> {h.label}
+          </Link>
+        ))}
+        <Link to="/coach/attention" className="rx-headsup-all">{headsUp.length ? 'See all' : 'Needs Attention'} <ChevronRight size={15} /></Link>
+      </nav>
+      <section className="rx-panel rx-feed" aria-label="Activity Feed">
+        <h2 style={{ fontSize: 24, marginBottom: 14 }}>Activity Feed</h2>
+        <select aria-label="Filter feed by client" value={feedClient} onChange={e => setFeedClient(e.target.value)} style={{ width: '100%', maxWidth: 280, marginBottom: 18 }}>
+          <option value="">All clients</option>
+          {clients.map(c => <option key={c.id} value={c.id}>{c.full_name || c.email || 'Client'}</option>)}
+        </select>
+        <div className="rx-tabs" role="tablist" style={{ border: 'none' }}>
+          {[['exercises','Exercises'],['lifestyle','Lifestyle'],['checkins','Weekly Check-Ins']].map(([k,l]) => (
+            <button key={k} role="tab" aria-selected={feedTab === k} onClick={() => pickTab(k)}>{l}{k === 'checkins' && toReply > 0 && <span className="nav-count" style={{ marginLeft: 6, background: 'var(--orange)', color: '#140A02', borderRadius: 999, padding: '0 7px', fontSize: 12, fontWeight: 800 }}>{toReply}</span>}</button>
+          ))}
         </div>
         {feedTab === 'checkins' && (
           <div style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
@@ -707,7 +753,7 @@ export default function CoachHome() {
           </div>
         )}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-          {feed.filter(item => !feedClient || item.client_id === feedClient).filter(item => !(feedTab === 'checkins' && onlyToReply && item.raw && !needsReply(item.raw))).map(item => {
+          {shown.map(item => {
             const cl = clients.find(c => c.id === item.client_id)
             if (item.raw) return <CheckinFeedCard key={item.id} c={item.raw} client={cl} me={inboxId} onChanged={() => load('checkins')} />
             return (
@@ -735,20 +781,11 @@ export default function CoachHome() {
             </div>
             )
           })}
-          {feed.length === 0 && <p className="muted" style={{ fontSize: 13 }}>Nothing logged yet.</p>}
-          {feedTab === 'checkins' && onlyToReply && feed.length > 0 && toReply === 0 && <p style={{ fontSize: 14, color: 'var(--green)', fontWeight: 700 }}>✓ Every check-in has a reply.</p>}
+          {shown.length === 0 && (feedTab === 'checkins' && onlyToReply && feed.length > 0
+            ? <p className="rx-empty" style={{ color: 'var(--green)', fontWeight: 700 }}>✓ Every check-in has a reply.</p>
+            : <p className="rx-empty muted">No recent activity</p>)}
         </div>
-      </div>
-        </div>
-        <aside className="rx-dash-side">
-      <TodayAgenda />
-      <CheckinTexts />
-      <ProgramsEndingCard />
-      <ClientEventsCard />
-      <SetupStatusCard />
-
-        </aside>
-      </div>
+      </section>
     </div>
   )
 }

@@ -101,6 +101,20 @@ export function callPhase(b, now) {
   return 'later'
 }
 
+// Which tasks are done, as Map(task id -> the day it was ticked). A daily task
+// is done if it was ticked today; a one-time task stays done once it's ticked
+// (it used to come back the next day).
+export async function loadDone(sb, tasks, today) {
+  const oneOff = (tasks || []).filter(t => !t.recurring).map(t => t.id)
+  const asks = [sb.from('coach_task_completions').select('task_id, completed_date').eq('completed_date', today)]
+  for (let i = 0; i < oneOff.length; i += 100) asks.push(sb.from('coach_task_completions').select('task_id, completed_date').in('task_id', oneOff.slice(i, i + 100)))
+  const done = new Map()
+  for (const { data } of await Promise.all(asks)) for (const c of data || []) {
+    if (!done.has(c.task_id) || c.completed_date > done.get(c.task_id)) done.set(c.task_id, c.completed_date)
+  }
+  return done
+}
+
 // One merged, time-ordered list for the Home "Today" card.
 // bookings: today's rows with { profiles: { full_name }, call_types: { name } }
 export function buildAgenda({ bookings = [], tasks = [], doneIds = new Set(), today, tz }) {
