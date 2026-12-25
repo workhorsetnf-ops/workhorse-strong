@@ -28,7 +28,7 @@ export function nagText(s) {
 export function isLocked(lockOn, s) {
   return !!lockOn && s?.state === 'late' && s.lateDays >= 1
 }
-export const LOCKED_PATHS = ['/app/training', '/app/nutrition', '/app/progress']
+export const LOCKED_PATHS = ['/app/training', '/app/nutrition', '/app/progress', '/app/lifestyle']
 export const lockedPath = path => LOCKED_PATHS.some(p => path === p || path.startsWith(p + '/'))
 
 // The full-screen card comes back every time the app is opened (or brought

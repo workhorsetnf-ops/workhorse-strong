@@ -31,6 +31,7 @@ import ClientTrends from '../src/pages/client/ClientTrends'
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 const tick = (ms = 25) => act(async () => { await new Promise(r => setTimeout(r, ms)) })
 const btn = (el, text) => [...el.querySelectorAll('button')].find(b => b.textContent.trim() === text || b.textContent.includes(text))
+const openCard = async (el, title) => { await act(async () => [...el.querySelectorAll('button[aria-expanded]')].find(b => b.textContent.includes(title)).click()); await tick() }   // Update 221: Daily Rx cards open on tap
 const today = localDateStr()
 const wd = weekdayNumber(today)   // 1 = Monday
 
@@ -78,6 +79,8 @@ test('Home: greeting, week strip, and the whole session laid out', async () => {
   expect(tabs[wd - 1].getAttribute('aria-selected')).toBe('true')
   expect(tabs[wd - 1].dataset.status).toBe('planned')
   if (wd > 1) expect(tabs[wd - 2].dataset.status).toBe('missed')
+  expect(el.textContent).not.toContain('START WORKOUT')
+  await openCard(el, 'First Workout')
   for (const t of ['First Workout', 'START WORKOUT', 'WARMUP', '5 min airbike', 'Weighted Pull-Up', '4 × 4-6 @ RIR 2 · rest 1 min', 'Front Squat', '10 burpees', 'COOLDOWN', 'belly breathing']) expect(el.textContent).toContain(t)
   // the A1→A2 connector line is drawn, B stands alone
   expect(el.querySelectorAll('span[aria-hidden="true"]').length).toBeGreaterThanOrEqual(1)
@@ -88,11 +91,13 @@ test('Home: a logged day shows ✓, and tapping another day shows its Rx', async
   const el = await mount(<DailyRx profile={auth.profile} />)
   const tabs = el.querySelectorAll('[role="tab"]')
   expect(tabs[wd - 1].dataset.status).toBe('done')
+  expect(el.textContent).toContain('Logged ✓')
+  await openCard(el, 'First Workout')
   expect(el.textContent).toContain('OPEN WORKOUT')
   const restIdx = wd === 7 ? 0 : 6   // a day with nothing on it
   if (restIdx !== wd - 1 && restIdx !== wd - 2) {
     await act(async () => tabs[restIdx].click()); await tick()
-    expect(el.textContent).toContain('Nothing Rx’d today')
+    expect(el.textContent).toContain('Rest Day')
   }
 })
 
@@ -106,6 +111,7 @@ test('START WORKOUT opens step 1 with Missed / Completed / Comments', async () =
       <Route path="/app" element={<DailyRx profile={auth.profile} />} />
       <Route path="/app/training" element={<ClientTraining />} />
     </Routes>)
+  await openCard(el, 'First Workout')
   await act(async () => btn(el, 'START WORKOUT').click())
   for (let i = 0; i < 6; i++) await tick()
   expect(el.textContent).toContain('EXIT')
@@ -206,6 +212,7 @@ test('Home: logging a past day from the week strip saves to that day', async () 
   expect(tabs[wd - 2].dataset.status).toBe('missed')
   await act(async () => tabs[wd - 2].click()); await tick()
   expect(el.textContent).toContain('Yesterday Lift')
+  await openCard(el, 'Yesterday Lift')
   await act(async () => btn(el, 'START WORKOUT').click())
   for (let i = 0; i < 6; i++) await tick()
   const label = new Date(day + 'T00:00:00').toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' })

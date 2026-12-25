@@ -4,13 +4,20 @@
 // done: Warmup, A1/A2 joined by a line, B, Cooldown, with START WORKOUT on top.
 // Same schedule rules as the Train tab and Calendar (moves, training days,
 // rotations), via loadProgramSchedule + sessionsOnDate. Replaces TodayCard.
+// Update 221: everything under Daily Rx is a closed card that opens on tap —
+// Workout (or Rest Day), Lifestyle, and Check In on the day it's due.
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { Dumbbell, HeartPulse, Check, X, Thermometer, Snowflake, Bell } from 'lucide-react'
+import { CalendarCheck, Check, Dumbbell, Flame, Footprints, HeartPulse, Salad, Snowflake, Thermometer, X, Bell } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
 import { localDateStr, mondayOf, weekDaysFrom, weekdayNumber, logDate, repsSummary, targetSummary, isPausedOn } from '../../lib/weeks'
 import { CONDITIONING_COLOR, loadProgramSchedule, sessionsOnDate } from '../../lib/conditioning'
-import { dayStatus, dailyLine, firstName, rxGroups, sessionTime } from '../../lib/clientRx'
+import { dateRange, dayStatus, dailyLine, firstName, rxGroups, sessionStreak, sessionTime } from '../../lib/clientRx'
+import { complianceStart } from '../../lib/compliance'
+import { fetchAll } from '../../lib/fetchAll'
+import { bodyForm, lifestyleCount, macroForm } from '../../lib/lifestyle'
+import { targetsFrom } from '../../lib/mealplan'
+import RxCard from './RxCard'
 import Avatar from '../Avatar'
 
 const DOW = ['M', 'T', 'W', 'T', 'F', 'S', 'S']
@@ -24,13 +31,42 @@ export function rxLine(ex, wk) {
   return `${reps}${t}${ex.rest ? ` · rest ${ex.rest}` : ''}`
 }
 
-export default function DailyRx({ profile }) {
+export default function DailyRx({ profile, weekly = null }) {
   const navigate = useNavigate()
   const today = localDateStr()
   const week = useMemo(() => weekDaysFrom(mondayOf(today)), [today])
   const [selected, setSelected] = useState(today)
   const [data, setData] = useState(null)       // { schedule, moves, logged:Set, plan }
   const [exByDay, setExByDay] = useState({})   // day_id -> exercises
+  const [life, setLife] = useState(null)       // { food: rows, daily: rows, plan } for the week
+  const [streak, setStreak] = useState(null)
+
+  useEffect(() => {
+    if (!profile?.id) return
+    let gone = false
+    Promise.all([
+      supabase.from('meal_logs').select('*').eq('client_id', profile.id).gte('logged_on', week[0]).lte('logged_on', week[6]),
+      supabase.from('daily_logs').select('log_date, weight, steps, sleep_hours').eq('client_id', profile.id).gte('log_date', week[0]).lte('log_date', week[6]),
+      supabase.from('meal_plans').select('*').eq('client_id', profile.id).maybeSingle(),
+    ]).then(([f, d, p]) => { if (!gone) setLife({ food: f.data || [], daily: d.data || [], plan: p.data || null, known: !f.error && !d.error }) })
+    return () => { gone = true }
+  }, [profile?.id, week])
+
+  // same streak as the Profile page: scheduled sessions hit in a row
+  useEffect(() => {
+    if (!data || !profile?.id) return
+    let gone = false
+    const dates = dateRange(today, 60)
+    fetchAll(() => supabase.from('workout_logs').select('id, logged_date, logged_at, session_track').eq('client_id', profile.id).gte('logged_at', dates[0] + 'T00:00:00').order('id'))
+      .then(({ data: rows, error }) => {
+        if (gone || error) return
+        const logged = new Set((rows || []).filter(l => l.session_track !== 'lifestyle').map(logDate).filter(Boolean))
+        const byDate = Object.fromEntries(dates.map(d => [d, sessionsFor(d).length]))
+        setStreak(sessionStreak(dates, today, byDate, logged, complianceStart(profile)))
+      })
+    return () => { gone = true }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data, profile?.id, today])
 
   useEffect(() => {
     if (!profile?.id) return
@@ -65,7 +101,7 @@ export default function DailyRx({ profile }) {
   }, [daySessions])
 
   const cardio = (data?.plan || []).find(r => r.weekday === weekdayNumber(selected) - 1 && (r.minutes || r.cardio_type) && r.cardio_type !== 'Rest') || null
-  const open = (s, startNow) => navigate('/app/training', { state: { targetBlockId: s.block_id, targetWeek: s.wk, targetDayNumber: s.day_number, targetDayId: s.id, targetDate: selected, startNow, oneOff: !!s.oneOff } })
+  const open = (s, startNow) => navigate('/app/training', { state: { targetBlockId: s.block_id, targetWeek: s.wk, targetDayNumber: s.day_number, targetDayId: s.id, targetDate: selected, startNow, options: !startNow, oneOff: !!s.oneOff } })
   const isToday = selected === today
   const doneSelected = data?.logged.has(selected)
 
@@ -86,7 +122,10 @@ export default function DailyRx({ profile }) {
 
       <div>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 10 }}>
+          <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
           <strong style={{ fontSize: 19 }}>{new Date(selected + 'T00:00:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}</strong>
+          {streak != null && <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, padding: '3px 9px', borderRadius: 7, background: 'rgba(76,175,109,0.16)', color: 'var(--green)', fontSize: 13.5, fontWeight: 800 }}>Streak: {streak} <Flame size={14} fill="currentColor" /></span>}
+          </span>
           <Link to="/app/calendar" style={{ fontSize: 12.5, fontWeight: 800, letterSpacing: '.06em', textTransform: 'uppercase', textDecoration: 'none', color: 'var(--orange-hot)' }}>Calendar</Link>
         </div>
         <div role="tablist" aria-label="This week" style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: 6 }}>
@@ -128,16 +167,15 @@ export default function DailyRx({ profile }) {
             <p className="muted" style={{ fontSize: 13.5, marginTop: 4 }}>Your coach has your program on hold. Nothing counts as missed, and you’ll pick up where you left off. <Link to="/app/messages">Message your coach</Link></p>
           </div>
         ) : !daySessions.length && !cardio ? (
-          <div className="card" style={{ textAlign: 'center', padding: '22px 16px' }}>
-            <strong style={{ fontSize: 18 }}>{doneSelected ? 'Trained ✓' : 'Nothing Rx’d today'}</strong>
-            <p className="muted" style={{ fontSize: 13.5, marginTop: 4 }}>
-              {doneSelected ? 'Bonus session logged.' : <>Rest and recover. Expecting something? <Link to="/app/messages">Message your coach</Link></>}
-            </p>
-          </div>
+          <RxCard key={selected} icon={Footprints} title="Rest Day" pill={doneSelected ? 'Trained ✓' : null} done={doneSelected}>
+            <strong style={{ fontSize: 19 }}>{doneSelected ? 'Bonus session logged' : 'It’s a rest day!'}</strong>
+            <p style={{ fontSize: 15.5 }}>Get outside, move, and recover for the next one.</p>
+            <p className="muted" style={{ fontSize: 14 }}>Expecting a workout? <Link to="/app/messages">Message your coach</Link></p>
+          </RxCard>
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
             {daySessions.map((s, i) => (
-              <SessionRx key={s.id} s={s} time={sessionTime(profile?.train_times ?? data.schedule?.assignment?.train_times, String(weekdayNumber(selected)), i, daySessions.length)} exercises={exByDay[s.id]} done={doneSelected}
+              <SessionRx key={s.id + selected} s={s} time={sessionTime(profile?.train_times ?? data.schedule?.assignment?.train_times, String(weekdayNumber(selected)), i, daySessions.length)} exercises={exByDay[s.id]} done={doneSelected}
                 canStart={selected <= today} onStart={() => open(s, true)} onOpen={() => open(s, false)} />
             ))}
             {cardio && (
@@ -152,8 +190,50 @@ export default function DailyRx({ profile }) {
             )}
           </div>
         )}
+
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginTop: 12 }}>
+          <LifestyleRx key={selected} profile={profile} life={life} day={selected} today={today} />
+          {weekly && ((isToday && weekly.open) || weekly.dueDate === selected) && (
+            <RxCard key={'ci' + selected} icon={CalendarCheck} title="Check In" sub={weekly.state === 'late' ? `${weekly.lateDays} day${weekly.lateDays === 1 ? '' : 's'} late` : weekly.open ? 'Due today' : null}
+              color={weekly.state === 'late' ? 'var(--red)' : 'var(--orange-hot)'}>
+              <p style={{ fontSize: 15.5 }}>{weekly.open ? 'Weigh in, add your photos and answer a few questions. It takes about 5 minutes.' : 'Your weekly check-in opens on this day.'}</p>
+              {weekly.open && <Link to="/app/checkin" className="btn" style={{ textAlign: 'center' }}>Start check-in</Link>}
+            </RxCard>
+          )}
+        </div>
       </div>
     </div>
+  )
+}
+
+// The day's targets, with what's been logged next to each one.
+function LifestyleRx({ profile, life, day, today }) {
+  const t = targetsFrom(profile, life?.plan)
+  const food = (life?.food || []).filter(r => r.logged_on === day)
+  const daily = (life?.daily || []).find(r => r.log_date === day)
+  const { done, total } = lifestyleCount(food, daily)
+  const { form, source } = macroForm(food)
+  const body = bodyForm(daily)
+  const kcal = source ? Number(form.p) * 4 + Number(form.c) * 4 + Number(form.f) * 9 : ''
+  const n = v => (v === '' || v == null ? null : Number(v).toLocaleString())
+  const rows = [
+    ['Calories', n(kcal), t.kcal ? n(t.kcal) : null], ['Protein', n(form.p), t.p ? `${t.p}g` : null], ['Carbohydrates', n(form.c), t.c ? `${t.c}g` : null],
+    ['Fat', n(form.f), t.f ? `${t.f}g` : null], ['Fiber', n(form.fi), t.fi ? `${t.fi}g` : null],
+    ['Weight', body.weight ? `${body.weight} lb` : null, null], ['Steps', n(body.steps), profile?.steps_target ? n(profile.steps_target) : null], ['Sleep', body.sleep_hours ? `${body.sleep_hours} hrs` : null, null],
+  ]
+  return (
+    <RxCard icon={Salad} title="Lifestyle" pill={life?.known && day <= today ? (done === total ? 'Done ✓' : `${done}/${total}`) : null} done={done === total}>
+      {day <= today && <Link to={`/app/lifestyle?d=${day}`} className="btn" style={{ textAlign: 'center' }}>{done ? 'Update lifestyle' : 'Answer lifestyle'}</Link>}
+      <div>
+        {rows.map(([label, got, goal]) => (
+          <div key={label} style={{ display: 'flex', justifyContent: 'space-between', gap: 10, padding: '10px 2px', borderBottom: '1px solid var(--line)', fontSize: 16 }}>
+            <strong>{label}</strong>
+            <span style={{ fontVariantNumeric: 'tabular-nums' }}>{got != null ? <strong>{got}</strong> : <span className="muted">–</span>}{goal && <span className="muted"> / {goal}</span>}</span>
+          </div>
+        ))}
+      </div>
+      <Link to="/app/nutrition/plan" style={{ fontSize: 14.5, fontWeight: 700 }}>See your meal plan →</Link>
+    </RxCard>
   )
 }
 
@@ -167,21 +247,14 @@ function SessionRx({ s, exercises, done, canStart, onStart, onOpen, time }) {
   const cond = s.track === 'conditioning'
   const groups = rxGroups(exercises || [])
   return (
-    <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 12, padding: 14 }}>
-      <button type="button" onClick={onOpen} style={{ display: 'flex', alignItems: 'center', gap: 10, background: 'none', border: 'none', padding: 0, color: 'inherit', textAlign: 'left', cursor: 'pointer' }}>
-        {cond ? <HeartPulse size={22} color={CONDITIONING_COLOR} /> : <Dumbbell size={22} color="var(--orange-hot)" />}
-        <span style={{ flex: 1, minWidth: 0 }}>
-          <strong style={{ display: 'block', fontSize: 21, lineHeight: 1.1 }}>{s.day_label}</strong>
-          <span className="muted" style={{ fontSize: 12.5 }}>{time ? <strong style={{ color: 'var(--orange-hot)' }}>{time} · </strong> : null}{s.oneOff ? 'Extra workout from your coach' : <>{cond ? 'Conditioning' : 'Workout'} · Week {s.wk}</>}{s.movedFrom ? ' · moved here' : ''}</span>
-        </span>
-        {done && <span style={{ fontSize: 13, fontWeight: 800, color: 'var(--green)', display: 'flex', gap: 4, alignItems: 'center' }}><Check size={15} /> Logged</span>}
-      </button>
-
+    <RxCard icon={cond ? HeartPulse : Dumbbell} color={cond ? CONDITIONING_COLOR : 'var(--orange-hot)'} title={s.day_label} pill={done ? 'Logged ✓' : null} done={done}
+      sub={<>{time ? <strong style={{ color: 'var(--orange-hot)' }}>{time} · </strong> : null}{s.oneOff ? 'Extra workout from your coach' : <>{cond ? 'Conditioning' : 'Workout'} · Week {s.wk}</>}{s.movedFrom ? ' · moved here' : ''}</>}>
       {canStart && (
         <button className="btn" onClick={onStart} style={{ height: 52, fontSize: 17, letterSpacing: '.04em', ...(cond ? { background: CONDITIONING_COLOR, borderColor: CONDITIONING_COLOR, color: '#06121B' } : {}) }}>
           {done ? 'OPEN WORKOUT' : 'START WORKOUT'}
         </button>
       )}
+      <button type="button" className="btn-ghost" onClick={onOpen}>{canStart ? 'Move, travel & other options' : 'Preview or move this workout'}</button>
 
       {s.warmup && (
         <div style={blockCard}>
@@ -215,6 +288,6 @@ function SessionRx({ s, exercises, done, canStart, onStart, onOpen, time }) {
           <p style={{ fontSize: 15, lineHeight: 1.45, whiteSpace: 'pre-wrap' }}>{s.cooldown}</p>
         </div>
       )}
-    </div>
+    </RxCard>
   )
 }

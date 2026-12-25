@@ -170,6 +170,7 @@ export default function ProfileHub({ badges = {} }) {
           <Row to="/app/steps-sync" icon={HeartPulse} label="Health Data" />
         </Section>
         <Section title="My setup">
+          <Row to="/app/my-plan" icon={ClipboardList} label="My plan" />
           <Row to="/app/schedule" icon={Clock} label="Training schedule" />
           <Row to="/app/calendar" icon={Calendar} label="Calendar" />
           <Row to="/app/equipment" icon={Dumbbell} label="Equipment" />

@@ -18,9 +18,9 @@ function Tile({ label, value, sub, accent, wide }) {
   )
 }
 
-function Section({ title, right, children }) {
+function Section({ title, right, order, children }) {
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 0 }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 0, order }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', borderBottom: '3px solid var(--orange)', paddingBottom: 4, marginBottom: 8 }}>
         <span style={{ color: 'var(--orange-hot)', fontWeight: 900, fontSize: 13, letterSpacing: '.08em', textTransform: 'uppercase' }}>{title}</span>
         {right}
@@ -33,7 +33,10 @@ function Section({ title, right, children }) {
 const row = i => ({ display: 'flex', justifyContent: 'space-between', gap: 10, padding: '8px 10px', background: i % 2 ? 'var(--steel)' : 'var(--coal)', fontSize: 13.5 })
 const lab = { color: 'var(--muted)', fontSize: 10.5, fontWeight: 800, letterSpacing: '.08em', textTransform: 'uppercase', alignSelf: 'center' }
 
-export default function ClientDashboard({ profile }) {
+// show: which sections to draw. Home's old stack is split between Progress and
+// Profile since Update 221 (see ClientOverview.jsx).
+export default function ClientDashboard({ profile, show = ['event', 'tiles', 'todo', 'macros', 'split', 'progress', 'profile'] }) {
+  const has = k => show.includes(k)
   const today = localDateStr()
   const days = weekDaysFrom(mondayOf(today))
   const [me, setMe] = useState(profile)
@@ -133,16 +136,16 @@ export default function ClientDashboard({ profile }) {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-      {me?.event_date && <EventBanner name={me.event_name} date={me.event_date} compact />}
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+      {has('event') && me?.event_date && <EventBanner name={me.event_name} date={me.event_date} compact />}
+      {has('tiles') && <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, order: has('todo') ? 1 : 0 }}>
         <Tile wide accent label="Week of coaching" value={wk ? `Week ${wk}` : '—'} sub={start ? `Started ${fmtDate(start)}` : 'Start date not set yet'} />
         <Tile accent label="Daily calories" value={kcal ? kcal.toLocaleString() : '—'} sub="kcal per day" />
         <Tile label="Current weight" value={curW != null ? `${curW} lb` : '—'} sub={pr.change != null ? `${sgn(pr.change)} lb since start` : 'Log your weight'} />
         <Tile label="Phase" value={String(me?.phase || '—').toUpperCase()} sub={`${checkins.count} check-in${checkins.count === 1 ? '' : 's'} logged`} />
         <Tile label="Next check-in" value={next ? fmtDate(next, { weekday: 'short', month: 'short', day: 'numeric' }) : '—'} sub={me?.checkin_day != null ? `${freqLabel(me?.checkin_frequency).replace(/ \(.*\)/, '')} · ${WEEKDAYS[me.checkin_day]}` : freqLabel(me?.checkin_frequency).replace(/ \(.*\)/, '')} />
-      </div>
+      </div>}
 
-      <Section title="This week's to-do" right={<span className="muted" style={{ fontSize: 11, fontWeight: 800 }}>WEEK OF {fmtDate(days[0], { month: 'short', day: 'numeric' }).toUpperCase()}</span>}>
+      {has('todo') && <Section title="This week's to-do" right={<span className="muted" style={{ fontSize: 11, fontWeight: 800 }}>WEEK OF {fmtDate(days[0], { month: 'short', day: 'numeric' }).toUpperCase()}</span>}>
         {todoMissing ? <p className="muted" style={{ fontSize: 12.5 }}>Your coach is still setting this up.</p> : <>
           <div style={{ overflowX: 'auto', borderRadius: 8 }}>
             <table style={{ borderCollapse: 'collapse', width: '100%' }}>
@@ -193,9 +196,9 @@ export default function ClientDashboard({ profile }) {
           )}
           <button className="btn-ghost" onClick={() => setEditTodos(!editTodos)} style={{ alignSelf: 'flex-start', marginTop: 8, padding: '5px 12px', fontSize: 12 }}>{editTodos ? 'Done editing' : 'Edit tasks'}</button>
         </>}
-      </Section>
+      </Section>}
 
-      <Section title="Daily macros">
+      {has('macros') && <Section title="Daily macros">
         <div style={{ borderRadius: 8, overflow: 'hidden' }}>
           <div style={{ display: 'grid', gridTemplateColumns: '1.3fr 1fr 1fr 1fr 1fr', padding: '6px 10px', fontSize: 10, fontWeight: 800, color: 'var(--muted)', letterSpacing: '.06em' }}>
             <span>MACRO</span><span style={{ textAlign: 'center' }}>GRAMS</span><span style={{ textAlign: 'center' }}>KCAL</span><span style={{ textAlign: 'center' }}>% CAL</span><span style={{ textAlign: 'center' }}>G / LB</span>
@@ -217,9 +220,9 @@ export default function ClientDashboard({ profile }) {
           </div>
         </div>
         <Link to="/app/nutrition/plan" style={{ fontSize: 12, marginTop: 6, alignSelf: 'flex-start' }}>See your meal plan →</Link>
-      </Section>
+      </Section>}
 
-      <Section title="Weekly training split" right={prog && !prog.none ? <Link to="/app/training" style={{ fontSize: 11.5, fontWeight: 800 }}>{prog.name}{prog.blockName ? ` · ${prog.blockName}` : ''} · Wk {prog.week}{prog.weeks ? `/${prog.weeks}` : ''} →</Link> : null}>
+      {has('split') && <Section title="Weekly training split" right={prog && !prog.none ? <Link to="/app/training" style={{ fontSize: 11.5, fontWeight: 800 }}>{prog.name}{prog.blockName ? ` · ${prog.blockName}` : ''} · Wk {prog.week}{prog.weeks ? `/${prog.weeks}` : ''} →</Link> : null}>
         <div style={{ borderRadius: 8, overflow: 'hidden' }}>
           {(prog && !prog.none ? splitForWeek(days, { startDate: prog.start, blockDays: prog.blockDays, rotations: prog.rotations, weekInBlock: prog.week, showsInWeek: dayShowsInWeek, dayMap: prog.dayMap }) : days.map(date => ({ date, sessions: [] }))).map(({ date: d, sessions: s }, i) => {
             const isToday = d === today
@@ -236,9 +239,9 @@ export default function ClientDashboard({ profile }) {
           })}
         </div>
         <span className="muted" style={{ fontSize: 11, marginTop: 6 }}>{prog?.none ? 'No program assigned yet.' : "Today's session is highlighted in orange. Tap the program name to train."}</span>
-      </Section>
+      </Section>}
 
-      <Section title="Progress">
+      {has('progress') && <Section title="Progress" order={2}>
         <div style={{ borderRadius: 8, overflow: 'hidden' }}>
           {[['Start weight', startW != null ? `${startW} lb` : '—'], ['Current weight', curW != null ? `${curW} lb` : '—'], ['Goal weight', goalW != null ? `${goalW} lb` : '—', true],
             ['Total change', pr.change != null ? `${sgn(pr.change)} lb` : '—'], ['Left to go', pr.left != null ? `${pr.left} lb` : '—']].map(([l, v, acc], i) => (
@@ -249,13 +252,13 @@ export default function ClientDashboard({ profile }) {
             <div style={{ height: 10, marginTop: 6, background: 'var(--steel)', borderRadius: 5, overflow: 'hidden' }}><div style={{ width: `${(pr.pct || 0) * 100}%`, height: '100%', background: 'var(--orange)' }} /></div>
           </div>
         </div>
-      </Section>
+      </Section>}
 
-      <Section title="Client profile">
+      {has('profile') && <Section title="Client profile">
         <div style={{ borderRadius: 8, overflow: 'hidden' }}>
           {profileRows.map(([l, v], i) => <div key={l} style={row(i)}><span style={lab}>{l}</span><span style={{ textAlign: 'right', fontWeight: 600 }}>{v}</span></div>)}
         </div>
-      </Section>
+      </Section>}
     </div>
   )
 }

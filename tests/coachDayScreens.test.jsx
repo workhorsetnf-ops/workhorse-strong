@@ -74,6 +74,7 @@ test('client: warmup step with demos → lifts → cooldown → Rate Your Effort
     <Route path="/app" element={<DailyRx profile={auth.profile} />} />
     <Route path="/app/training" element={<ClientTraining />} />
   </Routes>, '/app')
+  await act(async () => [...el.querySelectorAll('button[aria-expanded]')].filter(b => /Week \d|Extra workout/.test(b.textContent)).forEach(b => b.click())); await tick()   // Update 221: cards open on tap
   await act(async () => btn(el, 'START WORKOUT').click()); for (let i = 0; i < 6; i++) await tick()
 
   // step 1: warmup, with its demos behind a toggle
@@ -193,6 +194,7 @@ test('coach adds a one-off workout with a superset; client sees it on Home; coac
   auth.profile = { id: 'me', role: 'client', full_name: 'Izzy Quinn' }
   const home = await mount(<DailyRx profile={auth.profile} />)
   await act(async () => home.querySelectorAll('[role="tab"]')[weekdayNumber(target) - 1].click()); for (let i = 0; i < 3; i++) await tick()
+  await act(async () => [...home.querySelectorAll('button[aria-expanded]')].filter(b => /Week \d|Extra workout/.test(b.textContent)).forEach(b => b.click())); await tick()   // Update 221: cards open on tap
   expect(home.textContent).toContain('Supersets')
   expect(home.textContent).toContain('Extra workout from your coach')
   expect(home.textContent).toContain('Goblet Squat')
@@ -244,6 +246,7 @@ test('client opens a one-off workout from Home (no program block needed)', async
     <Route path="/app" element={<DailyRx profile={auth.profile} />} />
     <Route path="/app/training" element={<ClientTraining />} />
   </Routes>, '/app')
+  await act(async () => [...el.querySelectorAll('button[aria-expanded]')].filter(b => /Week \d|Extra workout/.test(b.textContent)).forEach(b => b.click())); await tick()   // Update 221: cards open on tap
   const start = btns(el).filter(b => b.textContent === 'START WORKOUT')
   expect(start).toHaveLength(2)                          // program session + the one-off
   await act(async () => start[1].click()); for (let i = 0; i < 8; i++) await tick()

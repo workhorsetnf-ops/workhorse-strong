@@ -106,12 +106,12 @@ function world(extra = {}) {
 }
 const tick = (ms = 20) => act(async () => { await new Promise(r => setTimeout(r, ms)) })
 const btn = (el, text) => [...el.querySelectorAll('button')].find(b => b.textContent.trim() === text)
+const menu = async (el, label) => { await act(async () => [...el.querySelectorAll('button')].find(b => b.textContent.includes('Workout options')).click()); await act(async () => [...el.querySelectorAll('button')].find(b => b.textContent.startsWith(label)).click()) }   // Update 221: extras live in one menu
 async function mountTrain() {
   const el = document.createElement('div'); document.body.appendChild(el)
   await act(async () => { createRoot(el).render(<MemoryRouter initialEntries={[{ pathname: '/app/training', state: { targetDayId: 'd1' } }]}><ClientTraining /></MemoryRouter>) })
   for (let i = 0; i < 4; i++) await tick()
-  const all = [...el.querySelectorAll('button')].find(b => b.textContent.includes('☰ List'))
-  if (all) { await act(async () => all.click()); await tick() }
+  await menu(el, '☰ List'); await tick()
   for (let i = 0; i < 3; i++) await tick()
   return el
 }

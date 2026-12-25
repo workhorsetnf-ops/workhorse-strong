@@ -90,12 +90,12 @@ function type(input, value) {
   const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set
   set.call(input, value); input.dispatchEvent(new Event('input', { bubbles: true }))
 }
+const menu = async (el, label) => { await act(async () => [...el.querySelectorAll('button')].find(b => b.textContent.includes('Workout options')).click()); await act(async () => [...el.querySelectorAll('button')].find(b => b.textContent.startsWith(label)).click()) }   // Update 221: extras live in one menu
 async function mountTrain(state = { targetDayId: 'd1' }) {
   const el = document.createElement('div'); document.body.appendChild(el)
   await act(async () => { createRoot(el).render(<MemoryRouter initialEntries={[{ pathname: '/app/training', state }]}><ClientTraining /></MemoryRouter>) })
   for (let i = 0; i < 4; i++) await tick()
-  const all = btn(el, 'Show everything on one page') || btn(el, '☰ List')
-  if (all) { await act(async () => all.click()); await tick() }
+  await menu(el, '☰ List'); await tick()
   for (let i = 0; i < 3; i++) await tick()
   return el
 }

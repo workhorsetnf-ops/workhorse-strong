@@ -8,6 +8,7 @@ import { supabase } from '../../lib/supabase'
 import { useAuth } from '../../context/AuthContext'
 import { localDateStr, logDate } from '../../lib/weeks'
 import { countedLogs } from '../../lib/foodlog'
+import ProgressTabs from './ProgressTabs'
 import Sparkline from '../../lib/Sparkline'
 import { avgOf, caloriesByDate, dateRange, seriesFrom, tickLabel } from '../../lib/clientRx'
 
@@ -102,9 +103,10 @@ export default function ClientTrends({ client = null, asCoach = false } = {}) {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+      {!asCoach && <ProgressTabs />}
       <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         {!asCoach && <h1 style={{ fontSize: 30 }}>Trends</h1>}
-        {!asCoach && <Link to="/app/progress" className="btn" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '9px 14px', fontSize: 14, textDecoration: 'none' }}><Plus size={16} /> Log today</Link>}
+        {!asCoach && <Link to="/app/lifestyle" className="btn" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '9px 14px', fontSize: 14, textDecoration: 'none' }}><Plus size={16} /> Log today</Link>}
       </header>
 
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>

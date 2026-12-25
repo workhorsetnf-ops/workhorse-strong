@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabase'
 import { useAuth } from '../../context/AuthContext'
+import ProgressTabs from './ProgressTabs'
 import Sparkline from '../../lib/Sparkline'
 import { toNum } from '../../lib/num'
 import { localDateStr, lastNDays, summarizeWeek, dayHasData, DAILY_FIELDS } from '../../lib/weeks'
@@ -185,6 +186,7 @@ export default function ClientProgress() {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+      <ProgressTabs />
       <header>
         <div className="eyebrow">Track</div>
         <h1 style={{ fontSize: 24, marginTop: 4 }}>Daily Log</h1>
