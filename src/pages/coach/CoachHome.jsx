@@ -535,7 +535,7 @@ export default function CoachHome({ page = 'dashboard' }) {
                 </div>
                 <strong onClick={() => setExpandedClient(ec => ec === c.id ? null : c.id)} style={{ fontSize: 14, cursor: 'pointer', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{c.full_name || 'Client'}</strong>
                 <div style={{ marginLeft: 'auto', display: 'flex', gap: 4, alignItems: 'center', flexShrink: 0 }}>
-                  <Link to="/coach/messages" className="btn-ghost" style={{ padding: '6px 8px', display: 'flex' }} title="Message"><MessageCircle size={16} /></Link>
+                  <Link to={`/coach/messages?client=${c.id}`} className="btn-ghost" style={{ padding: '6px 8px', display: 'flex' }} title="Message"><MessageCircle size={16} /></Link>
                   <Link to={`/coach/day/${c.id}`} className="btn-ghost" style={{ padding: '6px 8px', display: 'flex' }} title="Day view"><CalendarDays size={16} /></Link>
                   <Link to={`/coach/logs/${c.id}`} className="btn-ghost" style={{ padding: '6px 8px', display: 'flex' }} title="View logs"><ClipboardList size={16} /></Link>
                   <button className="btn-ghost" style={{ padding: '6px 8px', display: 'flex' }} title="More" onClick={() => setMoreMenu(m => m === c.id ? null : c.id)}><MoreVertical size={16} /></button>
@@ -690,7 +690,7 @@ export default function CoachHome({ page = 'dashboard' }) {
                         {s_.checkin && <Tag kind="checkin" small>Check-in due</Tag>}
                       </div>
                     )}
-                    <Link to="/coach/messages" onClick={() => setOpenTouchpoint(null)} className="btn" style={{ display: 'block', textAlign: 'center', marginTop: 10, padding: '8px 0', fontSize: 12, textDecoration: 'none' }}>Message</Link>
+                    <Link to={`/coach/messages?client=${c.id}`} onClick={() => setOpenTouchpoint(null)} className="btn" style={{ display: 'block', textAlign: 'center', marginTop: 10, padding: '8px 0', fontSize: 12, textDecoration: 'none' }}>Message</Link>
                   </div>
                 )}
               </div>

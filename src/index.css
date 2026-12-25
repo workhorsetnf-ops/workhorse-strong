@@ -542,8 +542,27 @@ table.data tr:hover td { background: rgba(255,255,255,0.04); }
 .ci-insight svg { flex-shrink: 0; margin-top: 1px; }
 .ci-open { display: flex; justify-content: center; align-items: center; gap: 7px; margin-top: 20px; padding: 9px; font-size: 13.5px; text-decoration: none; }
 .ci-back { display: none; }
-@media (min-width: 1201px) { .msg-thread { min-width: 0; } }   /* lets the chat narrow to make room */
+@media (min-width: 901px) { .msg-thread { min-width: 0; } }   /* lets the chat narrow to make room */
+.msgs-cols { display: flex; gap: 16px; align-items: flex-start; }
+.msgs-list { width: 220px; }
+.msgs-back { display: none; }
+/* Smaller laptops (Update 228): the Clients menu moves on top so list, chat and info all fit */
 @media (max-width: 1200px) {
+  .coach-body.with-menu:has(.msgs) { flex-direction: column; }
+  .coach-body:has(.msgs) .coach-menu { width: 100%; flex-direction: row; overflow-x: auto; padding: 10px 12px; gap: 6px; border-bottom: 1px solid var(--line); }
+  .coach-body:has(.msgs) .coach-menu-title { display: none; }
+  .coach-body:has(.msgs) .coach-menu a { white-space: nowrap; flex-shrink: 0; padding: 8px 12px; font-size: 14px; }
+  .msgs-list { width: 190px; }
+  .ci { width: 280px; }
+}
+@media (max-width: 900px) {
   .ci { position: fixed; top: 0; right: 0; bottom: 0; width: min(360px, 100vw); max-height: none; border-radius: 0; z-index: 70; padding-bottom: 40px; }
   .ci-back { display: block; position: fixed; inset: 0; background: rgba(0,0,0,.6); z-index: 69; }
+}
+/* phone: the list, or the open conversation with a way back */
+@media (max-width: 760px) {
+  .msgs-list { width: 100%; }
+  .msgs.open .msgs-list, .msgs:not(.open) .msg-thread { display: none !important; }
+  .msgs .msg-thread { min-width: 0; padding: 16px 14px; }
+  .msgs.open .msgs-back { display: inline-flex; align-items: center; gap: 5px; padding: 8px 14px 8px 9px; font-size: 13.5px; margin-bottom: 12px; }
 }

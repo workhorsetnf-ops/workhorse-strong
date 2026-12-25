@@ -215,7 +215,7 @@ export default function ClientsTable({ clients, onEdit, addPanel, onTagsChanged,
                       <div className="dd-panel" style={{ width: 200, top: 40 }} role="menu">
                         <Link className="dd-row" to={`/coach/day/${c.id}`}>Day view</Link>
                         <Link className="dd-row" to={`/coach/logs/${c.id}`}>View logs</Link>
-                        <Link className="dd-row" to="/coach/messages">Message</Link>
+                        <Link className="dd-row" to={`/coach/messages?client=${c.id}`}>Message</Link>
                         <button type="button" className="dd-row" onClick={() => { setMenuFor(null); onEdit(c) }}>Edit details…</button>
                       </div>
                     )}

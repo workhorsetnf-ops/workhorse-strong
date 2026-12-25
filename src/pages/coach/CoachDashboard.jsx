@@ -217,7 +217,7 @@ function ChatMenu({ me, self, n }) {
       {threads === null && <p className="muted dd-empty">Loading…</p>}
       {threads?.length === 0 && <p className="muted dd-empty">No messages yet.</p>}
       {(threads || []).map(t => (
-        <Link key={t.other} to="/coach/messages" className="dd-thread" onClick={() => setOpen(false)}>
+        <Link key={t.other} to={`/coach/messages?client=${t.other}`} className="dd-thread" onClick={() => setOpen(false)}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <Avatar url={names[t.other]?.avatar_url} name={names[t.other]?.full_name} size={30} />
             <strong style={{ flex: 1, fontSize: 14 }}>{names[t.other]?.full_name || 'Client'}</strong>

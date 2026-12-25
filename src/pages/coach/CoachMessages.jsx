@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
-import { PanelRight } from 'lucide-react'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { ChevronLeft, PanelRight } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
 import { notifyEvent, clearShownNotifications } from '../../lib/push'
 import { coachBadgesChanged } from '../../lib/coachBadges'
@@ -49,10 +49,12 @@ async function markRead(me, other) {
   coachBadgesChanged()
 }
 
-// Client info sidebar (Update 227): beside the chat on a wide screen, where
-// showing or hiding it is remembered; a slide-over below that, closed to start.
-const INFO_KEY = 'coach-messages-info'
-const isWide = () => !window.matchMedia || window.matchMedia('(min-width: 1201px)').matches
+// Client info sidebar (Update 227): open beside the chat from 901px up (Update
+// 228), where showing or hiding it is remembered; a slide-over below that,
+// closed to start.
+const INFO_KEY = 'coach-messages-sidebar'
+const WIDE = '(min-width: 901px)'
+const isWide = () => !window.matchMedia || window.matchMedia(WIDE).matches
 function infoAtStart() {
   if (!isWide()) return false
   try { return localStorage.getItem(INFO_KEY) !== 'off' } catch { return true }
@@ -61,6 +63,10 @@ function infoAtStart() {
 export default function CoachMessages() {
   const { profile, inboxId } = useAuth()
   const navigate = useNavigate()
+  // ?client=<id> opens that client's chat (Update 228): every "Message" button
+  // and the chat menu link here with it, so there's no second click on the name.
+  const [params, setParams] = useSearchParams()
+  const wanted = params.get('client')
   // the inbox being worked: the coach's own, also when an assistant is signed in
   const me = inboxId
   const [clients, setClients] = useState([])
@@ -92,7 +98,7 @@ export default function CoachMessages() {
   }
   // Leaving wide closes it (it would cover the chat); going wide brings it back.
   useEffect(() => {
-    const m = window.matchMedia?.('(min-width: 1201px)')
+    const m = window.matchMedia?.(WIDE)
     const on = () => setInfo(infoAtStart())
     m?.addEventListener?.('change', on)
     return () => m?.removeEventListener?.('change', on)
@@ -122,8 +128,9 @@ export default function CoachMessages() {
     return () => supabase.removeChannel(channel)
   }, [profile, groupsReady])
 
+  function leaveClient() { setActive(null); setParams({}, { replace: true }) }
   function openGroup(g) {
-    setActive(null); setActiveGroup(g); setPane('group')
+    leaveClient(); setActiveGroup(g); setPane('group')
     setGroups(list => list.map(x => x.id === g.id ? { ...x, unread: 0 } : x))
   }
 
@@ -160,7 +167,13 @@ export default function CoachMessages() {
     // lands a moment later and lights this client up while their thread is open.
     setUnread(u => { if (!u[c.id]) return u; const n = { ...u }; delete n[c.id]; return n })
     markRead(me, c.id)
+    if (wanted !== c.id) setParams({ client: c.id }, { replace: true })
   }
+  useEffect(() => {
+    if (!wanted || !me || activeRef.current?.id === wanted) return
+    const c = clients.find(x => x.id === wanted)
+    if (c) openClient(c)
+  }, [wanted, clients, me])
 
   useEffect(() => {
     supabase.from('profiles').select('id, full_name, avatar_url, status').eq('role', 'client').order('full_name')
@@ -204,7 +217,8 @@ export default function CoachMessages() {
     return () => supabase.removeChannel(channel)
   }, [me, active])
 
-  useEffect(() => { bottomRef.current?.scrollIntoView() }, [msgs])
+  // newest message in view: scrolls the chat only, not the whole page
+  useEffect(() => { const box = bottomRef.current?.parentElement; if (box) box.scrollTop = box.scrollHeight }, [msgs])
 
   async function send() {
     if (!text.trim() || !active) return
@@ -245,23 +259,26 @@ export default function CoachMessages() {
     setAttaching(false)
   }
 
+  // On a phone it's the list or the conversation, never both squeezed together.
+  const open = pane !== 'client' || !!active
   return (
-    <div>
+    <div className={open ? 'msgs open' : 'msgs'}>
       <div className="eyebrow">Roster</div>
       <h1 style={{ fontSize: 28, margin: '6px 0 20px' }}>Messages</h1>
       {flash && <div className="card" style={{ padding: '8px 12px', marginBottom: 12, borderColor: 'var(--green)', fontSize: 13.5 }}>{flash}</div>}
-      <div style={{ display: 'flex', gap: 16, alignItems: 'flex-start' }}>
-        <div style={{ width: 220, flexShrink: 0, display: 'flex', flexDirection: 'column', gap: 6 }}>
+      <button type="button" className="btn-ghost msgs-back" onClick={() => { leaveClient(); setActiveGroup(null); setPane('client') }}><ChevronLeft size={17} /> All messages</button>
+      <div className="msgs-cols">
+        <div className="msgs-list" style={{ flexShrink: 0, display: 'flex', flexDirection: 'column', gap: 6 }}>
           {groupsReady ? (
             <>
               <div style={{ display: 'flex', gap: 6 }}>
                 <button className={pane === 'newGroup' ? 'btn' : 'btn-ghost'} style={{ flex: 1, fontSize: 11.5, padding: '8px 4px', whiteSpace: 'nowrap' }}
-                  onClick={() => { setActive(null); setActiveGroup(null); setPane('newGroup') }}>+ Group</button>
+                  onClick={() => { leaveClient(); setActiveGroup(null); setPane('newGroup') }}>+ Group</button>
                 <button className={pane === 'broadcast' ? 'btn' : 'btn-ghost'} style={{ flex: 1, fontSize: 11.5, padding: '8px 4px', whiteSpace: 'nowrap' }}
-                  onClick={() => { setActive(null); setActiveGroup(null); setPane('broadcast') }}>📣 Broadcast</button>
+                  onClick={() => { leaveClient(); setActiveGroup(null); setPane('broadcast') }}>📣 Broadcast</button>
               </div>
               <button className={pane === 'announce' ? 'btn' : 'btn-ghost'} style={{ fontSize: 11.5, padding: '8px 4px', whiteSpace: 'nowrap' }}
-                onClick={() => { setActive(null); setActiveGroup(null); setPane('announce') }}>📢 Announcements</button>
+                onClick={() => { leaveClient(); setActiveGroup(null); setPane('announce') }}>📢 Announcements</button>
               {groups.length > 0 && <div className="eyebrow" style={{ fontSize: 10, marginTop: 6 }}>Groups</div>}
               {groups.map(g => {
                 const isActive = activeGroup?.id === g.id && (pane === 'group' || pane === 'manage')

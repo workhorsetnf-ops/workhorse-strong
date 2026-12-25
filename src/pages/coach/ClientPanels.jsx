@@ -81,7 +81,7 @@ function ChatPanel({ client }) {
   }
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-      <Link to="/coach/messages" className="muted" style={{ fontSize: 12.5, display: 'inline-flex', gap: 4, alignItems: 'center' }}>Voice notes, files & groups in Messages <ExternalLink size={12} /></Link>
+      <Link to={`/coach/messages?client=${client.id}`} className="muted" style={{ fontSize: 12.5, display: 'inline-flex', gap: 4, alignItems: 'center' }}>Voice notes, files & groups in Messages <ExternalLink size={12} /></Link>
       <div style={{ ...box, display: 'flex', flexDirection: 'column', gap: 8, maxHeight: '62vh', overflowY: 'auto' }}>
         {msgs === null ? <span className="muted">Loading…</span> : !msgs.length ? <span className="muted">No messages yet.</span> : msgs.map(m => {
           const mine = m.sender_id === me
