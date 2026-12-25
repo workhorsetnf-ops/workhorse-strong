@@ -22,7 +22,7 @@ import SessionThread from '../SessionThread'
 import ExerciseFormCheck, { useFormChecks } from './ExerciseFormCheck'
 import { isGroup } from './GroupMembership'
 import { loadThread } from '../../lib/sessionComments'
-import { videoLinks, sessionStreak, dateRange } from '../../lib/clientRx'
+import { withLetters, videoLinks, sessionStreak, dateRange } from '../../lib/clientRx'
 import { complianceStart } from '../../lib/compliance'
 import { alternativesFor, applySwap, activeSwap, scopeForReason, SCOPES, REASONS } from '../../lib/swaps'
 import { applyGym, gymLabels, dayHasGymVersions, pickGym, logsForGym } from '../../lib/gyms'
@@ -895,7 +895,7 @@ export default function ClientTraining() {
     if (!activeDay) return
     exercisesQ(supabase, activeDay.id)
       .then(({ data }) => {
-        setExercises(data || [])
+        setExercises((activeDay?.track || 'exercise') === 'lifestyle' ? data || [] : withLetters(data))
         const init = {}
         for (const ex of data || []) {
           const wt = Array.isArray(ex.week_targets) ? ex.week_targets[week - 1] : null
@@ -1534,9 +1534,8 @@ export default function ClientTraining() {
                 return (
                   <span key={ex.id} style={{ display: 'flex', alignItems: 'flex-start', gap: 12, position: 'relative', paddingBottom: i < st.items.length - 1 ? 16 : 0 }}>
                     {st.grouped && i < st.items.length - 1 && <span aria-hidden="true" style={{ position: 'absolute', left: 19, top: 40, bottom: 0, width: 2, background: 'var(--orange-hot)' }} />}
-                    {ex.icon_url
-                      ? <img className="thumb" src={ex.icon_url} alt="" style={{ width: 40, height: 40, borderRadius: '50%', objectFit: 'cover', flexShrink: 0, border: '2px solid var(--orange-hot)' }} />
-                      : <LetterBadge l={ex.letter} />}
+                    <LetterBadge l={ex.letter} />
+                    {ex.icon_url && <img className="thumb" src={ex.icon_url} alt="" style={{ width: 40, height: 40, borderRadius: 8, objectFit: 'cover', flexShrink: 0 }} />}
                     <span style={{ flex: 1, minWidth: 0, paddingTop: 2 }}>
                       <strong style={{ display: 'block', fontSize: 16 }}>{ex.name}</strong>
                       <span className="muted" style={{ fontSize: 13.5, whiteSpace: ex.kind === 'conditioning' ? 'pre-wrap' : undefined }}>{ex.kind === 'conditioning' ? (ex.description || 'Conditioning') : targetText(ex)}</span>
@@ -1731,18 +1730,17 @@ export default function ClientTraining() {
         {st.items.map(ex => ex.kind === 'conditioning' ? renderCard(ex, false) : (
           <div key={ex.id} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}>
-              {ex.icon_url
-                ? <img className="thumb" src={ex.icon_url} alt="" style={{ width: 52, height: 52, borderRadius: '50%', objectFit: 'cover', flexShrink: 0, border: '2px solid var(--orange-hot)' }} />
-                : <LetterBadge l={ex.letter} size={52} />}
+              <LetterBadge l={ex.letter} size={52} />
               <div style={{ flex: 1, minWidth: 0 }}>
                 <h2 style={{ fontSize: 28, lineHeight: 1, textTransform: 'uppercase' }}>
-                  {ex.letter && ex.icon_url && <span style={{ color: 'var(--orange-hot)' }}>{ex.letter} · </span>}{ex.name}
+                  {ex.name}
                 </h2>
                 <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginTop: 4 }}>{swappedNote(ex)}{swapButton(ex)}</div>
                 <div style={{ color: 'var(--orange-hot)', fontSize: 13, fontWeight: 700, marginTop: 4 }}>{targetText(ex)}</div>
                 {effortBox(ex)}
                 {progressNote(ex)}
               </div>
+              {ex.icon_url && <img className="thumb" src={ex.icon_url} alt="" style={{ width: 52, height: 52, borderRadius: 8, objectFit: 'cover', flexShrink: 0 }} />}
             </div>
 
             <div style={{ display: 'flex', gap: 22, flexWrap: 'wrap', alignItems: 'center', paddingLeft: 2 }}>

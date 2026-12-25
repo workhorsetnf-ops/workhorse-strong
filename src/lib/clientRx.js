@@ -28,9 +28,26 @@ export const firstName = full => (String(full || '').trim().split(/\s+/)[0] || '
 // Supersets/circuits: A1, A2 sharing a letter run together; A, B, C stand alone.
 const prefixOf = l => (l || '').replace(/[0-9]/g, '')
 const isNumbered = l => /^[A-Z]+\d+$/i.test(l || '')
+// Every exercise reads A, B, C and supersets D1, D2 (Update 222). The letters the
+// coach set are kept as they are. Only when some are missing or repeated is the
+// day lettered again top to bottom, keeping its supersets together.
+export function withLetters(list) {
+  const rows = list || []
+  const L = rows.map(e => String(e.letter || '').trim().toUpperCase())
+  if (L.every(Boolean) && new Set(L).size === L.length) return rows
+  const groups = []
+  rows.forEach((ex, i) => {
+    if (i > 0 && prefixOf(L[i]) && prefixOf(L[i]) === prefixOf(L[i - 1])) groups[groups.length - 1].push(ex)
+    else groups.push([ex])
+  })
+  return groups.flatMap((g, gi) => {
+    const letter = String.fromCharCode(65 + (gi % 26))
+    return g.map((ex, i) => ({ ...ex, letter: g.length > 1 ? `${letter}${i + 1}` : letter }))
+  })
+}
 export function rxGroups(list) {
   const out = []
-  for (const ex of list || []) {
+  for (const ex of withLetters(list)) {
     const prev = out[out.length - 1]
     const pfx = prefixOf(ex.letter)
     if (prev && isNumbered(ex.letter) && prev.prefix === pfx && prev.numbered) prev.items.push(ex)
