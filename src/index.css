@@ -475,8 +475,9 @@ table.data tr:hover td { background: rgba(255,255,255,0.04); }
   .cw-rail.names .cw-tip { display: flex; position: static; transform: none; opacity: 1; background: none; color: var(--white); padding: 0; font-size: 14.5px; }
   .cw-rail.names kbd { display: none; }
   .cw-rail.names button svg { flex-shrink: 0; }
-  .cw-head > :nth-child(2) { display: none; }
-  .cw-head h1 { font-size: 21px !important; }
+  .cw-head { gap: 8px !important; }
+  .cw-head > :nth-child(2) { display: none !important; }
+  .cw-head h1 { font-size: 19px !important; overflow-wrap: anywhere; }
   .cw-panel { position: fixed; inset: 0; width: auto; height: auto; z-index: 60; }
   .cw-body { padding: 16px 14px 40px; }
 }
