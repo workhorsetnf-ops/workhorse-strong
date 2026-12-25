@@ -112,7 +112,7 @@ export default function CoachClientDay({ embedded = false } = {}) {
         <Avatar url={client?.avatar_url} name={client?.full_name} size={44} />
         <h1 style={{ fontSize: 30, flex: 1, lineHeight: 1.05 }}>{client?.full_name || client?.email || 'Client'}</h1>
         <Link to={`/coach/logs/${clientId}`} className="btn-ghost" title="All logs" style={{ padding: 10, display: 'flex' }}><ClipboardList size={20} /></Link>
-        <Link to="/coach/messages" className="btn" title="Message" style={{ padding: 10, display: 'flex' }}><MessageSquare size={20} /></Link>
+        <Link to={`/coach/messages?client=${clientId}`} className="btn" title="Message" style={{ padding: 10, display: 'flex' }}><MessageSquare size={20} /></Link>
       </header>}
 
       {(client?.goal || client?.equipment?.length > 0) && (

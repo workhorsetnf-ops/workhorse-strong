@@ -35,7 +35,7 @@ export default async function handler(req, res) {
       const preview = String(m.body || '').slice(0, 120)
       return res.json(await sendToUsers(sb, want, {
         title: me.role === 'coach' ? `Message from ${first}` : `${first} sent you a message`,
-        body: preview, url: rec.role === 'coach' ? '/coach/messages' : '/app/messages', tag: `msg-${me.id}`,
+        body: preview, url: rec.role === 'coach' ? `/coach/messages?client=${me.id}` : '/app/messages', tag: `msg-${me.id}`,
       }))
     }
 

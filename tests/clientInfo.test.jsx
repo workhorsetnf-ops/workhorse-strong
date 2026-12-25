@@ -3,7 +3,7 @@
 import { test, expect, vi, beforeEach } from 'vitest'
 import { createRoot } from 'react-dom/client'
 import { act } from 'react'
-import { MemoryRouter } from 'react-router-dom'
+import { Link, MemoryRouter } from 'react-router-dom'
 import { makeSb } from './helpers/fakeSupabase.js'
 import { localDateStr, mondayOf } from '../src/lib/weeks'
 import { addDays } from '../src/lib/dashboard'
@@ -80,9 +80,9 @@ test('health insights compare like with like and stay quiet on thin data', () =>
 // ---------------------------------------------------------------- on the page
 const tick = (ms = 25) => act(async () => { await new Promise(r => setTimeout(r, ms)) })
 const click = async el => { await act(async () => el.click()); await tick(); await tick() }
-async function mount() {
+async function mount(path = '/') {
   const el = document.createElement('div'); document.body.appendChild(el)
-  await act(async () => { createRoot(el).render(<MemoryRouter><CoachMessages /></MemoryRouter>) })
+  await act(async () => { createRoot(el).render(<MemoryRouter initialEntries={[path]}><Link to="?client=c2">message two</Link><CoachMessages /></MemoryRouter>) })
   await tick(); return el
 }
 const client = (el, name) => el.querySelector(`button[aria-label="${name}"]`)
@@ -115,7 +115,7 @@ test('hiding it is remembered on a wide screen; on a narrow one it starts closed
   el = await mount(); await click(client(el, 'Test One')); expect(side(el)).toBe(null)
   await click(el.querySelector('button[aria-label="Client info"]')); expect(side(el)).toBeTruthy()
   await click(el.querySelector('.ci-back')); expect(side(el)).toBe(null)
-  expect(localStorage.getItem('coach-messages-info')).toBe(null)
+  expect(localStorage.getItem('coach-messages-sidebar')).toBe(null)
 })
 
 test('a failed load says so instead of showing zeros', async () => {
@@ -126,4 +126,20 @@ test('a failed load says so instead of showing zeros', async () => {
   fail = null
   await click([...side(el).querySelectorAll('button')].find(b => b.textContent === 'Try again'))
   expect(side(el).textContent).toContain('Smaller waist')
+})
+
+test('Update 228: a Message link opens that client straight away, also from another chat or a group pane', async () => {
+  const el = await mount('/coach/messages?client=c1')
+  await tick(); await tick()
+  expect(el.querySelector('textarea').placeholder).toContain('Test One')
+  expect(side(el).textContent).toContain('Smaller waist')
+  const link = [...el.querySelectorAll('a')].find(a => a.textContent === 'message two')
+  await click(link)
+  expect(el.querySelector('textarea').placeholder).toContain('Test Two')
+  await click([...el.querySelectorAll('button')].find(b => b.textContent.includes('Broadcast')))
+  expect(side(el)).toBe(null)
+  await click(link)
+  expect(el.querySelector('textarea').placeholder).toContain('Test Two')
+  await click([...el.querySelectorAll('button')].find(b => b.textContent.includes('All messages')))
+  expect(el.querySelector('.msgs').className).toBe('msgs'); expect(el.textContent).toContain('Select a client or group.')
 })
