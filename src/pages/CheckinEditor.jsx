@@ -127,6 +127,8 @@ export default function CheckinEditor({ checkin, onSaved, onCancel, photosEditab
     if ((w !== null && !(w > 0)) || (wa !== null && !(wa > 0))) { alert('Weight and waist need to be numbers.'); return }
     setBusy(true)
     const patch = { form_responses: toResponses(rows || []), notes, weight: w, waist: wa }
+    // filled in what they'd left blank: it's fully filled out now (Update 220)
+    if (checkin.blank_count > 0 && rows) patch.blank_count = rows.filter(r => !String(r.value ?? '').trim()).length
     const fails = []
     if (photosEditable) {
       const uploaded = []

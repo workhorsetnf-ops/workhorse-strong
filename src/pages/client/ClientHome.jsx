@@ -15,6 +15,7 @@ import SetupChecklist from './SetupChecklist'
 import WinsCard from './WinsCard'
 import CoachCommentsCard from './CoachCommentsCard'
 import ShowFuelCard from './ShowFuelCard'
+import PhaseCard from './PhaseCard'
 import { countedLogs } from '../../lib/foodlog'
 
 export default function ClientHome() {
@@ -104,6 +105,7 @@ export default function ClientHome() {
       <OnboardingCard profile={profile} />
       {profile?.plan !== 'group' && <NextCallCard profile={profile} />}
       <GroupCallCard profile={profile} />
+      <PhaseCard profile={profile} compact />
       <ShowFuelCard profile={profile} />
       <SetupChecklist profile={profile} onVisible={setSetupShown} />
       <WinsCard profile={profile} />
