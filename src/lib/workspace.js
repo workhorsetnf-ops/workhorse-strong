@@ -35,8 +35,48 @@ export function toggleGoal(list, goal) {
   return has ? list.filter(g => g !== goal) : [...(list || []), goal]
 }
 
-// A consultation template body -> "Question\n\n" blocks ready to answer under.
-// Lines starting with "-" are questions; everything else is a heading.
-export function templateToNotes(body) {
-  return String(body || '').split('\n').map(l => (l.trim().startsWith('-') ? `${l.trimEnd()}\n` : l)).join('\n').replace(/\n{4,}/g, '\n\n\n').trim() + '\n'
+// ---------- consultations ----------
+// Template: "-" lines are questions, ">" lines are reminders only the coach
+// sees, anything else is a heading.
+export const EXTRA_Q = 'Anything else?'
+export function parseTemplate(body) {
+  const out = []
+  const section = h => { const s = { h, items: [] }; out.push(s); return s }
+  for (const raw of String(body || '').split('\n')) {
+    const l = raw.trim()
+    if (!l) continue
+    if (l.startsWith('>')) { const it = out[out.length - 1]?.items.slice(-1)[0]; if (it) it.cue = [it.cue, l.slice(1).trim()].filter(Boolean).join(' ') }
+    else if (l.startsWith('-')) (out[out.length - 1] || section('')).items.push({ q: l.slice(1).trim() })
+    else section(l)
+  }
+  return out.some(s => s.items.length) ? [...out, { h: 'Other notes', items: [{ q: EXTRA_Q }] }] : []
+}
+
+// { question: answer } -> the notes that get saved. Unanswered questions and empty sections are left out.
+export function composeNotes(sections, answers) {
+  return sections.map(s => {
+    const qs = s.items.filter(i => String(answers[i.q] || '').trim())
+    return qs.length ? [s.h, qs.map(i => `- ${i.q}\n${answers[i.q].trim()}`).join('\n\n')].filter(Boolean).join('\n') : ''
+  }).filter(Boolean).join('\n\n')
+}
+
+// Saved notes -> { question: answer }, or null when they weren't written on this
+// version of the template (then they're edited as plain text, so nothing is lost).
+export function readNotes(sections, notes) {
+  const qs = new Set(sections.flatMap(s => s.items.map(i => i.q))), heads = new Set(sections.map(s => s.h))
+  const lines = String(notes || '').split('\n')
+  const out = {}
+  let q = null
+  for (let i = 0; i < lines.length; i++) {
+    const l = lines[i].trim()
+    const asked = l.startsWith('-') ? l.slice(1).trim() : null
+    if (asked && qs.has(asked)) { if (asked in out) return null; q = asked; out[q] = ''; continue }
+    if (asked?.endsWith('?')) return null
+    const next = lines.slice(i + 1).find(x => x.trim())?.trim() || ''
+    if (heads.has(l) && !(lines[i - 1] || '').trim() && next.startsWith('-') && qs.has(next.slice(1).trim())) continue
+    if (q === null) { if (l) return null; continue }
+    out[q] += lines[i] + '\n'
+  }
+  for (const k of Object.keys(out)) out[k] = out[k].trim()
+  return out
 }

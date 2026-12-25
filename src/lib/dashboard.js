@@ -61,6 +61,33 @@ export function nextCheckin({ checkinDay, frequency, lastCheckin, start, today }
   return next
 }
 
+// Every check-in as a dated list, newest first (Update 226): the ones they sent,
+// plus the due dates they skipped, worked out with the same rule as everything
+// else. -> [{ due, row }] where row is null when nothing came in.
+// `sent` = check-ins as { ymd, row }. Nothing before `from` counts as skipped;
+// `paused` means nothing is being asked for right now.
+export function checkinSlots(sent, { checkinDay, frequency, startDate, from, today, paused }) {
+  const asc = [...sent].sort((a, b) => a.ymd.localeCompare(b.ymd))
+  const next = last => checkinDueDate({ checkinDay, frequency, lastCheckin: last, today, startDate })
+  // the date a check-in was for: the check-in day nearest to when they sent it
+  const dueOf = ymd => {
+    if (!hasDay(checkinDay)) return ymd
+    let off = (Number(checkinDay) - mondayIndex(ymd) + 7) % 7
+    if (off > 3) off -= 7
+    return addDays(ymd, off)
+  }
+  const out = asc.map(x => ({ due: dueOf(x.ymd), row: x.row }))
+  const skip = d => { if (!from || d >= from) out.push({ due: d, row: null }) }
+  asc.forEach((x, i) => {
+    const after = asc[i + 1]
+    if (!after && paused) return
+    const stop = after ? addDays(dueOf(after.ymd), -4) : today
+    for (let d = next(x.ymd), n = 0; d && d <= stop && n < 26; d = next(d), n++) skip(d)
+  })
+  if (!asc.length && !paused) { const d = next(null); if (d && d <= today) skip(d) }
+  return out.sort((a, b) => b.due.localeCompare(a.due))
+}
+
 // Coach-side view of a client's check-in rotation (Update 177): when the
 // current one is due, how late it is, and the next few dates after it, all
 // from checkinDueDate so the coach sees exactly what the client and the

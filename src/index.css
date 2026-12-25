@@ -463,12 +463,20 @@ table.data tr:hover td { background: rgba(255,255,255,0.04); }
 .cw-ex .nm { font-weight: 700; display: block; line-height: 1.25; }
 .cw-ex .rx { color: var(--muted); font-size: 11.5px; line-height: 1.25; display: block; }
 .cw-pill { display: inline-flex; align-items: center; gap: 5px; border-radius: 999px; padding: 3px 10px; font-size: 12.5px; font-weight: 700; }
-.cw-mobilebar { display: none; }
+.cw-names { display: none !important; }
 @media (max-width: 900px) {
-  .cw { margin: -22px -17px; flex-direction: column; }
-  .cw-rail { display: none; }
-  .cw-mobilebar { display: flex; gap: 6px; overflow-x: auto; padding: 10px 12px; background: var(--coal); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 20; }
-  .cw-mobilebar button { flex-shrink: 0; display: flex; align-items: center; gap: 6px; border: 1px solid var(--line); background: var(--steel); color: var(--white); border-radius: 999px; padding: 7px 12px; font-size: 13px; font-weight: 700; }
+  .cw { margin: -22px -17px; }
+  .cw-rail { width: 52px; top: 64px; height: calc(100dvh - 64px); overflow-y: auto; scrollbar-width: none; z-index: 30; }
+  .cw-rail button { flex-shrink: 0; }
+  .cw-rail .cw-tip { display: none; }
+  .cw-names { display: grid !important; margin-top: auto; background: var(--steel) !important; border-radius: 21px !important; }
+  .cw-rail.names { width: 256px; margin-right: -204px; align-items: stretch; padding: 12px 8px; box-shadow: 14px 0 34px rgba(0,0,0,.6); }
+  .cw-rail.names button:not(.cw-names) { width: auto; display: flex; align-items: center; gap: 12px; padding: 0 11px; }
+  .cw-rail.names .cw-tip { display: flex; position: static; transform: none; opacity: 1; background: none; color: var(--white); padding: 0; font-size: 14.5px; }
+  .cw-rail.names kbd { display: none; }
+  .cw-rail.names button svg { flex-shrink: 0; }
+  .cw-head > :nth-child(2) { display: none; }
+  .cw-head h1 { font-size: 21px !important; }
   .cw-panel { position: fixed; inset: 0; width: auto; height: auto; z-index: 60; }
   .cw-body { padding: 16px 14px 40px; }
 }
