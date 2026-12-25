@@ -78,7 +78,7 @@ export default function CoachHub() {
           <input placeholder="Title (used if no banner image is set)" value={title} onChange={e => setTitle(e.target.value)} />
           <input placeholder="Subtitle" value={subtitle} onChange={e => setSubtitle(e.target.value)} />
           <div>
-            <label className="muted" style={{ fontSize: 11.5 }}>Booking link (Calendly, Cal.com, etc.) — shown as a "Book a Call" button on every client's Home</label>
+            <label className="muted" style={{ fontSize: 11.5 }}>Booking link (Calendly, Cal.com, etc.) — shown as "Book a Call" on every 1:1 client's Profile tab</label>
             <input placeholder="https://calendly.com/your-name" value={bookingUrl} onChange={e => setBookingUrl(e.target.value)} />
           </div>
           <div>

@@ -7,6 +7,7 @@ import { Link } from 'react-router-dom'
 import { Settings, Gauge, Pencil, ChevronRight, Zap, Flame, ClipboardCheck, Video, Dumbbell, Calendar, HeartPulse, BarChart3, Camera, Ruler,
   Medal, Award, Trophy, CalendarCheck, Pill, Droplet, FileText, MapPin, HelpCircle, Users2, List, Clock, Bookmark,
   PhoneCall, Bell, LogOut, Activity, ClipboardList, Bike, Link2, NotebookPen } from 'lucide-react'
+import { bookingLink } from '../../lib/agenda'
 import { supabase } from '../../lib/supabase'
 import { useAuth } from '../../context/AuthContext'
 import { localDateStr, logDate } from '../../lib/weeks'
@@ -147,7 +148,7 @@ export default function ProfileHub({ badges = {} }) {
         {!group && <Row to="/app/roadmap" icon={MapPin} label="Roadmap" />}
         <Row to="/app/photos" icon={Camera} label="Progress Pictures" />
         <Row to="/app/records" icon={Award} label="Personal records" />
-        {bookingUrl && !group && <Row href={bookingUrl} icon={PhoneCall} label="Book a Call" />}
+        {bookingUrl && !group && <Row href={bookingLink(bookingUrl, profile)} icon={PhoneCall} label="Book a Call" />}
         <Row to="/app/faq" icon={HelpCircle} label="Hub / FAQ" />
       </Section>
 

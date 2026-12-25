@@ -36,7 +36,7 @@ export default function TodayAgenda() {
       supabase.from('coach_call_settings').select('timezone').eq('id', 1).maybeSingle(),
       supabase.from('coach_tasks').select('*').order('created_at'),
       supabase.from('coach_task_completions').select('task_id').eq('completed_date', todayStr),
-      supabase.from('bookings').select('id, client_id, starts_at, ends_at, status, video_url, profiles(full_name), call_types(name)')
+      supabase.from('bookings').select('*, profiles(full_name), call_types(name)')
         .neq('status', 'cancelled').gte('starts_at', from).lte('starts_at', to).order('starts_at'),
     ])
     const zone = cfg?.timezone || 'America/New_York'

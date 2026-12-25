@@ -36,7 +36,7 @@ export async function runAgenda(sb, now) {
   const until = new Date(now.getTime() + 26 * 3600000).toISOString()
   const [{ data: coaches }, { data: bookings }, { data: tasks }, { data: comp }, { data: sentRows }] = await Promise.all([
     sb.from('profiles').select('id').eq('role', 'coach'),
-    sb.from('bookings').select('id, client_id, starts_at, ends_at, status, video_url, profiles(full_name), call_types(name)')
+    sb.from('bookings').select('*, profiles(full_name), call_types(name)')
       .in('status', ['booked', 'completed']).gte('starts_at', from).lte('starts_at', until).order('starts_at'),
     sb.from('coach_tasks').select('*'),
     sb.from('coach_task_completions').select('task_id').eq('completed_date', today),
