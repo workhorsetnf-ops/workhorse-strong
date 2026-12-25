@@ -1,4 +1,4 @@
-// Screens that came off Home in Update 220, nothing dropped:
+// Screens that came off Home in Update 221, nothing dropped:
 //   /app/overview (Progress → My week): to-do list, readiness, stat tiles, weight progress
 //   /app/my-plan  (Profile → My plan):  macro breakdown, weekly split, profile details
 import { Link } from 'react-router-dom'

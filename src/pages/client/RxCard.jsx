@@ -1,4 +1,4 @@
-// One tappable row under "Your Daily Rx" (Update 220): closed it's an icon and a
+// One tappable row under "Your Daily Rx" (Update 221): closed it's an icon and a
 // name, open it shows what's inside. Workout, Lifestyle, Check In and Rest Day
 // all use it, so Home reads the same from top to bottom.
 import { useId, useState } from 'react'

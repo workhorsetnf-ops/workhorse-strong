@@ -66,7 +66,7 @@ export default function QuickCheckin({ profile }) {
     )
   }
 
-  // closed until they tap it, so Home stays short (Update 220)
+  // closed until they tap it, so Home stays short (Update 221)
   if (!open) {
     return (
       <button type="button" className="card" aria-expanded={false} onClick={() => setOpen(true)}

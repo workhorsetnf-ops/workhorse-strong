@@ -4,7 +4,7 @@
 // done: Warmup, A1/A2 joined by a line, B, Cooldown, with START WORKOUT on top.
 // Same schedule rules as the Train tab and Calendar (moves, training days,
 // rotations), via loadProgramSchedule + sessionsOnDate. Replaces TodayCard.
-// Update 220: everything under Daily Rx is a closed card that opens on tap —
+// Update 221: everything under Daily Rx is a closed card that opens on tap —
 // Workout (or Rest Day), Lifestyle, and Check In on the day it's due.
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'

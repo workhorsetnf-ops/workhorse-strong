@@ -135,7 +135,7 @@ export default function ClientCheckin() {
     const nowBody = bodyNow ? answers[bodyNow.id] : null
     const waist = toNum(nowBody?.waist ?? form.waist) || null
     const weight = summary.weight ?? (toNum(nowBody?.weight) || null)
-    const { error } = await supabase.from('checkins').insert({
+    const sending = {
       client_id: profile.id,
       weight, waist, sleep_avg: summary.sleep_avg,
       energy: summary.energy, hunger: summary.hunger, steps: summary.steps,
@@ -146,7 +146,11 @@ export default function ClientCheckin() {
       notes: form.notes, photo_urls: urls,
       photos: photoRows,
       form_responses, form_name: customForm?.name || ''
-    })
+    }
+    // blank_count (Update 220) says whether it was fully filled out. If that column
+    // isn't there yet, the check-in still has to go through.
+    let { error } = await supabase.from('checkins').insert({ ...sending, blank_count: blanks.length })
+    if (error && /blank_count/.test(error.message || '')) ({ error } = await supabase.from('checkins').insert(sending))
     setBusy(false)
     // Used to fail silently: the button just re-enabled and nothing was saved,
     // so the client thought they'd checked in and the coach saw nothing.

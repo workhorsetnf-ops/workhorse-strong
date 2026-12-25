@@ -1,4 +1,4 @@
-// "How are you feeling today?" 1-5. Moved off Home in Update 220; it feeds the
+// "How are you feeling today?" 1-5. Moved off Home in Update 221; it feeds the
 // Readiness chart on Trends.
 import { useEffect, useState } from 'react'
 import { supabase } from '../../lib/supabase'

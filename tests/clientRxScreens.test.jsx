@@ -31,7 +31,7 @@ import ClientTrends from '../src/pages/client/ClientTrends'
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 const tick = (ms = 25) => act(async () => { await new Promise(r => setTimeout(r, ms)) })
 const btn = (el, text) => [...el.querySelectorAll('button')].find(b => b.textContent.trim() === text || b.textContent.includes(text))
-const openCard = async (el, title) => { await act(async () => [...el.querySelectorAll('button[aria-expanded]')].find(b => b.textContent.includes(title)).click()); await tick() }   // Update 220: Daily Rx cards open on tap
+const openCard = async (el, title) => { await act(async () => [...el.querySelectorAll('button[aria-expanded]')].find(b => b.textContent.includes(title)).click()); await tick() }   // Update 221: Daily Rx cards open on tap
 const today = localDateStr()
 const wd = weekdayNumber(today)   // 1 = Monday
 

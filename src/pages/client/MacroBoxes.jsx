@@ -1,4 +1,4 @@
-// The day's food as five boxes (Update 220): calories add themselves up, then
+// The day's food as five boxes (Update 221): calories add themselves up, then
 // protein, carbs, fat and fiber. Shared by the Lifestyle page and the Eat tab.
 import { useEffect, useState } from 'react'
 import { supabase } from '../../lib/supabase'

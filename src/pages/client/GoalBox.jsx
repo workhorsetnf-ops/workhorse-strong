@@ -1,4 +1,4 @@
-// "Protein ◎ 146g / Enter your result" (Update 220): one number, its target, one box.
+// "Protein ◎ 146g / Enter your result" (Update 221): one number, its target, one box.
 import { Lock, Target } from 'lucide-react'
 
 export default function GoalBox({ label, target, unit = '', value, onChange, locked, mode = 'numeric', hint }) {

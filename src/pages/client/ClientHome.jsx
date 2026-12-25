@@ -14,6 +14,7 @@ import SetupChecklist from './SetupChecklist'
 import WinsCard from './WinsCard'
 import CoachCommentsCard from './CoachCommentsCard'
 import ShowFuelCard from './ShowFuelCard'
+import PhaseCard from './PhaseCard'
 
 export default function ClientHome({ weekly = null }) {
   const [setupShown, setSetupShown] = useState(false)
@@ -74,13 +75,14 @@ export default function ClientHome({ weekly = null }) {
 
       {/* Below here only shows when something is waiting on them. The stat tiles,
           to-do list, macro table, split and profile moved to Progress → My week
-          and Profile → My plan (Update 220). */}
+          and Profile → My plan (Update 221). */}
       {profile?.event_date && <EventBanner name={profile.event_name} date={profile.event_date} compact />}
       <AnnouncementBanner profile={profile} />
       <CoachCommentsCard profile={profile} />
       <OnboardingCard profile={profile} />
       {profile?.plan !== 'group' && <NextCallCard profile={profile} />}
       <GroupCallCard profile={profile} />
+      <PhaseCard profile={profile} compact />
       <ShowFuelCard profile={profile} />
       <SetupChecklist profile={profile} onVisible={setSetupShown} />
       <WinsCard profile={profile} />

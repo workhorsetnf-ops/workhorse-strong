@@ -41,13 +41,14 @@ import CoachMessages from './CoachMessages'
 import CoachCalls from './CoachCalls'
 import CoachIntakeForms from './CoachIntakeForms'
 import CoachProblems from './CoachProblems'
-import { Bug, UserCog, Bot, CalendarClock } from 'lucide-react'
+import { Bug, UserCog, Bot, CalendarClock, Flag } from 'lucide-react'
 
-const ICONS = { CalendarClock, LayoutDashboard, Users, Bell, Video, Trophy, FileText, BookOpen, Map, Users2, ClipboardList, Library, ListChecks, CalendarCheck, MessageCircle, Quote, Target, Webcam, FileCheck2, ClipboardSignature, Copy, Gauge, UsersRound, MessageSquareText, UserCog, Bot }
+const ICONS = { CalendarClock, Flag, LayoutDashboard, Users, Bell, Video, Trophy, FileText, BookOpen, Map, Users2, ClipboardList, Library, ListChecks, CalendarCheck, MessageCircle, Quote, Target, Webcam, FileCheck2, ClipboardSignature, Copy, Gauge, UsersRound, MessageSquareText, UserCog, Bot }
 import CoachTeam from './CoachTeam'
 import TextBlast from './TextBlast'
 import AutoMessages from './AutoMessages'
 import ScheduledMessages from './ScheduledMessages'
+import CoachCheckpoints from './CoachCheckpoints'
 
 const ViewOnly = () => <span className="muted" style={{ marginLeft: 'auto', fontSize: 11, letterSpacing: '.04em' }}>view</span>
 
@@ -149,6 +150,7 @@ export default function CoachDashboard() {
           <Route path="scorecard" element={<CoachScorecard />} />
           <Route path="calls" element={<CoachCalls />} />
           <Route path="messages" element={<CoachMessages />} />
+          <Route path="checkpoints" element={<CoachCheckpoints />} />
           <Route path="scheduled" element={<ScheduledMessages />} />
           <Route path="texts" element={<TextBlast />} />
           <Route path="auto-messages" element={<AutoMessages />} />

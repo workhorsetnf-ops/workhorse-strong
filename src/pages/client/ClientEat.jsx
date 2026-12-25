@@ -1,4 +1,4 @@
-// Eat tab (Update 220): the day's macros first, with the food log, meal plan and
+// Eat tab (Update 221): the day's macros first, with the food log, meal plan and
 // shopping list one tap away. The full food log (search, photo, barcode, saved
 // meals, weekly totals) is unchanged at /app/nutrition/log.
 import { useState } from 'react'

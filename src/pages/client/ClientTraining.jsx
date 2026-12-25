@@ -202,7 +202,7 @@ export default function ClientTraining() {
   const [schedule, setSchedule] = useState(null) // whole program, for the calendar view
   const [dayMap, setDayMap] = useState(null) // client's own training days (Update 164)
   const [daysOpen, setDaysOpen] = useState(false)
-  const [menuOpen, setMenuOpen] = useState(() => !!location.state?.options)   // everything that isn't the workout itself (Update 220)
+  const [menuOpen, setMenuOpen] = useState(() => !!location.state?.options)   // everything that isn't the workout itself (Update 221)
   const [calMode, setCalMode] = useState(false)
   const [calMonth, setCalMonth] = useState(() => { const d = new Date(); return { y: d.getFullYear(), m: d.getMonth() } })
   const [rotations, setRotations] = useState([])

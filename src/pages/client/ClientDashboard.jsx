@@ -34,7 +34,7 @@ const row = i => ({ display: 'flex', justifyContent: 'space-between', gap: 10, p
 const lab = { color: 'var(--muted)', fontSize: 10.5, fontWeight: 800, letterSpacing: '.08em', textTransform: 'uppercase', alignSelf: 'center' }
 
 // show: which sections to draw. Home's old stack is split between Progress and
-// Profile since Update 220 (see ClientOverview.jsx).
+// Profile since Update 221 (see ClientOverview.jsx).
 export default function ClientDashboard({ profile, show = ['event', 'tiles', 'todo', 'macros', 'split', 'progress', 'profile'] }) {
   const has = k => show.includes(k)
   const today = localDateStr()

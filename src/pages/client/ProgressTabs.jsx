@@ -1,6 +1,6 @@
 import { NavLink } from 'react-router-dom'
 
-// Trends · My week · Daily log — the three Progress screens (Update 220).
+// Trends · My week · Daily log — the three Progress screens (Update 221).
 export default function ProgressTabs() {
   const tabs = [['/app/trends', 'Trends'], ['/app/overview', 'My week'], ['/app/progress', 'Daily log']]
   return (

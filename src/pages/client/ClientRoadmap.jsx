@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { supabase } from '../../lib/supabase'
 import { useAuth } from '../../context/AuthContext'
 import { typeOf, phaseWeeks, statusOf, caloriesOf } from '../../lib/phases'
+import PhaseCard from './PhaseCard'
 import { PlannerTiles, PlannerTimeline, EventBanner } from '../coach/PhasePlanner'
 
 const fmt = d => new Date(d + 'T00:00:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
@@ -27,7 +28,9 @@ export default function ClientRoadmap() {
         <p className="muted" style={{ fontSize: 13, marginTop: 4 }}>Every phase of your plan, in order, and where you are right now.</p>
       </header>
 
-      {phases.length === 0 && <div className="card muted" style={{ fontSize: 14 }}>Your coach hasn't mapped out your phases yet.</div>}
+      <PhaseCard profile={profile} />
+
+      {phases.length === 0 && <div className="card muted" style={{ fontSize: 14 }}>Your coach hasn't mapped out your nutrition phases yet.</div>}
 
       {ev.event_date && <EventBanner name={ev.event_name} date={ev.event_date} compact />}
       {phases.length > 0 && <>

@@ -1,4 +1,4 @@
-// The daily Lifestyle card (Update 220), CoachRx-style: the day's food numbers
+// The daily Lifestyle card (Update 221), CoachRx-style: the day's food numbers
 // plus weight, steps and sleep, answered in one place. Pure rules only, so the
 // Home card, the Lifestyle page and the Eat page always agree.
 import { toNum } from './num.js'
