@@ -8,12 +8,13 @@
 //
 // Env: CRON_SECRET (Vercel sends it automatically on cron calls),
 //      COACH_TIMEZONE (optional, default America/New_York) decides what "today" is.
-import { admin, sendToUsers, prefsFor, localDateIn } from './_push.js'
+import { admin, sendToUsers, prefsFor, staffIds, localDateIn } from './_push.js'
 import { resolveAssignment, dayShowsInWeek } from '../src/lib/weeks.js'
 import { splitForWeek, addDays } from '../src/lib/dashboard.js'
 import { checkinState, morningFor, middayFor, eveningFor, coachDigest } from '../src/lib/reminders.js'
 import { onPause } from '../src/lib/compliance.js'
 import { runCheckpoints } from './_checkpoints.js'
+import { runGroupCycles } from './_group-cycles.js'
 import { quickDone, quickDue } from '../src/lib/adherence.js'
 import { loadEnding, programEndPush } from '../src/lib/programEnd.js'
 
@@ -28,8 +29,10 @@ export default async function handler(req, res) {
     const today = localDateIn(tz)
     // phase checkpoints (Update 220): on its own, so neither can stop the other
     const checkpoints = slot === 'morning' ? await runCheckpoints(sb, today).catch(e => ({ error: e.message })) : undefined
+    // Uprising: next 6-week cycle added before anyone runs out (Update 229)
+    const cycles = slot === 'morning' ? await runGroupCycles(sb, today, { notify: async m => sendToUsers(sb, await staffIds(sb), m) }).catch(e => ({ error: e.message })) : undefined
     const out = await runSlot(sb, slot, today, tz)
-    res.json({ slot, today, ...out, checkpoints })
+    res.json({ slot, today, ...out, checkpoints, cycles })
   } catch (e) { res.status(500).json({ error: e.message }) }
 }
 

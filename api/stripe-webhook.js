@@ -58,7 +58,7 @@ export async function runStripeEvent(sb, event, res, { fetchFn, onboard } = {}) 
     }
     const status = sub ? groupStatusFrom(sub.status) : (o.payment_status === 'paid' ? 'active' : 'pending')
     const r = await applyGroupState(sb, id, {
-      status, eventTime: event.created, customer: o.customer, subscription: o.subscription, periodEnd: periodEndOf(sub), cancelAtPeriodEnd: w90 ? false : sub?.cancel_at_period_end,
+      status, eventTime: event.created, customer: o.customer, subscription: o.subscription, periodEnd: periodEndOf(sub), cancelAtPeriodEnd: w90 ? false : sub ? cancelsAtPeriodEnd(sub) : undefined,
       tier: w90 ? 'w90' : 'monthly', option: w90 ? 'split' : null, extendW90: w90, checkoutId: o.id,
     })
     return res.json(stopNote ? { ...r, stopError: stopNote } : r)
@@ -86,7 +86,7 @@ export async function runStripeEvent(sb, event, res, { fetchFn, onboard } = {}) 
       try { await stopAfterSecond(o, fetchFn) } catch { /* retried on the next event */ }
     }
     const status = event.type === 'customer.subscription.deleted' ? 'canceled' : groupStatusFrom(o.status)
-    const r = await applyGroupState(sb, id, { status, eventTime: event.created, customer: o.customer, subscription: o.id, periodEnd: periodEndOf(o), cancelAtPeriodEnd: w90 ? false : o.cancel_at_period_end })
+    const r = await applyGroupState(sb, id, { status, eventTime: event.created, customer: o.customer, subscription: o.id, periodEnd: periodEndOf(o), cancelAtPeriodEnd: w90 ? false : cancelsAtPeriodEnd(o) })
     return res.json(r)
   }
   if (event.type === 'payment_intent.succeeded') {
@@ -145,3 +145,8 @@ async function paidInvoices(subId, fetchFn) {
 
 // newer API versions keep the period on the subscription item
 const periodEndOf = s => s?.current_period_end || s?.items?.data?.[0]?.current_period_end || null
+
+// Cancelled but paid up to the end of the period. Stripe marks this either with
+// the flag, or (newer accounts and billing portal) with a cancel_at date.
+export const cancelsAtPeriodEnd = s =>
+  !!s?.cancel_at_period_end || !!(s?.cancel_at && periodEndOf(s) && s.cancel_at <= periodEndOf(s) + 86400)
