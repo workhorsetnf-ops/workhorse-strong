@@ -1,4 +1,6 @@
 // Coach: one client's workspace, CoachRx-style (Update 195).
+// Top (Update 231): the status card (tags, compliance), then Day / Calendar /
+// Activity. Finished weeks in the calendar fold to one line.
 // Left: an icon rail (Chat, Trends, Check-ins & Consultations, Notes &
 // Documents, Assessments, Metrics, Goals, Training Schedule, Equipment,
 // Profile) that slides a panel out next to it; keyboard letters open them too.
@@ -9,17 +11,22 @@
 // for just this client) and Paste (a copied session onto that day).
 // Every session card has a Copy button for Paste. On a phone the rail stays
 // down the side (the arrow shows the names) and the calendar becomes the existing Day view.
-import { useEffect, useMemo, useState } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
-import { ArrowLeft, ArrowRight, ChevronLeft, ChevronRight, Plus, Check, X, Dumbbell, HeartPulse, ClipboardList, Copy, ClipboardPaste, FilePlus, Footprints, CalendarPlus, Undo2 } from 'lucide-react'
+import { ArrowRight, MessageSquare, ChevronLeft, ChevronRight, Plus, Check, X, Dumbbell, HeartPulse, Copy, ClipboardPaste, FilePlus, Footprints, CalendarPlus, Undo2 } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
-import { localDateStr, logDate, WEEKDAY_SHORT, weekdayNumber } from '../../lib/weeks'
+import { localDateStr, logDate, mondayOf, WEEKDAY_SHORT, weekdayNumber } from '../../lib/weeks'
 import { addDays } from '../../lib/dashboard'
+import { fetchAll } from '../../lib/fetchAll'
 import { CONDITIONING_COLOR, loadProgramSchedule, sessionsOnDate, scheduledSessions, skippedOn } from '../../lib/conditioning'
-import { rxGroups, sessionStreak, dateRange, exerciseMark } from '../../lib/clientRx'
-import { complianceStart } from '../../lib/compliance'
-import { rxLine } from '../client/DailyRx'
+import { rxGroups, exerciseMark } from '../../lib/clientRx'
+import { complianceStart, lifestyleDays } from '../../lib/compliance'
+import { rxLine, lifestyleRows } from '../client/DailyRx'
+import { useAuth } from '../../context/AuthContext'
 import Avatar from '../Avatar'
+import SessionThread from '../SessionThread'
+import ClientStatusCard from './ClientStatusCard'
+import ClientActivity, { FEED_TABS } from './ClientActivity'
 import CoachClientDay, { OneOffBuilder } from './CoachClientDay'
 import { PANELS, Panel } from './ClientPanels'
 import { monthGrid, sessionState, GROUP_COLORS } from '../../lib/workspace'
@@ -47,15 +54,29 @@ export default function ClientWorkspace() {
   const [client, setClient] = useState(null)
   const panel = params.get('panel') || null
   const [names, setNames] = useState(false)   // phone: the rail with its labels showing
-  // computer: the month, or one day with everything due on it (Update 230).
-  // Opens on whichever was used last; a phone always gets the day.
+  // Day (everything due on a date), Calendar (computer only) or Activity.
+  // Opens on Day or Calendar, whichever was used last; a phone always gets the day.
   const [lastView, setLastView] = useState(() => { try { return localStorage.getItem('ws_client_view') } catch { return null } })
-  const view = (params.get('view') || lastView) === 'day' ? 'day' : 'month'
+  const asked = params.get('view') || lastView || 'month'
+  const view = asked === 'activity' ? 'activity' : asked === 'day' || !wide ? 'day' : 'month'
+  const feedTab = FEED_TABS.some(([k]) => k === params.get('tab')) ? params.get('tab') : 'exercises'
+  const go = next => setParams(p => {
+    const n = new URLSearchParams(p)
+    for (const k of ['view', 'date', 'tab', 'panel']) n.delete(k)
+    for (const [k, v] of Object.entries(next)) n.set(k, v)
+    return n
+  }, { replace: true })
   const setView = v => {
-    try { localStorage.setItem('ws_client_view', v) } catch { /* private mode */ }
-    setLastView(v)
-    setParams(p => { const n = new URLSearchParams(p); n.delete('view'); n.delete('date'); return n }, { replace: true })
+    if (v !== 'activity') { try { localStorage.setItem('ws_client_view', v) } catch { /* private mode */ } setLastView(v) }
+    go({ view: v })
   }
+  // a tag opens what it's about: a side panel, or that tab of Activity
+  const openPart = part => (PANELS.some(p => p.id === part) && part !== 'checkins' ? setPanel(part) : go({ view: 'activity', tab: part }))
+  const { inboxId, profile: signedIn } = useAuth()
+  const me = inboxId || signedIn?.id
+  const [refresh, setRefresh] = useState(0)   // re-reads the status card after a panel closes
+  const hadPanel = useRef(panel)
+  useEffect(() => { if (hadPanel.current && !panel) setRefresh(n => n + 1); hadPanel.current = panel }, [panel])
   const setPanel = k => setParams(p => { const n = new URLSearchParams(p); if (k) n.set('panel', k); else n.delete('panel'); return n }, { replace: true })
 
   const loadClient = () => supabase.from('profiles').select('*').eq('id', clientId).maybeSingle().then(({ data }) => setClient(data || null))
@@ -101,32 +122,22 @@ export default function ClientWorkspace() {
       )}
 
       <section className="cw-body">
-        <header className="cw-head" style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 14, flexWrap: 'wrap' }}>
-          <Link to="/coach/clients" aria-label="Back to clients" style={{ color: 'inherit', display: 'flex' }}><ArrowLeft size={22} /></Link>
-          <Avatar url={client?.avatar_url} name={client?.full_name} size={40} />
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <h1 style={{ fontSize: 26, lineHeight: 1.05 }}>{client?.full_name || client?.email || 'Client'}</h1>
-            {client && <span className="muted" style={{ fontSize: 13 }}>{[client.phase && client.phase[0].toUpperCase() + client.phase.slice(1), client.goal].filter(Boolean).join(' · ')}</span>}
-          </div>
-          <Link to={`/coach/logs/${clientId}`} className="btn-ghost" title="All logs" style={{ padding: 9, display: 'flex' }}><ClipboardList size={18} /></Link>
-          <Link to={`/coach/review/${clientId}`} className="btn-ghost" style={{ padding: '8px 12px', fontSize: 13.5, textDecoration: 'none' }}>Weekly review</Link>
-        </header>
-        {wide && (
-          <div role="group" aria-label="Day or month" style={{ display: 'inline-flex', background: 'var(--steel)', borderRadius: 8, padding: 3, marginBottom: 14 }}>
-            {[['day', 'Day'], ['month', 'Month']].map(([k, l]) => (
-              <button key={k} type="button" aria-pressed={view === k} onClick={() => setView(k)}
-                style={{ border: 'none', borderRadius: 6, padding: '6px 18px', fontWeight: 700, fontSize: 14, cursor: 'pointer', background: view === k ? 'var(--orange)' : 'transparent', color: view === k ? '#140A02' : 'var(--muted)' }}>{l}</button>
-            ))}
-          </div>
-        )}
-        {wide && view === 'month' ? <MonthView clientId={clientId} /> : <CoachClientDay key={clientId + (params.get('date') || '')} embedded />}
+        <ClientStatusCard key={clientId} clientId={clientId} client={client} wide={wide} refresh={refresh} onOpen={openPart} onDay={d => go({ view: 'day', date: d })} />
+        <div role="group" aria-label="View" className="cs-views">
+          {[['day', 'Day'], wide && ['month', 'Calendar'], ['activity', 'Activity']].filter(Boolean).map(([k, l]) => (
+            <button key={k} type="button" aria-pressed={view === k} onClick={() => setView(k)}>{l}</button>
+          ))}
+        </div>
+        {view === 'activity' ? client && <ClientActivity client={client} me={me} tab={feedTab} onTab={t => go({ view: 'activity', tab: t })} />
+          : view === 'month' ? <MonthView clientId={clientId} client={client} me={me} />
+            : <CoachClientDay key={clientId + (params.get('date') || '')} embedded />}
       </section>
     </div>
   )
 }
 
 // ---------------------------------------------------------------- month view
-function MonthView({ clientId }) {
+function MonthView({ clientId, client, me }) {
   const today = localDateStr()
   const [ym, setYm] = useState(today.slice(0, 7))
   const [tab, setTab] = useState('exercise')
@@ -138,6 +149,8 @@ function MonthView({ clientId }) {
   const [clip, setClip] = useState(null)       // a copied session { s, label }
   const [flash, setFlash] = useState(null)
   const [reload, setReload] = useState(0)
+  const [openWeeks, setOpenWeeks] = useState({})  // finished weeks are folded; this holds the ones opened
+  const [talk, setTalk] = useState(null)          // { kind, date, title } comment thread open
   const weeks = useMemo(() => monthGrid(ym), [ym])
   const first = weeks[0][0], last = weeks[weeks.length - 1][6]
 
@@ -150,18 +163,22 @@ function MonthView({ clientId }) {
       supabase.from('session_moves').select('*').eq('client_id', clientId),
       supabase.from('workout_logs').select('exercise_id, logged_date, logged_at, session_track').eq('client_id', clientId).gte('logged_at', from + 'T00:00:00').lte('logged_at', addDays(last, 1) + 'T23:59:59').limit(20000),
       supabase.from('exercise_missed').select('*').eq('client_id', clientId).gte('missed_date', from).lte('missed_date', last),
-      supabase.from('daily_logs').select('log_date, weight, steps, sleep_hours, nutrition_hit, trained, readiness').eq('client_id', clientId).gte('log_date', first).lte('log_date', last),
-      supabase.from('workout_logs').select('logged_date, logged_at, session_track').eq('client_id', clientId).gte('logged_at', addDays(today, -60) + 'T00:00:00').limit(20000),
+      supabase.from('daily_logs').select('client_id, log_date, quick_checkin_at, weight, steps, steps_source, sleep_hours, nutrition_hit, trained, readiness').eq('client_id', clientId).gte('log_date', first).lte('log_date', last),
       supabase.from('program_assignments').select('*').eq('client_id', clientId),
       supabase.from('profiles').select('id, compliance_start, created_at, start_date').eq('id', clientId).maybeSingle(),
-    ]).then(([schedule, mv, lg, ms, dl, recent, asg, pr]) => {
+      fetchAll(() => supabase.from('meal_logs').select('*').eq('client_id', clientId).gte('logged_on', first).lte('logged_on', last).order('logged_on').order('id')),
+      supabase.from('meal_plans').select('*').eq('client_id', clientId).maybeSingle(),
+      supabase.from('session_comments').select('kind, ref_date').eq('client_id', clientId).gte('ref_date', first).lte('ref_date', last),
+      supabase.from('habit_logs').select('client_id, log_date').eq('client_id', clientId).gte('log_date', first).lte('log_date', last),
+      supabase.from('checkins').select('client_id, submitted_at').eq('client_id', clientId).gte('submitted_at', from + 'T00:00:00').lte('submitted_at', addDays(last, 1) + 'T23:59:59'),
+    ]).then(([schedule, mv, lg, ms, dl, asg, pr, ml, mp, cm, hb, ck]) => {
       if (gone) return
       setData({
         schedule, moves: mv.data || [], logs: (lg.data || []).filter(l => l.session_track !== 'lifestyle'),
         missed: ms.error ? [] : ms.data || [], daily: Object.fromEntries((dl.data || []).map(r => [r.log_date, r])),
-        recent: new Set((recent.data || []).filter(l => l.session_track !== 'lifestyle').map(logDate).filter(Boolean)),
         assignments: asg.data || [],
-        profile: pr?.data || null,
+        profile: pr?.data || null, meals: ml.data || [], plan: mp.data || null, habits: hb.data || [], checkins: ck.data || [],
+        talk: (cm.data || []).reduce((m, r) => { const k = `${r.kind}|${r.ref_date}`; m[k] = (m[k] || 0) + 1; return m }, {}),
       })
     })
     return () => { gone = true }
@@ -234,15 +251,52 @@ function MonthView({ clientId }) {
   }, [data])
   const loggedDays = useMemo(() => new Set((data?.logs || []).map(logDate).filter(Boolean)), [data])
   const missedEx = useMemo(() => new Set((data?.missed || []).map(m => `${m.exercise_id}|${m.missed_date}`)), [data])
-  const streak = useMemo(() => {
-    if (!data) return null
-    const dates = dateRange(today, 60)
-    const counts = Object.fromEntries(dates.map(d => [d, sessionsFor(d).filter(s => (s.track || 'exercise') !== 'lifestyle').length]))
-    return sessionStreak(dates, today, counts, data.recent, complianceStart(data.profile))
-  }, [data])
-
   const [y, m] = ym.split('-').map(Number)
   const shift = n => { const d = new Date(y, m - 1 + n, 1); setYm(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`) }
+
+  const start = complianceStart(data?.profile)
+  // same rule as the lifestyle % (food, weigh-ins, habits, check-ins...)
+  const lifeDays = useMemo(() => (data ? lifestyleDays(clientId, { daily: Object.values(data.daily), meals: data.meals, habits: data.habits, checkins: data.checkins }) : new Set()), [data])
+  const lifeLogged = d => lifeDays.has(d)
+  const comments = (kind, date, title) => (
+    <button type="button" className="cw-talk" aria-label={`Comments on ${title}, ${date}`} onClick={() => setTalk({ kind, date, title })}><MessageSquare size={13} /> Comments{data?.talk?.[`${kind}|${date}`] ? ` (${data.talk[`${kind}|${date}`]})` : ''}</button>
+  )
+  function dayCell(d) {
+    const ss = (byDate[d] || []).filter(s => (tab === 'lifestyle') === ((s.track || 'exercise') === 'lifestyle'))
+    const skipped = tab === 'exercise' ? skippedFor(d) : []
+    const logged = lifeLogged(d)
+    return (
+      <div key={d} className={`cw-day${d.slice(0, 7) !== ym ? ' out' : ''}${d === today ? ' today' : ''}`} data-date={d}>
+        <div className="cw-dayhead">
+          <Link className="cw-date" to={`/coach/client/${clientId}?view=day&date=${d}`} title="See what’s due this day">{Number(d.slice(8)) === 1 ? md(d, { month: 'short', day: '2-digit' }) : d.slice(8)}</Link>
+        </div>
+        {tab === 'exercise' && <button type="button" className="cw-add" onClick={() => setMenuFor(f => (f === d ? null : d))} aria-expanded={menuFor === d} aria-label={`Options for ${d}`}><Plus size={14} /> Add New</button>}
+        {menuFor === d && tab === 'exercise' && (
+          <div className="cw-daymenu" role="menu" aria-label={`Options for ${d}`}>
+            <button type="button" role="menuitem" onClick={() => { setMenuFor(null); setAssigning(d) }}><CalendarPlus size={20} /> Assign program</button>
+            <button type="button" role="menuitem" onClick={() => restDay(d)}><Footprints size={20} /> Rest day</button>
+            <button type="button" role="menuitem" onClick={() => { setMenuFor(null); setAdding(d) }}><FilePlus size={20} /> New workout</button>
+            <button type="button" role="menuitem" disabled={!clip} title={clip ? `Paste “${clip.s.day_label}”` : 'Copy a session first (the copy icon on any session)'} onClick={() => paste(d)}><ClipboardPaste size={20} /> Paste</button>
+          </div>
+        )}
+        {!data ? null : tab === 'exercise' ? <>
+          {ss.map((s, i) => <SessionCard key={s.id + d} s={s} d={d} today={today} exs={exByDay[s.id]} loggedEx={loggedEx} missedEx={missedEx} loggedDay={loggedDays.has(d)}
+            copied={clip?.s.id === s.id} onCopy={() => { setClip({ s }); say(`Copied “${s.day_label}”. Open Add New on any day and Paste.`) }} foot={i === 0 && comments('workout', d, s.day_label || 'Workout')} />)}
+          {skipped.map(s => (
+            <div key={'skip' + s.id} className="cw-session" data-skipped={s.day_label} style={{ borderColor: 'var(--line)' }}>
+              <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}><strong style={{ flex: 1, color: 'var(--green)' }}>Rest Day</strong>
+                <button type="button" className="btn-ghost" onClick={() => undoRest(d, s)} title="Put this session back" style={{ padding: '1px 7px', fontSize: 11, display: 'flex', alignItems: 'center', gap: 3 }}><Undo2 size={11} /> Undo</button></span>
+              <span className="muted" style={{ fontSize: 11.5 }}>{s.day_label} skipped</span>
+            </div>
+          ))}
+          {!ss.length && !skipped.length && (loggedDays.has(d)
+            ? <div className="cw-session" style={{ borderColor: 'var(--green)' }}><strong style={{ color: 'var(--green)' }}>Trained ✓</strong><span className="muted" style={{ fontSize: 11.5 }}>Not on the schedule</span>{comments('workout', d, 'Workout')}</div>
+            : Object.values(byDate).some(l => l.length) && <span className="cw-rest">Rest Day</span>)}
+        </> : <LifestyleCell sessions={ss} log={data.daily[d]} client={client} plan={data.plan} food={data.meals.filter(m => m.logged_on === d)}
+          state={logged ? 'done' : d < today && (!start || d >= start) && !(data.assignments[0]?.week_mode === 'paused' || client?.status === 'paused') ? 'missed' : 'planned'} foot={comments('lifestyle', d, 'Daily log')} />}
+      </div>
+    )
+  }
 
   return (
     <div>
@@ -251,7 +305,6 @@ function MonthView({ clientId }) {
         <button type="button" aria-label="Previous month" className="btn-ghost" onClick={() => shift(-1)} style={{ padding: 6, display: 'flex' }}><ChevronLeft size={18} /></button>
         <button type="button" aria-label="Next month" className="btn-ghost" onClick={() => shift(1)} style={{ padding: 6, display: 'flex' }}><ChevronRight size={18} /></button>
         <button type="button" className="btn-ghost" onClick={() => setYm(today.slice(0, 7))} style={{ padding: '6px 12px', fontSize: 13.5 }}>Today</button>
-        <span className="cw-pill" style={{ background: 'rgba(76,175,109,0.16)', color: 'var(--green)' }}>Streak {streak ?? '–'} 🔥</span>
         <span style={{ flex: 1 }} />
         <div role="tablist" aria-label="Calendar view" style={{ display: 'flex', background: 'var(--steel)', borderRadius: 8, padding: 3 }}>
           {[['exercise', 'Exercise'], ['lifestyle', 'Lifestyle']].map(([k, l]) => (
@@ -261,48 +314,42 @@ function MonthView({ clientId }) {
         </div>
       </div>
       <div style={{ display: 'flex', gap: 14, fontSize: 12, marginBottom: 8 }} className="muted">
+{tab === 'exercise' ? <>
         <span><b style={{ color: 'var(--green)' }}>■</b> Trained</span><span><b style={{ color: 'var(--red)' }}>■</b> Missed</span>
         <span><b style={{ color: 'var(--orange)' }}>■</b> Coming up</span><span><b style={{ color: CONDITIONING_COLOR }}>■</b> Conditioning</span>
+        </> : <><span><b style={{ color: 'var(--green)' }}>■</b> Logged</span><span><b style={{ color: 'var(--red)' }}>■</b> Nothing logged</span></>}
       </div>
 
       {data && <EmptyReason data={data} weeks={weeks} byDate={byDate} onJump={d => setYm(d.slice(0, 7))} clientId={clientId} />}
 
       <div className="cw-cal" data-month={ym}>
         {WEEKDAY_SHORT.map(w => <div key={w} className="dow">{w.toUpperCase()}</div>)}
-        {weeks.flat().map(d => {
-          const out = d.slice(0, 7) !== ym
-          const ss = (byDate[d] || []).filter(s => (tab === 'lifestyle') === ((s.track || 'exercise') === 'lifestyle'))
-          const dl = data?.daily?.[d]
+        {weeks.map(wk => {
+          const past = wk[6] < mondayOf(today) && ym === today.slice(0, 7)
+          const shut = past && !openWeeks[wk[0]]
           return (
-            <div key={d} className={`cw-day${out ? ' out' : ''}${d === today ? ' today' : ''}`} data-date={d}>
-              <div className="cw-dayhead">
-                {tab === 'exercise' && !ss.length && <span className="muted" style={{ fontSize: 11.5, border: '1px solid var(--line)', borderRadius: 999, padding: '0 6px' }}>{loggedDays.has(d) ? 'trained' : 'rest'}</span>}
-                {tab === 'exercise' && <button type="button" className="cw-add" onClick={() => setMenuFor(f => (f === d ? null : d))} aria-expanded={menuFor === d} aria-label={`Options for ${d}`}><Plus size={12} /> Add</button>}
-                <Link className="cw-date" to={`/coach/client/${clientId}?view=day&date=${d}`} title="See what’s due this day">{Number(d.slice(8)) === 1 ? md(d, { month: 'short', day: '2-digit' }) : d.slice(8)}</Link>
-              </div>
-              {menuFor === d && tab === 'exercise' && (
-                <div className="cw-daymenu" role="menu" aria-label={`Options for ${d}`}>
-                  <button type="button" role="menuitem" onClick={() => { setMenuFor(null); setAssigning(d) }}><CalendarPlus size={20} /> Assign program</button>
-                  <button type="button" role="menuitem" onClick={() => restDay(d)}><Footprints size={20} /> Rest day</button>
-                  <button type="button" role="menuitem" onClick={() => { setMenuFor(null); setAdding(d) }}><FilePlus size={20} /> New workout</button>
-                  <button type="button" role="menuitem" disabled={!clip} title={clip ? `Paste “${clip.s.day_label}”` : 'Copy a session first (the copy icon on any session)'} onClick={() => paste(d)}><ClipboardPaste size={20} /> Paste</button>
-                </div>
-              )}
-              {!data ? null : tab === 'exercise' ? <>
-                {ss.map(s => <SessionCard key={s.id + d} s={s} d={d} today={today} exs={exByDay[s.id]} loggedEx={loggedEx} missedEx={missedEx} loggedDay={loggedDays.has(d)}
-                  copied={clip?.s.id === s.id} onCopy={() => { setClip({ s }); say(`Copied “${s.day_label}”. Open + on any day and Paste.`) }} />)}
-                {skippedFor(d).map(s => (
-                  <div key={'skip' + s.id} className="cw-session" data-skipped={s.day_label} style={{ borderColor: 'var(--line)', borderStyle: 'dashed', opacity: 0.8 }}>
-                    <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}><Footprints size={13} /> <strong style={{ flex: 1 }}>Rest day</strong>
-                      <button type="button" className="btn-ghost" onClick={() => undoRest(d, s)} title="Put this session back" style={{ padding: '1px 7px', fontSize: 11, display: 'flex', alignItems: 'center', gap: 3 }}><Undo2 size={11} /> Undo</button></span>
-                    <span className="muted" style={{ fontSize: 11 }}>{s.day_label} skipped</span>
-                  </div>
-                ))}
-              </> : <LifestyleCell sessions={ss} log={dl} />}
-            </div>
+            <Fragment key={wk[0]}>
+              {past && <button type="button" className="cw-weekbar" data-week-toggle={wk[0]} aria-expanded={!shut} onClick={() => setOpenWeeks(o => ({ ...o, [wk[0]]: !o[wk[0]] }))}>
+                <ChevronRight size={15} style={{ transform: shut ? 'none' : 'rotate(90deg)' }} /> {md(wk[0], { month: 'short', day: 'numeric' })} to {md(wk[6], { month: 'short', day: 'numeric' })}
+                {data && <span className="muted">{tab === 'exercise' ? `Trained ${wk.filter(d => loggedDays.has(d)).length} days` : `Logged ${wk.filter(lifeLogged).length} of 7 days`}</span>}
+              </button>}
+              {!shut && wk.map(dayCell)}
+            </Fragment>
           )
         })}
       </div>
+      {talk && (
+        <div role="dialog" aria-modal="true" aria-label="Comments" onClick={() => setTalk(null)} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.6)', zIndex: 70, display: 'grid', placeItems: 'center', padding: 12 }}>
+          <div className="card" onClick={e => e.stopPropagation()} style={{ width: '100%', maxWidth: 480, maxHeight: '85vh', overflowY: 'auto' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 12 }}>
+              <strong style={{ flex: 1, fontSize: 18 }}>{talk.title}<span className="muted" style={{ display: 'block', fontSize: 13.5, fontWeight: 500 }}>{md(talk.date, { weekday: 'long', month: 'short', day: 'numeric' })}</span></strong>
+              <button type="button" className="cs-icon" aria-label="Close comments" onClick={() => setTalk(null)}><X size={22} /></button>
+            </div>
+            <SessionThread me={me} clientId={clientId} recipientId={clientId} kind={talk.kind} refDate={talk.date} title={talk.title} clientName={client?.full_name}
+              onPosted={r => { if (r?.row) setData(x => { const k = `${talk.kind}|${talk.date}`; return { ...x, talk: { ...x.talk, [k]: (x.talk[k] || 0) + 1 } } }) }} />
+          </div>
+        </div>
+      )}
       {flash && <div role="status" className="cw-flash">{flash}</div>}
       {assigning && <AssignProgram clientId={clientId} date={assigning} current={data?.assignments?.[0]} onClose={() => setAssigning(null)}
         onDone={name => { setAssigning(null); refresh(); say(`${name} starts ${md(assigning, { weekday: 'short', month: 'short', day: 'numeric' })}.`) }} />}
@@ -341,7 +388,7 @@ function EmptyReason({ data, weeks, byDate, onJump }) {
   return bar('var(--gold)', <>Nothing scheduled between {md(first, { month: 'short', day: 'numeric' })} and {md(last, { month: 'short', day: 'numeric' })}. Check their training days (Training Schedule panel) and that the program has workouts.</>)
 }
 
-function SessionCard({ s, d, today, exs, loggedEx, missedEx, loggedDay, onCopy, copied }) {
+function SessionCard({ s, d, today, exs, loggedEx, missedEx, loggedDay, onCopy, copied, foot }) {
   const cond = s.track === 'conditioning'
   const anyLogged = (exs || []).some(x => loggedEx.has(`${x.id}|${d}`)) || (!exs?.length && loggedDay)
   const state = sessionState(d, today, anyLogged)
@@ -350,7 +397,7 @@ function SessionCard({ s, d, today, exs, loggedEx, missedEx, loggedDay, onCopy, 
   return (
     <div className="cw-session" data-session={s.day_label} data-state={state} style={{ borderColor: color }}>
       <strong style={{ color, display: 'flex', alignItems: 'center', gap: 5 }}>
-        {cond ? <HeartPulse size={13} /> : <Dumbbell size={13} />} <span style={{ flex: 1, minWidth: 0 }}>{s.day_label}</span>
+        {cond ? <HeartPulse size={13} /> : <Dumbbell size={13} />} <span style={{ flex: 1, minWidth: 0, overflowWrap: 'anywhere' }}>{String(s.day_label || '').split('/').map((x, i) => <Fragment key={i}>{i > 0 && <>/<wbr /></>}{x}</Fragment>)}</span>
         {state === 'done' && <Check size={14} strokeWidth={3} />}{state === 'missed' && <X size={14} strokeWidth={3} />}
         {onCopy && <button type="button" onClick={onCopy} aria-label={`Copy ${s.day_label}`} title={copied ? 'Copied: open + on any day and Paste' : 'Copy this session'}
           style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', color: copied ? 'var(--orange-hot)' : 'var(--muted)', display: 'flex' }}><Copy size={12.5} /></button>}
@@ -366,37 +413,37 @@ function SessionCard({ s, d, today, exs, loggedEx, missedEx, loggedDay, onCopy, 
                 <span className="nm">{ex.letter ? `${ex.letter}) ` : ''}{ex.name}</span>
                 <span className="rx">{ex.kind === 'conditioning' ? (ex.description || '').split('\n')[0].slice(0, 60) : rxLine(ex, s.wk)}</span>
               </span>
-              {mark === 'done' && <Check size={13} color="var(--green)" strokeWidth={3} />}
-              {mark === 'missed' && <X size={13} color="var(--red)" strokeWidth={3} />}
+              {mark === 'done' && <span className="cw-mark" style={{ background: 'var(--green)' }}><Check size={11} strokeWidth={4} /></span>}
+              {mark === 'missed' && <span className="cw-mark" style={{ background: 'var(--red)' }}><X size={11} strokeWidth={4} /></span>}
             </div>
           )
         })
       })}
       {s.cooldown && <div className="cw-ex"><span><span className="nm">Cooldown</span><span className="rx">{s.cooldown.split('\n')[0].slice(0, 60)}</span></span></div>}
       <span className="muted" style={{ fontSize: 10.5 }}>{s.oneOff ? 'One-off' : `Wk ${s.wk}${s.blockName ? ' · ' + s.blockName : ''}`}{s.movedFrom ? ` · moved from ${md(s.movedFrom, { weekday: 'short' })}` : ''}</span>
+      {foot}
     </div>
   )
 }
 
-function LifestyleCell({ sessions, log }) {
-  const rows = [
-    log?.weight != null && ['Weight', `${log.weight} lb`],
-    log?.steps != null && ['Steps', Number(log.steps).toLocaleString()],
-    log?.sleep_hours != null && ['Sleep', `${log.sleep_hours} h`],
+// One day's targets with what they logged. Red outline = a past day with nothing in.
+function LifestyleCell({ sessions, log, client, plan, food, state, foot }) {
+  const rows = lifestyleRows(client, plan, food, log).filter(([, val, goal]) => val != null || goal)
+  const extra = [
     log?.readiness != null && ['Readiness', `${log.readiness}/5`],
     typeof log?.nutrition_hit === 'boolean' && ['Nutrition', log.nutrition_hit ? '✓ on plan' : '✕ off plan'],
   ].filter(Boolean)
-  if (!rows.length && !sessions.length) return null
   return (
-    <div className="cw-session" style={{ borderColor: rows.length ? 'var(--teal)' : 'var(--line)' }}>
-      {sessions.map(s => <strong key={s.id} style={{ color: 'var(--teal)' }}>{s.day_label}</strong>)}
-      {rows.map(([k, v]) => (
-        <div key={k} style={{ display: 'flex', justifyContent: 'space-between', gap: 6 }}><span className="muted">{k}</span><span style={{ fontWeight: 700, color: k === 'Nutrition' ? (v.startsWith('✓') ? 'var(--green)' : 'var(--red)') : undefined }}>{v}</span></div>
+    <div className="cw-session" data-life={state} style={{ borderColor: { done: 'var(--green)', missed: 'var(--red)' }[state] || 'var(--line)' }}>
+      <strong>Calories/Macros</strong>
+      {sessions.map(s => <span key={s.id} style={{ color: 'var(--teal)', fontWeight: 700 }}>{s.day_label}</span>)}
+      {[...rows, ...extra].map(([k, v, goal]) => (
+        <div key={k} className="cw-life"><span>{k === 'Carbohydrates' ? 'Carbs' : k}</span><span>{v != null && <b>{v}</b>}{goal && <span className="muted">{v != null ? ' / ' : ''}{goal}</span>}</span></div>
       ))}
+      {foot}
     </div>
   )
 }
-
 
 // Assign a program starting on a day (Update 204). Week 1 is that week; nothing
 // shows before that day. Replaces whatever program they're on now, and their

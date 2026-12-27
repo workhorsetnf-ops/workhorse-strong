@@ -27,7 +27,7 @@ globalThis.confirm = () => true
 import DailyRx from '../src/pages/client/DailyRx'
 import ClientTraining from '../src/pages/client/ClientTraining'
 import CoachClientDay from '../src/pages/coach/CoachClientDay'
-import { WorkoutStats } from '../src/pages/coach/CoachHome'
+import { WorkoutStats } from '../src/pages/coach/WorkoutStats'
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 const tick = (ms = 25) => act(async () => { await new Promise(r => setTimeout(r, ms)) })

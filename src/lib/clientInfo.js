@@ -92,7 +92,7 @@ export function buildClientInfo(d, today = localDateStr()) {
   const weighed = [...d.daily].filter(r => r.weight != null).sort((a, b) => b.log_date.localeCompare(a.log_date))[0]
   const synced = d.daily.some(r => r.steps_source === 'shortcut' && r.log_date >= addDays(today, -3))
   return {
-    client: c, paused, group, synced, start,
+    client: c, paused, group, synced, start, counts, logged, lifeDays,
     weight: weighed?.weight ?? d.checkins.find(x => x.weight)?.weight ?? null,
     streak: schedule ? sessionStreak(dateRange(today, 60), today, counts, logged, start) : 0,
     workouts: logged.size,

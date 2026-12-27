@@ -84,14 +84,14 @@ test('no check-in due while paused or for group members', async () => {
   expect(due(await mount(), 'checkin')).toBe(null)
 })
 
-test('computer: Day / Month switch, remembered; a date in the month opens that day', async () => {
+test('computer: Day / Calendar switch, remembered; a date in the month opens that day', async () => {
   wide = true
   let el = await mount()
   expect(el.querySelector('[data-month]')).toBeTruthy()
   await click(el.querySelector(`[data-date="${today}"] .cw-date`))
   expect(el.querySelector('[data-month]')).toBe(null); expect(due(el, 'lifestyle')).toBeTruthy()
-  const b = t => [...el.querySelectorAll('[aria-label="Day or month"] button')].find(x => x.textContent === t)
-  await click(b('Month')); expect(el.querySelector('[data-month]')).toBeTruthy()
+  const b = t => [...el.querySelectorAll('[aria-label="View"] button')].find(x => x.textContent === t)
+  await click(b('Calendar')); expect(el.querySelector('[data-month]')).toBeTruthy()
   await click(b('Day')); expect(due(el, 'checkin')).toBeTruthy()
   document.body.innerHTML = ''; el = await mount()
   expect(due(el, 'lifestyle')).toBeTruthy()

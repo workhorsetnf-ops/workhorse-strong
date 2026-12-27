@@ -137,7 +137,7 @@ export default function CoachClientDay({ embedded = false } = {}) {
         <Link to={`/coach/messages?client=${clientId}`} className="btn" title="Message" style={{ padding: 10, display: 'flex' }}><MessageSquare size={20} /></Link>
       </header>}
 
-      {(client?.goal || client?.equipment?.length > 0) && (
+      {!embedded && (client?.goal || client?.equipment?.length > 0) && (
         <div data-client-facts style={{ fontSize: 13.5, display: 'flex', flexDirection: 'column', gap: 3, marginTop: -6 }}>
           {client.goal && <span><span className="muted">Goal: </span>{client.goal}</span>}
           {client.equipment?.length > 0 && <span><span className="muted">Equipment: </span>{client.equipment.join(', ')}</span>}
