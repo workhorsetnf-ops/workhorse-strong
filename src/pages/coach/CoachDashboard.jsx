@@ -121,8 +121,8 @@ export default function CoachDashboard() {
         )}
       <main className="coach-main">
         <Routes>
-          <Route index element={<CoachHome key="dashboard" />} />
-          <Route path="attention" element={<CoachHome key="attention" page="attention" />} />
+          <Route index element={<CoachHome />} />
+          <Route path="attention" element={<ToAttention />} />
           <Route path="clients" element={<CoachClients />} />
           <Route path="group" element={<CoachGroup />} />
           <Route path="programs" element={<CoachPrograms />} />
@@ -239,6 +239,12 @@ function DayToClient() {
   const { clientId } = useParams()
   const date = new URLSearchParams(useLocation().search).get('date')
   return <Navigate to={`/coach/client/${clientId}?view=day${date ? `&date=${encodeURIComponent(date)}` : ''}`} replace />
+}
+
+// Needs Attention is part of the Dashboard again (Update 232); old links and phone alerts still work.
+function ToAttention() {
+  const show = new URLSearchParams(useLocation().search).get('show')
+  return <Navigate to={`/coach?show=${encodeURIComponent(show || 'all')}`} replace />
 }
 
 function AvatarMenu({ profile, signOut }) {

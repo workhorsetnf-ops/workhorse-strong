@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
-import { Square, MessageCircle, MessageSquare, ClipboardList, MoreVertical, Target, CalendarDays, Dumbbell, Leaf, CalendarCheck, Users, ChevronRight, TriangleAlert, Hammer } from 'lucide-react'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { CalendarCheck, Check, ChevronDown, Dumbbell, Leaf, MessageCircle, MessageSquare, MoreVertical, Users } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
 import { localDateStr, logDate, mondayOf } from '../../lib/weeks'
 import { checkinDueDate, daysBetween, addDays } from '../../lib/dashboard'
@@ -9,12 +9,14 @@ import { complianceStart, countedDays, pctSince, dueSince, daysSinceCounted, onP
 import { countedLogs } from '../../lib/foodlog'
 import { checkinCard, compliancePct, missedInARow } from '../../lib/coachRoster'
 import { loadProgramSchedule, sessionsOnDate } from '../../lib/conditioning'
+import { missedLifestyle } from '../../lib/clientOverview'
 import { excusedOn, loadEventsBetween } from '../../lib/clientEvents'
 import Avatar from '../Avatar'
 import { useAuth } from '../../context/AuthContext'
 import CheckinFeedCard, { needsReply } from './CheckinFeedCard'
 import SessionThread from '../SessionThread'
 import { WorkoutStats } from './WorkoutStats'
+import { CompliancePanel, StatusTag, useClientOverview } from './ClientCompliance'
 import TodayAgenda from './TodayAgenda'
 import ClientEventsCard from './ClientEventsCard'
 import SetupStatusCard from './SetupStatusCard'
@@ -32,8 +34,6 @@ const TAG = {
   checkin:   { color: '#E0B341', Icon: CalendarCheck },
   consult:   { color: '#9B87F5', Icon: Users },
   late:      { color: '#E05555', Icon: CalendarCheck },
-  low:       { color: '#E05555', Icon: Target },
-  missed:    { color: '#3FA9E8', Icon: Dumbbell },
 }
 // Left stripe on a Needs Attention card: red only for the worst (check-in 14+
 // days late), orange for 7+ days late or under 50% compliance, grey otherwise,
@@ -43,16 +43,6 @@ export function urgencyColor(lateDays, lowCompliance) {
   if ((lateDays || 0) >= 7 || lowCompliance) return 'var(--orange)'
   return '#4A4A4A'
 }
-function Tag({ kind, children, small }) {
-  const { color, Icon } = TAG[kind]
-  return (
-    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: small ? 10.5 : 11.5, fontWeight: 700,
-      padding: small ? '2px 8px' : '3px 10px', borderRadius: 20, background: color + '24', border: `1px solid ${color}66`, color }}>
-      <Icon size={small ? 11 : 12.5} strokeWidth={2.5} />{children}
-    </span>
-  )
-}
-
 function startOfWeek(d = new Date()) {
   const day = (d.getDay() + 6) % 7 // Monday = 0
   const monday = new Date(d); monday.setDate(d.getDate() - day); monday.setHours(0,0,0,0)
@@ -69,27 +59,11 @@ function checkinLate(c, checkins) {
 }
 function daysAgo(dateStr) { return Math.floor((Date.now() - new Date(dateStr).getTime()) / 864e5) }
 
-function Ring({ pct, color, label }) {
-  const r = 30, c = 2 * Math.PI * r
-  return (
-    <div style={{ textAlign: 'center' }}>
-      <svg width="72" height="72" viewBox="0 0 72 72">
-        <circle cx="36" cy="36" r={r} fill="none" stroke="var(--line)" strokeWidth="6" />
-        <circle cx="36" cy="36" r={r} fill="none" stroke={color} strokeWidth="6" strokeLinecap="round"
-          strokeDasharray={c} strokeDashoffset={c - (Math.min(100, pct ?? 0) / 100) * c}
-          transform="rotate(-90 36 36)" />
-        <text x="36" y="41" textAnchor="middle" fontSize="16" fontWeight="800" fill="var(--white)">{pct === null || pct === undefined ? '–' : `${pct}%`}</text>
-      </svg>
-      <div className="muted" style={{ fontSize: 10.5, marginTop: 2 }}>{label}</div>
-    </div>
-  )
-}
-
-// Update 225: two pages from one load.
-//   Dashboard (/coach): My Tasks, a one-line heads-up, and the Activity Feed.
-//   Needs Attention (/coach/attention): who's due, insights, touchpoints, and the cards that used to sit beside them.
-export default function CoachHome({ page = 'dashboard' }) {
-  const attentionPage = page === 'attention'
+// Update 232: one page, like CoachRx. My Tasks, Needs Attention, Touchpoints, a
+// folded "More" (check-in texts, programs ending, shows, setup), Activity Feed.
+const FIRST = 5   // Needs Attention rows before "Show all"
+export default function CoachHome() {
+  const navigate = useNavigate()
   const [params] = useSearchParams()
   const [ending, setEnding] = useState(0)   // clients whose program runs out within 2 weeks
   const raw = useRef(null)                  // last load, so switching feed tabs is instant
@@ -98,6 +72,10 @@ export default function CoachHome({ page = 'dashboard' }) {
   const [scope, setScope] = useState('everyone')        // Needs Attention: everyone | coaching | group
   const [statuses, setStatuses] = useState({})     // clientId -> { exercise, lifestyle, checkin }
   const [contacted, setContacted] = useState(new Set())
+  const [touches, setTouches] = useState({})         // clientId -> messages sent to them this week
+  const [showAll, setShowAll] = useState(false)
+  const [moreOpen, setMoreOpen] = useState(false)
+  const attentionRef = useRef(null)
   const [filter, setFilter] = useState(TAG[params.get('show')] ? params.get('show') : 'all')
   const [feedClient, setFeedClient] = useState('')
   const [feedTab, setFeedTab] = useState('exercises')
@@ -108,8 +86,7 @@ export default function CoachHome({ page = 'dashboard' }) {
   const [threads, setThreads] = useState(undefined)   // Update 201: 'client|kind|date' -> comments; null before migration 201
   const [insightOpen, setInsightOpen] = useState(null)
   const [moreMenu, setMoreMenu] = useState(null)
-  const [clientStats, setClientStats] = useState({})
-  const [scheduled, setScheduled] = useState({})   // clientId -> { streak, pct14, pct30 } against their real schedule (Update 217)
+  const [lifeStats, setLifeStats] = useState({})
   const [expandedClient, setExpandedClient] = useState(null)
   const todayStr = localDateStr()
 
@@ -133,7 +110,8 @@ export default function CoachHome({ page = 'dashboard' }) {
       fetchAll(() => supabase.from('workout_logs').select('client_id, exercise_name, logged_at, weight, reps, rir, result_text, logged_date, session_track').gte('logged_at', new Date(Date.now() - 60 * 864e5).toISOString()).order('logged_at', { ascending: false }).order('id')),
       fetchAll(() => supabase.from('daily_logs').select('*').gte('log_date', addDays(localDateStr(), -60)).order('log_date', { ascending: false }).order('id')),
       fetchAll(() => supabase.from('checkins').select('*').gte('submitted_at', new Date(Date.now() - 60 * 864e5).toISOString()).order('submitted_at', { ascending: false }).order('id')),
-      supabase.from('messages').select('sender_id, recipient_id, created_at'),
+      // all of them (Update 232): one plain query stops at 1,000 rows, which made recent contact look old
+      fetchAll(() => supabase.from('messages').select('sender_id, recipient_id, created_at').order('created_at').order('id')),
       fetchAll(() => supabase.from('meal_logs').select('client_id, protein_g, logged_on, meal').gte('logged_on', addDays(localDateStr(), -30)).order('logged_on', { ascending: false }).order('id')),
       supabase.from('client_ratings').select('*'),
       supabase.from('exercise_flags').select('*, program_exercises(name)').eq('resolved', false).order('created_at', { ascending: false }),
@@ -152,14 +130,14 @@ export default function CoachHome({ page = 'dashboard' }) {
     setFlags(flagsData || [])
 
     const weekStart = startOfWeek()
-    const contactedSet = new Set()
+    const contactedSet = new Set(), perWeek = {}
     const lastContact = {}
     for (const m of msgs || []) {
       if (!cl?.some(c => c.id === m.recipient_id)) continue
-      if (new Date(m.created_at) >= weekStart) contactedSet.add(m.recipient_id)
+      if (new Date(m.created_at) >= weekStart) { contactedSet.add(m.recipient_id); perWeek[m.recipient_id] = (perWeek[m.recipient_id] || 0) + 1 }
       if (!lastContact[m.recipient_id] || new Date(m.created_at) > new Date(lastContact[m.recipient_id])) lastContact[m.recipient_id] = m.created_at
     }
-    setContacted(contactedSet)
+    setContacted(contactedSet); setTouches(perWeek)
     setLastContactMap(lastContact)
 
     // Lifting compliance counts lifting sessions only; conditioning has its own
@@ -211,48 +189,16 @@ export default function CoachHome({ page = 'dashboard' }) {
     scheduleStats(everyone || [], assigns || []).then(({ runs, stats }) => {
       // the real schedule replaces the "about 4 a week" guess for the low-compliance tag (Update 217)
       setStatuses(prev => Object.fromEntries(Object.entries(prev).map(([id, s]) => [id, { ...s, missedRun: runs[id] || 0,
-        compliancePct: s.compliancePct == null || !stats[id] ? s.compliancePct : stats[id].pct14 }])))
-      setScheduled(stats)
+        compliancePct: s.compliancePct == null || !stats[id] ? s.compliancePct : stats[id].pct30 }])))
     }).catch(() => {})
 
-    // per-client expanded-view stats: last-28-day compliance grid, totals, streak, 30d percentages
+    // lifestyle numbers for the tags, same rules as the client page
     const cs = {}
     for (const c of everyone || []) {
-      // only days from their compliance start count (Update 205)
-      const cStart = complianceStart(c)
-      const workoutDates = new Set(liftLogs.filter(w => w.client_id === c.id).map(w => logDate(w)).filter(d => !cStart || d >= cStart))
-      const lifestyleDates = lifestyleDays(c.id, lifeSrc)
-
-      const today = new Date(); today.setHours(0, 0, 0, 0)
-      // build a 4-week grid, Monday-first, ending on the current week
-      const gridStart = new Date(today)
-      const todayDow = (today.getDay() + 6) % 7
-      gridStart.setDate(today.getDate() - todayDow - 21) // back to the Monday, 3 weeks before this week
-      const grid = []
-      for (let week = 0; week < 4; week++) {
-        const row = []
-        for (let day = 0; day < 7; day++) {
-          const d = new Date(gridStart); d.setDate(gridStart.getDate() + week * 7 + day)
-          const iso = localDateStr(d)
-          row.push({ date: iso, isToday: iso === localDateStr(today), isFuture: d > today || (cStart && iso < cStart), hit: workoutDates.has(iso) })
-        }
-        grid.push(row)
-      }
-
-      const last7Hit = [...Array(7)].filter((_, i) => {
-        const d = new Date(today); d.setDate(today.getDate() - i)
-        return workoutDates.has(localDateStr(d))
-      }).length
-
-      // 30-day rings count only days since their compliance start (Update 194)
-      const win30 = dateRange(localDateStr(today), 30)
-      const lsP = pctSince(lifestyleDates, win30, complianceStart(c))
-
-      cs[c.id] = {
-        grid, totalWorkouts: workoutDates.size, last7Hit, lifestylePct30: lsP,
-      }
+      const days = lifestyleDays(c.id, lifeSrc), since = complianceStart(c), win30 = dateRange(localDateStr(), 30)
+      cs[c.id] = st[c.id]?.paused ? { missed: 0, low: false } : { missed: missedLifestyle(days, localDateStr(), since), low: countedDays(win30, since) >= 4 && pctSince(days, win30, since) < 50 }
     }
-    setClientStats(cs)
+    setLifeStats(cs)
 
     const hp = {}
     for (const c of cl || []) {
@@ -386,7 +332,7 @@ export default function CoachHome({ page = 'dashboard' }) {
 
   useEffect(() => {
     load()
-    if (!attentionPage) loadEnding(supabase, localDateStr()).then(x => setEnding((x || []).length)).catch(() => {})
+    loadEnding(supabase, localDateStr()).then(x => setEnding((x || []).length)).catch(() => {})
   }, [])
 
   // Update 201: one query for every comment thread on the visible feed cards
@@ -410,6 +356,9 @@ export default function CoachHome({ page = 'dashboard' }) {
     return () => { live = false }
   }, [feed])
 
+  // links and phone alerts about Needs Attention land on that part of the page
+  useEffect(() => { if (!loading && params.get('show')) attentionRef.current?.scrollIntoView?.({ block: 'start' }) }, [loading])
+
   // Needs Attention covers group clients too (Update 208)
   const attention = scope === 'coaching' ? clients : scope === 'group' ? groupClients : [...clients, ...groupClients]
   const counts = {
@@ -428,18 +377,20 @@ export default function CoachHome({ page = 'dashboard' }) {
     // Update 159: late check-ins first, most days late at the top
     .sort((a, b) => (statuses[b.id]?.checkinLateDays || 0) - (statuses[a.id]?.checkinLateDays || 0))
 
-  const initials = name => (name || '?').split(' ').map(w => w[0]).slice(0,2).join('').toUpperCase()
-
   if (loading) return <div className="muted">Loading your dashboard…</div>
 
 
-  if (attentionPage) return (
-    <div>
-      <h1 style={{ fontSize: 30, marginBottom: 18 }}>Needs Attention</h1>
-      <div className="rx-dash">
-        <div className="rx-panel rx-dash-main">
+  const shown = feed.filter(item => !feedClient || item.client_id === feedClient).filter(item => !(feedTab === 'checkins' && onlyToReply && item.raw && !needsReply(item.raw)))
+  const pick = k => { setFilter(k); setShowAll(false); setExpandedClient(null) }
+
+  return (
+    <div className="rx-simple rx-one">
+      <h1 style={{ fontSize: 32, marginBottom: 14 }}>Dashboard</h1>
+      <TodayAgenda />
+
+      <section className="rx-panel" aria-label="Needs Attention" ref={attentionRef} style={{ marginBottom: 18, scrollMarginTop: 80 }}>
       <div className="rx-tabs" role="tablist">
-        <button role="tab" aria-selected={view === 'attention'} onClick={() => setView('attention')}>Who's due</button>
+        <button role="tab" aria-selected={view === 'attention'} onClick={() => setView('attention')}>Needs Attention</button>
         <button role="tab" aria-selected={view === 'insights'} onClick={() => setView('insights')}>Client insights</button>
       </div>
 
@@ -488,18 +439,18 @@ export default function CoachHome({ page = 'dashboard' }) {
         </div>
       )}
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 16 }}>
-        <button className="rx-chip" aria-pressed={filter === 'all'} onClick={() => setFilter('all')}>All</button>
+        <button className="rx-chip" aria-pressed={filter === 'all'} onClick={() => pick('all')}>All</button>
         {[['exercise', 'Exercise due'], ['lifestyle', 'Lifestyle due'], ['checkin', 'Check-in due'], ['consult', 'Consult due']].map(([k, label]) => {
           const { color, Icon } = TAG[k]
           return (
-            <button key={k} className="rx-chip" data-tone aria-pressed={filter === k} onClick={() => setFilter(k)} style={{ '--chip': color }}>
-              <Icon size={15} color={color} strokeWidth={2.5} /> {label} <span style={{ color, fontWeight: 800 }}>{counts[k]}</span>
+            <button key={k} className="rx-chip" data-tone aria-pressed={filter === k} onClick={() => pick(k)} style={{ '--chip': color }}>
+              <Icon size={15} color={color} strokeWidth={2.5} /> {label} ({counts[k]})
             </button>
           )
         })}
       </div>
 
-      {view === 'attention' && flags.length > 0 && (
+      {flags.length > 0 && (
         <div className="card" style={{ marginBottom: 16, borderLeft: '3px solid var(--red)' }}>
           <strong style={{ fontSize: 14.5, color: 'var(--red)' }}>⚠️ Watch List ({flags.length})</strong>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 8 }}>
@@ -518,100 +469,131 @@ export default function CoachHome({ page = 'dashboard' }) {
         </div>
       )}
 
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginBottom: 28 }}>
-        {filtered.length === 0 && <div className="card muted">Nobody flagged right now — roster's on track.</div>}
-        {filtered.map((c, i) => {
-          const s = statuses[c.id]
-          const lowCompliance = s.compliancePct !== null && s.compliancePct < 50
-          const stripe = urgencyColor(s.checkinLateDays, lowCompliance)
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+        {filtered.length === 0 && <p className="rx-empty muted">Nobody flagged right now. The roster’s on track.</p>}
+        {(showAll ? filtered : filtered.slice(0, FIRST)).map(c => {
+          const s = statuses[c.id], life = lifeStats[c.id] || {}
+          const low = s.compliancePct !== null && s.compliancePct < 50
+          const go = q => navigate(`/coach/client/${c.id}?${q}`), feedOf = t => go(`view=activity&tab=${t}`)
+          const open = expandedClient === c.id
           return (
-            <div key={c.id} className="card" style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: '14px 18px',
-              borderLeft: `3px solid ${stripe}` }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                <div style={{ position: 'relative', flexShrink: 0 }}>
-                  <Avatar url={c.avatar_url} name={c.full_name} size={34} />
-                  {healthPoints[c.id] && (
-                    <span title={`Health Points: ${healthPoints[c.id].overall}`} style={{ position: 'absolute', bottom: -1, right: -1, width: 12, height: 12, borderRadius: '50%', background: { red: '#D64545', yellow: '#E0B23E', green: '#4CAF6D' }[healthPoints[c.id].overall], border: '2px solid var(--coal)' }} />
-                  )}
+            <article key={c.id} className="card rx-att" data-attention-row={c.full_name} style={{ borderLeft: `3px solid ${urgencyColor(s.checkinLateDays, low)}` }}>
+              <div className="rx-att-top">
+                <button type="button" className="rx-att-name" aria-expanded={open} onClick={() => setExpandedClient(open ? null : c.id)}>
+                  <Avatar url={c.avatar_url} name={c.full_name} size={44} ring="2px solid var(--green)" />
+                  <strong>{c.full_name || 'Client'}</strong>
+                </button>
+                <div className="cs-tags">
+                  {c.plan === 'group' && <span className="rx-att-group">Group</span>}
+                  {s.exercise && <StatusTag kind="exercise" onClick={() => feedOf('exercises')}>Exercise due</StatusTag>}
+                  {s.lifestyle && <StatusTag kind="lifestyle" onClick={() => feedOf('lifestyle')}>Lifestyle due</StatusTag>}
+                  {s.checkin && <StatusTag kind={s.checkinLateDays ? 'late' : 'checkin'} onClick={() => feedOf('checkins')}>{s.checkinLateDays ? `Check-in ${s.checkinLateDays} day${s.checkinLateDays === 1 ? '' : 's'} late${c.checkin_lock ? ' · 🔒 locked' : ''}` : 'Check-in due'}</StatusTag>}
+                  {s.consult && <StatusTag kind="consult" onClick={() => go('panel=chat')}>Consult due</StatusTag>}
+                  {s.missedRun >= 2 && <StatusTag kind="exercise" onClick={() => feedOf('exercises')}>Missed workouts {s.missedRun}x in a row</StatusTag>}
+                  {life.missed >= 2 && <StatusTag kind="lifestyle" onClick={() => feedOf('lifestyle')}>Missed lifestyle {life.missed}{life.missed >= 28 ? '+' : ''}x in a row</StatusTag>}
+                  {life.low && <StatusTag kind="lifestyle" onClick={() => feedOf('lifestyle')}>{'<50% lifestyle compliance'}</StatusTag>}
+                  {low && <StatusTag kind="exercise" onClick={() => feedOf('exercises')}>{'<50% exercise compliance'}</StatusTag>}
                 </div>
-                <strong onClick={() => setExpandedClient(ec => ec === c.id ? null : c.id)} style={{ fontSize: 14, cursor: 'pointer', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{c.full_name || 'Client'}</strong>
-                <div style={{ marginLeft: 'auto', display: 'flex', gap: 4, alignItems: 'center', flexShrink: 0 }}>
-                  <Link to={`/coach/messages?client=${c.id}`} className="btn-ghost" style={{ padding: '6px 8px', display: 'flex' }} title="Message"><MessageCircle size={16} /></Link>
-                  <Link to={`/coach/day/${c.id}`} className="btn-ghost" style={{ padding: '6px 8px', display: 'flex' }} title="Day view"><CalendarDays size={16} /></Link>
-                  <Link to={`/coach/logs/${c.id}`} className="btn-ghost" style={{ padding: '6px 8px', display: 'flex' }} title="View logs"><ClipboardList size={16} /></Link>
-                  <button className="btn-ghost" style={{ padding: '6px 8px', display: 'flex' }} title="More" onClick={() => setMoreMenu(m => m === c.id ? null : c.id)}><MoreVertical size={16} /></button>
+                <div className="rx-att-icons">
+                  <Link to={`/coach/messages?client=${c.id}`} className="cs-icon" aria-label={`Message ${c.full_name}`} title="Message"><MessageCircle size={20} /></Link>
+                  <Link to={`/coach/client/${c.id}?view=day`} className="cs-icon" aria-label={`Open ${c.full_name}`} title="Client page"><CalendarCheck size={20} /></Link>
+                  <button type="button" className="cs-icon" aria-label="More" aria-expanded={moreMenu === c.id} onClick={() => setMoreMenu(m => m === c.id ? null : c.id)}><MoreVertical size={20} /></button>
                 </div>
               </div>
-              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginLeft: 44 }}>
-                  {c.plan === 'group' && <span style={{ fontSize: 12, fontWeight: 700, padding: '3px 9px', borderRadius: 6, border: '1px solid var(--line)', color: 'var(--muted, #aaa)' }}>Group</span>}
-                  {s.exercise && <Tag kind="exercise">Exercise due</Tag>}
-                  {s.lifestyle && <Tag kind="lifestyle">Lifestyle due</Tag>}
-                  {s.checkin && (s.checkinLateDays
-                    ? <Tag kind="late">Check-in {s.checkinLateDays} day{s.checkinLateDays === 1 ? '' : 's'} late{c.checkin_lock ? ' · 🔒 locked' : ''}</Tag>
-                    : <Tag kind="checkin">Check-in due</Tag>)}
-                  {s.consult && <Tag kind="consult">Consult due</Tag>}
-                  {s.missedRun >= 2 && <Tag kind="missed">Missed workouts {s.missedRun}x in a row</Tag>}
-                  {lowCompliance && <Tag kind="low">{s.compliancePct}% exercise compliance</Tag>}
-              </div>
-              {expandedClient === c.id && clientStats[c.id] && (() => {
-                const cst = clientStats[c.id]
-                const sch = scheduled[c.id] || { streak: null, pct30: null }
-                const overall = sch.pct30 === null ? cst.lifestylePct30 : cst.lifestylePct30 === null ? sch.pct30 : Math.round((sch.pct30 + cst.lifestylePct30) / 2)
-                return (
-                  <div style={{ background: 'var(--steel)', borderRadius: 10, padding: 16, marginTop: 4 }}>
-                    <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 10 }}>Trained {cst.last7Hit} of the last 7 days</div>
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: 5, marginBottom: 6, fontSize: 10.5, fontWeight: 800, color: 'var(--muted)', textAlign: 'center' }}>
-                      {['M','T','W','T','F','S','S'].map((d, i) => <div key={i}>{d}</div>)}
-                    </div>
-                    {cst.grid.map((row, ri) => (
-                      <div key={ri} style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: 5, marginBottom: 5 }}>
-                        {row.map((day, di) => (
-                          <div key={di} title={day.date} style={{
-                            width: '100%', aspectRatio: '1', borderRadius: '50%', margin: '0 auto', maxWidth: 26,
-                            border: day.isToday ? '2px solid var(--orange)' : '1.5px solid var(--line)',
-                            background: day.hit ? 'var(--green)' : 'transparent',
-                          }} />
-                        ))}
-                      </div>
-                    ))}
-                    <p className="muted" style={{ fontSize: 10.5, marginTop: 4, marginBottom: 14 }}>Compliance (last 4 weeks) — filled means a workout was logged that day.</p>
-
-                    <div style={{ display: 'flex', gap: 24, alignItems: 'center', flexWrap: 'wrap', justifyContent: 'space-between' }}>
-                      <div style={{ display: 'flex', gap: 24 }}>
-                        <div style={{ textAlign: 'center' }}>
-                          <div className="stat-num" style={{ fontSize: 28 }}>{cst.totalWorkouts}</div>
-                          <div className="muted" style={{ fontSize: 10.5 }}>Total Workouts</div>
-                        </div>
-                        <div style={{ textAlign: 'center' }}>
-                          <div className="stat-num" style={{ fontSize: 28 }}>{sch.streak ?? '–'}</div>
-                          <div className="muted" style={{ fontSize: 10.5 }}>Current Streak</div>
-                        </div>
-                      </div>
-                      <div style={{ display: 'flex', gap: 14 }}>
-                        <Ring pct={overall} color="#B49EE8" label="Compliance % (30d)" />
-                        <Ring pct={sch.pct30} color="var(--orange-hot)" label="Exercise % (30d)" />
-                        <Ring pct={cst.lifestylePct30} color="#3E8E7E" label="Lifestyle % (30d)" />
-                      </div>
-                    </div>
-                  </div>
-                )
-              })()}
               {moreMenu === c.id && (
-                <div style={{ marginLeft: 44, display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                  <a href={`/coach/print/${c.id}`} target="_blank" rel="noreferrer" className="btn-ghost" style={{ padding: '5px 11px', fontSize: 12, textDecoration: 'none' }}>Print summary</a>
-                  <Link to="/coach/clients" className="btn-ghost" style={{ padding: '5px 11px', fontSize: 12, textDecoration: 'none' }}>Edit / manage</Link>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  {[['Weekly review', `/coach/review/${c.id}`], ['All logs', `/coach/logs/${c.id}`], ['Edit client', `/coach/clients?edit=${c.id}`]].map(([l, to]) => <Link key={l} to={to} className="btn-ghost" style={{ padding: '6px 12px', fontSize: 13, textDecoration: 'none' }}>{l}</Link>)}
+                  <a href={`/coach/print/${c.id}`} target="_blank" rel="noreferrer" className="btn-ghost" style={{ padding: '6px 12px', fontSize: 13, textDecoration: 'none' }}>Print summary</a>
                 </div>
               )}
-            </div>
+              {open && <RowCompliance clientId={c.id} onDay={d => go(`view=day&date=${d}`)} />}
+            </article>
           )
         })}
+        {filtered.length > FIRST && <button type="button" className="btn-ghost" onClick={() => setShowAll(v => !v)}>{showAll ? 'Show fewer' : `Show all ${filtered.length}`}</button>}
       </div>
+      </>}
+      </section>
 
+      <section className="rx-panel" aria-label="Touchpoints" style={{ marginBottom: 18 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10, marginBottom: 16, flexWrap: 'wrap' }}>
+          <div>
+            <h2 style={{ fontSize: 22 }}>Touchpoints <span className="muted" style={{ fontWeight: 400 }}>({clients.length ? Math.round(contacted.size / clients.length * 100) : 0}%)</span></h2>
+            <p className="muted" style={{ fontSize: 14, marginTop: 4 }}><strong style={{ color: 'var(--white)' }}>{contacted.size} of {clients.length}</strong> clients contacted at least 1 time for the week of Monday <strong style={{ color: 'var(--white)' }}>{new Date(mondayOf(localDateStr()) + 'T00:00:00').toLocaleDateString('en-US', { month: 'numeric', day: 'numeric', year: '2-digit' })}</strong></p>
+          </div>
+          <Link to="/coach/clients" className="btn-ghost" style={{ padding: '8px 14px', fontSize: 14, textDecoration: 'none' }}>See all clients</Link>
+        </div>
+        <div style={{ display: 'flex', gap: '16px 12px', flexWrap: 'wrap', position: 'relative' }}>
+          {[...clients].sort((a, b) => contacted.has(a.id) - contacted.has(b.id)).map(c => {
+            const s_ = statuses[c.id]
+            const lc = lastContactMap[c.id]
+            const daysSince = lc ? Math.floor((Date.now() - new Date(lc).getTime()) / 864e5) : null
+            const memberDays = c.created_at ? Math.floor((Date.now() - new Date(c.created_at).getTime()) / 864e5) : null
+            return (
+              <div key={c.id} style={{ textAlign: 'center', position: 'relative', width: 76 }} data-touch={c.full_name}>
+                <button aria-label={`${c.full_name || 'Client'}: ${touches[c.id] || 0} this week`} onClick={() => setOpenTouchpoint(openTouchpoint === c.id ? null : c.id)}
+                  style={{ background: 'none', padding: 0, cursor: 'pointer', position: 'relative', display: 'inline-block' }}>
+                  <Avatar url={c.avatar_url} name={c.full_name} size={56} ring={`3px solid ${contacted.has(c.id) ? 'var(--green)' : daysSince !== null && daysSince >= 10 ? TAG.late.color : daysSince !== null && daysSince >= 5 ? TAG.checkin.color : 'var(--orange)'}`} />
+                  {contacted.has(c.id) && <span className="rx-tick"><Check size={12} strokeWidth={4} /></span>}
+                </button>
+                <div className="muted" style={{ fontSize: 12.5, marginTop: 5, lineHeight: 1.2, overflowWrap: 'anywhere' }}>{c.full_name}{touches[c.id] ? ` (${touches[c.id]})` : ''}</div>
+                {daysSince !== null && daysSince >= 10 && (
+                  <div style={{ fontSize: 9.5, color: 'var(--red)', fontWeight: 700, marginTop: 1 }}>{daysSince}d silent</div>
+                )}
+
+                {openTouchpoint === c.id && (
+                  <div style={{
+                    position: 'absolute', top: 64, left: '50%', transform: 'translateX(-50%)', zIndex: 20,
+                    background: 'var(--coal)', border: '1px solid var(--orange)', borderRadius: 10, padding: 14,
+                    width: 220, textAlign: 'left', boxShadow: '0 10px 30px rgba(0,0,0,0.5)',
+                  }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+                      <Avatar url={c.avatar_url} name={c.full_name} size={34} />
+                      <button onClick={() => setOpenTouchpoint(null)} style={{ background: 'none', color: 'var(--muted)', fontSize: 13 }}>✕</button>
+                    </div>
+                    <strong style={{ display: 'block', fontSize: 14.5, marginTop: 8 }}>{c.full_name}</strong>
+                    <p className="muted" style={{ fontSize: 12, marginTop: 2 }}>{sessions[c.id] || 0} session{sessions[c.id] === 1 ? '' : 's'} logged</p>
+                    {memberDays !== null && <p className="muted" style={{ fontSize: 12, marginTop: 2 }}>Client for {memberDays} day{memberDays === 1 ? '' : 's'}</p>}
+                    {healthPoints[c.id] && (
+                      <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 8 }}>
+                        <span style={{ width: 12, height: 12, borderRadius: '50%', background: { red: '#D64545', yellow: '#E0B23E', green: '#4CAF6D' }[healthPoints[c.id].overall], flexShrink: 0 }} />
+                        <span style={{ fontSize: 12, fontWeight: 700, textTransform: 'capitalize' }}>{healthPoints[c.id].overall} overall</span>
+                      </div>
+                    )}
+                    <p style={{ fontSize: 12, marginTop: 4, fontWeight: 700, color: daysSince === null ? 'var(--muted)' : daysSince >= 10 ? 'var(--red)' : daysSince >= 5 ? 'var(--orange-hot)' : 'var(--green)' }}>
+                      {daysSince === null ? 'Never messaged' : daysSince === 0 ? 'Messaged today' : `Last contact ${daysSince}d ago`}
+                    </p>
+                    {s_ && (s_.exercise || s_.lifestyle || s_.checkin) && (
+                      <div className="cs-tags" style={{ marginTop: 8 }}>
+                        {s_.exercise && <StatusTag kind="exercise" onClick={() => navigate(`/coach/client/${c.id}`)}>Exercise due</StatusTag>}
+                        {s_.lifestyle && <StatusTag kind="lifestyle" onClick={() => navigate(`/coach/client/${c.id}`)}>Lifestyle due</StatusTag>}
+                        {s_.checkin && <StatusTag kind="checkin" onClick={() => navigate(`/coach/client/${c.id}`)}>Check-in due</StatusTag>}
+                      </div>
+                    )}
+                    <Link to={`/coach/messages?client=${c.id}`} onClick={() => setOpenTouchpoint(null)} className="btn" style={{ display: 'block', textAlign: 'center', marginTop: 10, padding: '8px 0', fontSize: 12, textDecoration: 'none' }}>Message</Link>
+                  </div>
+                )}
+              </div>
+            )
+          })}
+        </div>
+      </section>
+
+      <section className="rx-panel" aria-label="More" style={{ marginBottom: 18, padding: '14px 22px' }}>
+        <button type="button" className="cs-sum" aria-expanded={moreOpen} onClick={() => setMoreOpen(o => !o)}>
+          <span><b>More</b> <span className="muted">Check-in texts, programs ending{ending > 0 && <b style={{ color: 'var(--gold)' }}> ({ending})</b>}, shows & travel, setup</span></span>
+          <ChevronDown size={18} aria-hidden="true" style={{ marginLeft: 'auto', flexShrink: 0, transform: moreOpen ? 'rotate(180deg)' : 'none' }} />
+        </button>
+        {moreOpen && <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginTop: 14 }}>
+          <CheckinTexts />
+          <ProgramsEndingCard />
+          <ClientEventsCard />
+          <SetupStatusCard />
       {(() => {
         const newClients = clients.filter(c => onboarding[c.id] && onboarding[c.id].pct < 100).sort((a,b) => onboarding[a.id].pct - onboarding[b.id].pct)
         if (newClients.length === 0) return null
         return (
-          <div className="card" style={{ marginBottom: 24 }}>
+          <div className="card" style={{ marginBottom: 0 }}>
             <strong style={{ fontSize: 15 }}>New Client Checklist</strong>
             <p className="muted" style={{ fontSize: 12.5, marginTop: 2, marginBottom: 12 }}>Fills itself in automatically as you set each client up.</p>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -637,113 +619,21 @@ export default function CoachHome({ page = 'dashboard' }) {
         )
       })()}
 
-      <div style={{ marginBottom: 30 }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10, marginBottom: 16, flexWrap: 'wrap' }}>
-          <div>
-            <h2 style={{ fontSize: 22 }}>Touchpoints <span className="muted" style={{ fontWeight: 400 }}>({clients.length ? Math.round(contacted.size / clients.length * 100) : 0}%)</span></h2>
-            <p className="muted" style={{ fontSize: 14, marginTop: 4 }}><strong style={{ color: 'var(--white)' }}>{contacted.size} of {clients.length}</strong> clients contacted at least 1 time for the week of Monday <strong style={{ color: 'var(--white)' }}>{new Date(mondayOf(localDateStr()) + 'T00:00:00').toLocaleDateString('en-US', { month: 'numeric', day: 'numeric', year: '2-digit' })}</strong></p>
-          </div>
-          <Link to="/coach/clients" className="btn-ghost" style={{ padding: '8px 14px', fontSize: 14, textDecoration: 'none' }}>See all clients</Link>
-        </div>
-        <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', position: 'relative' }}>
-          {clients.map(c => {
-            const s_ = statuses[c.id]
-            const lc = lastContactMap[c.id]
-            const daysSince = lc ? Math.floor((Date.now() - new Date(lc).getTime()) / 864e5) : null
-            const memberDays = c.created_at ? Math.floor((Date.now() - new Date(c.created_at).getTime()) / 864e5) : null
-            return (
-              <div key={c.id} style={{ textAlign: 'center', position: 'relative' }}>
-                <button onClick={() => setOpenTouchpoint(openTouchpoint === c.id ? null : c.id)}
-                  style={{ background: 'none', padding: 0, cursor: 'pointer' }}>
-                  <Avatar url={c.avatar_url} name={c.full_name} size={44} ring={`3px solid ${contacted.has(c.id) ? 'var(--green)' : daysSince !== null && daysSince >= 10 ? TAG.late.color : daysSince !== null && daysSince >= 5 ? TAG.checkin.color : 'var(--orange)'}`} />
-                </button>
-                <div className="muted" style={{ fontSize: 10.5, marginTop: 4, maxWidth: 60, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{c.full_name}</div>
-                {daysSince !== null && daysSince >= 10 && (
-                  <div style={{ fontSize: 9.5, color: 'var(--red)', fontWeight: 700, marginTop: 1 }}>{daysSince}d silent</div>
-                )}
+        </div>}
+      </section>
 
-                {openTouchpoint === c.id && (
-                  <div style={{
-                    position: 'absolute', top: 52, left: '50%', transform: 'translateX(-50%)', zIndex: 20,
-                    background: 'var(--coal)', border: '1px solid var(--orange)', borderRadius: 10, padding: 14,
-                    width: 220, textAlign: 'left', boxShadow: '0 10px 30px rgba(0,0,0,0.5)',
-                  }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-                      <Avatar url={c.avatar_url} name={c.full_name} size={34} />
-                      <button onClick={() => setOpenTouchpoint(null)} style={{ background: 'none', color: 'var(--muted)', fontSize: 13 }}>✕</button>
-                    </div>
-                    <strong style={{ display: 'block', fontSize: 14.5, marginTop: 8 }}>{c.full_name}</strong>
-                    <p className="muted" style={{ fontSize: 12, marginTop: 2 }}>{sessions[c.id] || 0} session{sessions[c.id] === 1 ? '' : 's'} logged</p>
-                    {memberDays !== null && <p className="muted" style={{ fontSize: 12, marginTop: 2 }}>Client for {memberDays} day{memberDays === 1 ? '' : 's'}</p>}
-                    {healthPoints[c.id] && (
-                      <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 8 }}>
-                        <span style={{ width: 12, height: 12, borderRadius: '50%', background: { red: '#D64545', yellow: '#E0B23E', green: '#4CAF6D' }[healthPoints[c.id].overall], flexShrink: 0 }} />
-                        <span style={{ fontSize: 12, fontWeight: 700, textTransform: 'capitalize' }}>{healthPoints[c.id].overall} overall</span>
-                      </div>
-                    )}
-                    <p style={{ fontSize: 12, marginTop: 4, fontWeight: 700, color: daysSince === null ? 'var(--muted)' : daysSince >= 10 ? 'var(--red)' : daysSince >= 5 ? 'var(--orange-hot)' : 'var(--green)' }}>
-                      {daysSince === null ? 'Never messaged' : daysSince === 0 ? 'Messaged today' : `Last contact ${daysSince}d ago`}
-                    </p>
-                    {s_ && (s_.exercise || s_.lifestyle || s_.checkin) && (
-                      <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap', marginTop: 8 }}>
-                        {s_.exercise && <Tag kind="exercise" small>Exercise due</Tag>}
-                        {s_.lifestyle && <Tag kind="lifestyle" small>Lifestyle due</Tag>}
-                        {s_.checkin && <Tag kind="checkin" small>Check-in due</Tag>}
-                      </div>
-                    )}
-                    <Link to={`/coach/messages?client=${c.id}`} onClick={() => setOpenTouchpoint(null)} className="btn" style={{ display: 'block', textAlign: 'center', marginTop: 10, padding: '8px 0', fontSize: 12, textDecoration: 'none' }}>Message</Link>
-                  </div>
-                )}
-              </div>
-            )
-          })}
-        </div>
-      </div>
-
-      </>}
-
-        </div>
-        <aside className="rx-dash-side">
-          <CheckinTexts />
-          <ProgramsEndingCard />
-          <ClientEventsCard />
-          <SetupStatusCard />
-        </aside>
-      </div>
-    </div>
-  )
-
-  const shown = feed.filter(item => !feedClient || item.client_id === feedClient).filter(item => !(feedTab === 'checkins' && onlyToReply && item.raw && !needsReply(item.raw)))
-  const nUp = { late: attention.filter(c => statuses[c.id]?.checkinLateDays > 0).length, missed: attention.filter(c => statuses[c.id]?.missedRun >= 2).length }
-  const headsUp = [
-    flags.length && { k: 'flags', n: flags.length, label: `injury flag${flags.length === 1 ? '' : 's'}`, Icon: TriangleAlert, color: TAG.late.color, to: '/coach/attention' },
-    nUp.late && { k: 'late', n: nUp.late, label: `late check-in${nUp.late === 1 ? '' : 's'}`, Icon: CalendarCheck, color: TAG.late.color, to: '/coach/attention?show=checkin' },
-    nUp.missed && { k: 'missed', n: nUp.missed, label: 'missing workouts', Icon: Dumbbell, color: TAG.exercise.color, to: '/coach/attention?show=exercise' },
-    ending && { k: 'ending', n: ending, label: `program${ending === 1 ? '' : 's'} ending`, Icon: Hammer, color: TAG.checkin.color, to: '/coach/attention' },
-  ].filter(Boolean)
-
-  return (
-    <div className="rx-simple">
-      <h1 style={{ fontSize: 32, marginBottom: 14 }}>Dashboard</h1>
-      <TodayAgenda />
-      <nav className="rx-headsup" aria-label="Needs attention">
-        {headsUp.map(h => (
-          <Link key={h.k} to={h.to} className="rx-chip" data-tone style={{ '--chip': h.color, textDecoration: 'none' }}>
-            <h.Icon size={15} color={h.color} strokeWidth={2.5} /> <b>{h.n}</b> {h.label}
-          </Link>
-        ))}
-        <Link to="/coach/attention" className="rx-headsup-all">{headsUp.length ? 'See all' : 'Needs Attention'} <ChevronRight size={15} /></Link>
-      </nav>
       <section className="rx-panel rx-feed" aria-label="Activity Feed">
         <h2 style={{ fontSize: 24, marginBottom: 14 }}>Activity Feed</h2>
-        <select aria-label="Filter feed by client" value={feedClient} onChange={e => setFeedClient(e.target.value)} style={{ width: '100%', maxWidth: 280, marginBottom: 18 }}>
+        <div className="rx-feedbar">
+        <select aria-label="Filter feed by client" value={feedClient} onChange={e => setFeedClient(e.target.value)} style={{ width: '100%', maxWidth: 280 }}>
           <option value="">All clients</option>
           {clients.map(c => <option key={c.id} value={c.id}>{c.full_name || c.email || 'Client'}</option>)}
         </select>
-        <div className="rx-tabs" role="tablist" style={{ border: 'none' }}>
+        <div className="rx-tabs" role="tablist" style={{ border: 'none', marginBottom: 0 }}>
           {[['exercises','Exercises'],['lifestyle','Lifestyle'],['checkins','Weekly Check-Ins']].map(([k,l]) => (
             <button key={k} role="tab" aria-selected={feedTab === k} onClick={() => pickTab(k)}>{l}{k === 'checkins' && toReply > 0 && <span className="nav-count" style={{ marginLeft: 6, background: 'var(--orange)', color: '#140A02', borderRadius: 999, padding: '0 7px', fontSize: 12, fontWeight: 800 }}>{toReply}</span>}</button>
           ))}
+        </div>
         </div>
         {feedTab === 'checkins' && (
           <div style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
@@ -788,6 +678,22 @@ export default function CoachHome({ page = 'dashboard' }) {
         </div>
       </section>
     </div>
+  )
+}
+
+// Loaded only when a row is opened; the same numbers as the client's own page.
+function RowCompliance({ clientId, onDay }) {
+  const { o, err, retry } = useClientOverview(clientId)
+  if (err && !o) return <p className="muted" role="status" style={{ fontSize: 13.5 }}>Couldn’t load their stats. <button type="button" className="cs-link" onClick={retry}>Try again</button></p>
+  if (!o) return <p className="muted" style={{ fontSize: 13.5 }}>Loading…</p>
+  return (
+    <>
+      <div className="cs-sum" style={{ cursor: 'default' }}>
+        <span>{o.last7.of ? <><b>{o.last7.hit} of last {o.last7.of}</b> workouts hit</> : 'No workouts due yet'}</span>
+        {o.contact && <span><b>Last touchpoint:</b> {o.contact}</span>}
+      </div>
+      <CompliancePanel o={o} onDay={onDay} />
+    </>
   )
 }
 
