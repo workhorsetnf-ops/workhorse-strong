@@ -35,7 +35,7 @@ export const needsReply = c => !String(c?.coach_feedback || '').trim()
 // lower is better for stress, so its bar goes green when it's low
 export const barGood = b => { const r = b.value / b.max; return /stress/i.test(b.label) ? 1 - r + 0.1 : r }
 
-export default function CheckinFeedCard({ c, client, me, onChanged }) {
+export default function CheckinFeedCard({ c, client, me, onChanged, touch = null }) {
   const card = checkinCard(c)
   const [text, setText] = useState('')
   // recordings sent from this card show straight away, before the feed reloads
@@ -113,8 +113,10 @@ export default function CheckinFeedCard({ c, client, me, onChanged }) {
           <span className="cw-pill" style={replied ? { background: 'rgba(76,175,109,0.16)', color: 'var(--green)' } : { background: 'rgba(255,85,0,0.14)', color: 'var(--orange-hot)' }}>
             {replied ? <><CheckCircle2 size={13} /> Replied</> : 'Needs reply'}
           </span>
+
         </div>
 
+        {touch && <div style={{ fontSize: 13.5, marginTop: 8 }}><b>Last touchpoint:</b> {touch}</div>}
         <div style={{ marginTop: 14, borderTop: '1px solid var(--line)', paddingTop: 14, display: 'flex', flexDirection: 'column', gap: 16 }}>
           {(card.facts.length > 0 || photos > 0) && (
             <div className="muted" style={{ fontSize: 13.5, display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
@@ -123,15 +125,15 @@ export default function CheckinFeedCard({ c, client, me, onChanged }) {
             </div>
           )}
           {card.bars.length > 0 && (
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '12px 22px' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 340px), 1fr))', gap: '16px 28px' }}>
               {card.bars.map(b => {
                 const g = barGood(b)
                 return (
                   <div key={b.label} data-bar={b.label}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 14, marginBottom: 6 }}>
-                      <span>{b.label}</span><span className="muted">{b.value}{b.max === 100 ? '%' : '/' + b.max}</span>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 15, fontWeight: 700, marginBottom: 6 }}>
+                      <span>{b.label}</span><span>{b.value}{b.max === 100 ? '%' : '/' + b.max}</span>
                     </div>
-                    <div style={{ height: 8, borderRadius: 4, background: 'var(--steel)', overflow: 'hidden' }}>
+                    <div style={{ height: 9, borderRadius: 5, background: 'var(--steel)', overflow: 'hidden' }}>
                       <div style={{ height: '100%', width: `${Math.min(100, (b.value / b.max) * 100)}%`, background: g >= 0.6 ? 'var(--green)' : g >= 0.4 ? 'var(--gold)' : 'var(--red)', borderRadius: 4 }} />
                     </div>
                   </div>

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabase'
 import { toNum } from '../../lib/num'
+import { asksForNotes, scaleMax } from '../../lib/checkinForms'
 import CheckinEditor from '../CheckinEditor'
 import { clientCanEdit, blankQuestions } from '../../lib/checkinEdit'
 import ReplyMedia from '../../lib/ReplyMedia'
@@ -127,9 +128,9 @@ export default function ClientCheckin() {
     const urls = photoRows.map(r => r.path)
     const form_responses = questions
       .map(q => ({
-        label: q.label,
+        label: q.label, ...(scaleMax(q) === 5 ? { max: 5 } : {}),
         // a 1-10 slider left on 5 is still an answer
-        value: q.qtype === 'scale' ? (answers[q.id] ?? '5') : (q.qtype === 'body_prev' || q.qtype === 'body_now') ? bodyText(answers[q.id]) : (answers[q.id] ?? ''),
+        value: q.qtype === 'scale' && scaleMax(q) === 10 ? (answers[q.id] ?? '5') : (q.qtype === 'body_prev' || q.qtype === 'body_now') ? bodyText(answers[q.id]) : (answers[q.id] ?? ''),
       }))
       .filter(r => String(r.value).trim() !== '')
     const nowBody = bodyNow ? answers[bodyNow.id] : null
@@ -227,7 +228,7 @@ export default function ClientCheckin() {
           <div key={q.id} data-blank={blankIds.has(q.id) && blankQuestions([q], answers).length ? 'true' : undefined}
             style={blankIds.has(q.id) && blankQuestions([q], answers).length ? { borderLeft: '3px solid var(--red)', paddingLeft: 10 } : undefined}>
             <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 4 }}>
-              {q.label}{q.qtype === 'scale' && <span style={{ color: 'var(--orange-hot)', marginLeft: 8 }}>{answers[q.id] || 5}/10</span>}
+              {q.label}{q.qtype === 'scale' && scaleMax(q) === 10 && <span style={{ color: 'var(--orange-hot)', marginLeft: 8 }}>{answers[q.id] || 5}/10</span>}
             </div>
             {q.qtype === 'text' && (
               <textarea rows="2" value={answers[q.id] || ''} onChange={e => setAnswers(a => ({ ...a, [q.id]: e.target.value }))} />
@@ -249,7 +250,17 @@ export default function ClientCheckin() {
             {q.qtype === 'number' && (
               <input inputMode="decimal" value={answers[q.id] || ''} onChange={e => setAnswers(a => ({ ...a, [q.id]: e.target.value }))} />
             )}
-            {q.qtype === 'scale' && (
+            {scaleMax(q) === 5 && (
+              <div role="group" aria-label={q.label} style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 8 }}>
+                {['1', '2', '3', '4', '5'].map(n => (
+                  <button key={n} type="button" aria-pressed={answers[q.id] === n} className={answers[q.id] === n ? 'btn' : 'btn-ghost'} style={{ padding: '11px 0', fontSize: 17 }}
+                    onClick={() => setAnswers(a => ({ ...a, [q.id]: n }))}>{n}</button>
+                ))}
+                <span className="muted" style={{ fontSize: 11.5, gridColumn: '1 / 3' }}>1 = rough</span>
+                <span className="muted" style={{ fontSize: 11.5, gridColumn: '4 / 6', textAlign: 'right' }}>5 = great</span>
+              </div>
+            )}
+            {q.qtype === 'scale' && scaleMax(q) === 10 && (
               <input type="range" min="1" max="10" value={answers[q.id] || 5}
                 onChange={e => setAnswers(a => ({ ...a, [q.id]: e.target.value }))}
                 style={{ accentColor: 'var(--orange)', padding: 0 }} />
@@ -266,7 +277,7 @@ export default function ClientCheckin() {
             )}
           </div>
         ))}
-        {!usesDefault && (
+        {!usesDefault && !asksForNotes(questions) && (
           <textarea rows="3" placeholder="How did the week go? Shows, travel, sleep, anything I should know." value={form.notes} onChange={e => setForm({ ...form, notes: e.target.value })} />
         )}
         <div>

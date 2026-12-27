@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { MessageCircle, LineChart, ClipboardCheck, StickyNote, ListChecks, Gauge, Target, CalendarClock, Dumbbell, UserCog, Check, Trash2, Pencil, ExternalLink, Plus, ChevronDown, CheckCircle2 } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
+import { answerText } from '../../lib/checkinForms'
 import ReplyMedia from '../../lib/ReplyMedia'
 import ReplyRecorder from '../../lib/ReplyRecorder'
 import { asList, isMediaLabel, sendReplyMedia } from '../../lib/checkinMedia'
@@ -264,7 +265,7 @@ function CheckinRow({ c, due, open, onOpen, onChange }) {
             <div style={{ marginTop: 10, display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13.5 }}>
               {(c.weight || c.waist) && <span className="muted">{[c.weight && `${c.weight} lb`, c.waist && `${c.waist} in`].filter(Boolean).join(' · ')}</span>}
               {(Array.isArray(c.form_responses) ? c.form_responses : []).map((r, i) => (
-                <div key={i}><span className="muted">{r.label}</span><div style={{ whiteSpace: 'pre-wrap' }}>{String(r.value ?? '')}</div></div>
+                <div key={i}><span className="muted">{r.label}</span><div style={{ whiteSpace: 'pre-wrap' }}>{answerText(r)}</div></div>
               ))}
               {c.notes && <div><span className="muted">Notes</span><div style={{ whiteSpace: 'pre-wrap' }}>{c.notes}</div></div>}
               {c.coach_feedback && <div><span className="muted">Your reply</span>

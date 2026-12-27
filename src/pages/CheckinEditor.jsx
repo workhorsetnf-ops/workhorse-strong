@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { toNum } from '../lib/num'
+import { scaleMax } from '../lib/checkinForms'
 
 // Merge the questions a form asks with the answers a check-in stored, so a
 // check-in sent half-done shows its unanswered questions as blanks to fill in.
@@ -10,18 +11,18 @@ export function editorRows(questions, responses) {
   const byLabel = new Map(stored.map(r => [String(r.label).trim().toLowerCase(), r]))
   const rows = (questions || []).map(q => {
     const hit = byLabel.get(String(q.label).trim().toLowerCase())
-    return { label: q.label, qtype: q.qtype || 'text', options: Array.isArray(q.options) ? q.options : [], value: hit ? String(hit.value ?? '') : '' }
+    return { label: q.label, qtype: q.qtype || 'text', options: Array.isArray(q.options) ? q.options : [], value: hit ? String(hit.value ?? '') : '', ...(scaleMax(q) === 5 ? { max: 5 } : {}) }
   })
   const asked = new Set(rows.map(r => r.label.trim().toLowerCase()))
   for (const r of stored) {
-    if (!asked.has(String(r.label).trim().toLowerCase())) rows.push({ label: r.label, qtype: 'text', options: [], value: String(r.value ?? '') })
+    if (!asked.has(String(r.label).trim().toLowerCase())) rows.push({ label: r.label, qtype: r.max ? 'scale' : 'text', options: [], value: String(r.value ?? ''), ...(r.max ? { max: r.max } : {}) })
   }
   return rows
 }
 
 // Same shape the client form saves: label + value, blanks dropped.
 export const toResponses = rows => rows
-  .map(r => ({ label: r.label, value: String(r.value ?? '').trim() }))
+  .map(r => ({ label: r.label, value: String(r.value ?? '').trim(), ...(r.max ? { max: r.max } : {}) }))
   .filter(r => r.value !== '')
 
 // The questions this check-in was sent with: the form it names, else the
@@ -165,7 +166,7 @@ export default function CheckinEditor({ checkin, onSaved, onCancel, photosEditab
           {r.qtype === 'scale' ? (
             <select value={r.value} onChange={e => set(i, e.target.value)}>
               <option value="">—</option>
-              {Array.from({ length: 10 }, (_, k) => String(k + 1)).map(v => <option key={v} value={v}>{v}</option>)}
+              {Array.from({ length: r.max || 10 }, (_, k) => String(k + 1)).map(v => <option key={v} value={v}>{v}</option>)}
             </select>
           ) : r.qtype === 'choice' && r.options.length ? (
             <select value={r.value} onChange={e => set(i, e.target.value)}>

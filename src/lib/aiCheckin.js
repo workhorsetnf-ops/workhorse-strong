@@ -1,6 +1,7 @@
 // What the AI sees for a weekly check-in, and how its answer is read back.
 // Shared by the review page (builds the facts) and /api/checkin-ai (sends them).
 
+import { answerText } from './checkinForms.js'
 const r1 = v => (v === null || v === undefined || Number.isNaN(Number(v)) ? null : Math.round(Number(v) * 10) / 10)
 const pctOf = v => (v === null || v === undefined ? null : Math.round(v * 100))
 
@@ -35,7 +36,7 @@ export function checkinFacts({ profile, review: R, checkin, weekStart }) {
       notes: String(checkin.notes || '').slice(0, 1500),
       answers: (Array.isArray(checkin.form_responses) ? checkin.form_responses : [])
         .filter(a => a && a.label && a.value !== '' && a.value !== null && a.value !== undefined)
-        .slice(0, 25).map(a => ({ q: String(a.label).slice(0, 160), a: String(a.value).slice(0, 600) })),
+        .slice(0, 25).map(a => ({ q: String(a.label).slice(0, 160), a: answerText(a).slice(0, 600) })),
     } : null,
   }
   return f

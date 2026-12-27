@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../../lib/supabase'
+import { addCoachRxForm, COACHRX_NAME, storedType, typeOf } from '../../lib/checkinForms'
 
 export default function CoachForms() {
   const [forms, setForms] = useState([])
@@ -38,11 +39,20 @@ export default function CoachForms() {
     setNewForm(''); load()
   }
 
+  const [adding, setAdding] = useState(false)
+  async function addTemplate() {
+    setAdding(true)
+    const { form, error } = await addCoachRxForm(supabase)
+    setAdding(false)
+    if (error) return alert('Couldn’t save the template: ' + error.message)
+    await load(); setOpen(form.id); loadQuestions(form.id)
+  }
+
   async function addQuestion(formId) {
     if (!newQ.label.trim()) return
     await supabase.from('checkin_form_questions').insert({
-      form_id: formId, label: newQ.label.trim(), qtype: newQ.qtype, position: questions.length,
-      options: newQ.qtype === 'choice' ? newQ.options.split(',').map(t => t.trim()).filter(Boolean) : []
+      form_id: formId, label: newQ.label.trim(), position: questions.length,
+      ...storedType(newQ.qtype, newQ.qtype === 'choice' ? newQ.options.split(',').map(t => t.trim()).filter(Boolean) : [])
     })
     setNewQ({ label: '', qtype: 'text', options: '' })
     loadQuestions(formId)
@@ -50,18 +60,17 @@ export default function CoachForms() {
 
   function startEditQ(qu) {
     setEditingQ(qu.id)
-    setEditQ({ label: qu.label, qtype: qu.qtype, options: Array.isArray(qu.options) ? qu.options.join(', ') : '' })
+    setEditQ({ label: qu.label, qtype: typeOf(qu), options: Array.isArray(qu.options) ? qu.options.join(', ') : '' })
   }
 
   async function saveQuestion(formId, qId) {
     if (!editQ.label.trim()) return
     const cur = questions.find(q => q.id === qId)
-    const keep = cur && cur.qtype === editQ.qtype && cur.options && !Array.isArray(cur.options) ? cur.options : []
+    const keep = cur && typeOf(cur) === editQ.qtype && cur.options && !Array.isArray(cur.options) ? cur.options : []
     await supabase.from('checkin_form_questions').update({
       label: editQ.label.trim(),
-      qtype: editQ.qtype,
       // non-choice questions keep their extra settings (e.g. the sleep pre-fill)
-      options: editQ.qtype === 'choice' ? editQ.options.split(',').map(t => t.trim()).filter(Boolean) : keep
+      ...storedType(editQ.qtype, editQ.qtype === 'choice' ? editQ.options.split(',').map(t => t.trim()).filter(Boolean) : keep)
     }).eq('id', qId)
     setEditingQ(null)
     loadQuestions(formId)
@@ -94,7 +103,7 @@ export default function CoachForms() {
     load()
   }
 
-  const typeLabel = { text: 'Text answer', number: 'Number', scale: 'Scale 1–10', choice: 'Multiple choice', body_prev: 'Weight & waist: last week (pre-filled)', body_now: 'Weight & waist: this week (pre-filled)' }
+  const typeLabel = { text: 'Text answer', number: 'Number', scale5: 'Rating 1–5', scale: 'Scale 1–10', choice: 'Multiple choice', body_prev: 'Weight & waist: last week (pre-filled)', body_now: 'Weight & waist: this week (pre-filled)' }
   const defaultForm = forms.find(f => f.is_default)
 
   return (
@@ -106,6 +115,13 @@ export default function CoachForms() {
         <input placeholder="New form name (e.g. Weekly Check-in — Cut)" value={newForm} onChange={e => setNewForm(e.target.value)} onKeyDown={e => e.key === 'Enter' && createForm()} />
         <button className="btn" style={{ whiteSpace: 'nowrap' }} onClick={createForm}>Create form</button>
       </div>
+
+      {!forms.some(f => f.name === COACHRX_NAME) && (
+        <div className="card" style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginBottom: 20 }}>
+          <span style={{ flex: 1, minWidth: 220 }}><strong>{COACHRX_NAME}</strong><span className="muted" style={{ display: 'block', fontSize: 13 }}>Sleep, training, nutrition and energy rated 1–5, then wins and losses, goals, and notes.</span></span>
+          <button className="btn" disabled={adding} onClick={addTemplate}>{adding ? 'Saving…' : 'Save to my forms'}</button>
+        </div>
+      )}
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginBottom: 28 }}>
         {forms.map(f => (
@@ -136,12 +152,11 @@ export default function CoachForms() {
                           <select value={editQ.qtype} onChange={e => setEditQ({ ...editQ, qtype: e.target.value })}>
                             <option value="text">Text answer</option>
                             <option value="number">Number</option>
+                            <option value="scale5">Rating 1–5</option>
                             <option value="scale">Scale 1–10</option>
                             <option value="choice">Multiple choice</option>
                             <option value="body_prev">Weight &amp; waist: last week (pre-filled)</option>
                             <option value="body_now">Weight &amp; waist: this week (pre-filled)</option>
-                    <option value="body_prev">Weight &amp; waist: last week (pre-filled)</option>
-                    <option value="body_now">Weight &amp; waist: this week (pre-filled)</option>
                           </select>
                         </div>
                         {editQ.qtype === 'choice' && (
@@ -157,7 +172,7 @@ export default function CoachForms() {
                         <div style={{ fontSize: 14 }}>
                           <span className="muted" style={{ marginRight: 8 }}>{i + 1}.</span>{qu.label}
                           <span className="muted" style={{ fontSize: 12, marginLeft: 8 }}>
-                            ({typeLabel[qu.qtype]}{qu.qtype === 'choice' && Array.isArray(qu.options) ? `: ${qu.options.join(' / ')}` : ''})
+                            ({typeLabel[typeOf(qu)]}{qu.qtype === 'choice' && Array.isArray(qu.options) ? `: ${qu.options.join(' / ')}` : ''})
                           </span>
                         </div>
                         <div style={{ whiteSpace: 'nowrap' }}>
@@ -173,7 +188,8 @@ export default function CoachForms() {
                   <select value={newQ.qtype} onChange={e => setNewQ({ ...newQ, qtype: e.target.value })}>
                     <option value="text">Text answer</option>
                     <option value="number">Number</option>
-                    <option value="scale">Scale 1–10</option>
+                    <option value="scale5">Rating 1–5</option>
+                            <option value="scale">Scale 1–10</option>
                     <option value="choice">Multiple choice</option>
                     <option value="body_prev">Weight &amp; waist: last week (pre-filled)</option>
                     <option value="body_now">Weight &amp; waist: this week (pre-filled)</option>

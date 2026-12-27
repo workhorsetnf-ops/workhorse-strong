@@ -7,6 +7,7 @@ import ReplyRecorder from '../../lib/ReplyRecorder'
 import ReplyMedia from '../../lib/ReplyMedia'
 import { sendReplyMedia, asList, isMediaLabel } from '../../lib/checkinMedia'
 import { supabase } from '../../lib/supabase'
+import { answerText } from '../../lib/checkinForms'
 import { WeekTable } from '../client/ClientProgress'
 import CheckinEditor from '../CheckinEditor'
 import { useConsults, ConsultForm, ConsultCard, ConsultTemplates, hasDraft, itemDate } from './Consultations'
@@ -629,7 +630,7 @@ export default function CoachCheckins() {
                             {c.form_responses.map((r, i) => (
                               <div key={i} style={{ fontSize: 13.5, marginBottom: 5 }}>
                                 <span className="muted">{r.label}</span>
-                                <div style={{ fontWeight: 600, marginTop: 1 }}>{String(r.value)}</div>
+                                <div style={{ fontWeight: 600, marginTop: 1 }}>{answerText(r)}</div>
                               </div>
                             ))}
                           </div>
