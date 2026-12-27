@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Routes, Route, NavLink, Navigate, useLocation, Link } from 'react-router-dom'
+import { Routes, Route, NavLink, Navigate, useLocation, useParams, Link } from 'react-router-dom'
 import { SECTIONS, menuFor, sectionFor, topTabs, latestThreads, ago } from '../../lib/coachNav'
 import { supabase } from '../../lib/supabase'
 import Avatar from '../Avatar'
@@ -30,7 +30,6 @@ import ClientCommunity from '../ClientCommunity'
 import CoachPrintSummary from './CoachPrintSummary'
 import CoachTestimonials from './CoachTestimonials'
 import CoachClientLogs from './CoachClientLogs'
-import CoachClientDay from './CoachClientDay'
 import ClientWorkspace from './ClientWorkspace'
 import CoachHealth from './CoachHealth'
 import CoachNutrition from './CoachNutrition'
@@ -140,7 +139,7 @@ export default function CoachDashboard() {
           <Route path="community" element={<ClientCommunity isCoach />} />
           <Route path="print/:clientId" element={<CoachPrintSummary />} />
           <Route path="logs/:clientId" element={<CoachClientLogs />} />
-          <Route path="day/:clientId" element={<CoachClientDay />} />
+          <Route path="day/:clientId" element={<DayToClient />} />
           <Route path="client/:clientId" element={<ClientWorkspace />} />
           <Route path="review/:clientId" element={<CoachReview />} />
           <Route path="body/:clientId" element={<CoachBody />} />
@@ -233,6 +232,13 @@ function ChatMenu({ me, self, n }) {
       ))}
     </Dropdown>
   )
+}
+
+// The day view lives on the client's page now (Update 231); old links still land on the right date.
+function DayToClient() {
+  const { clientId } = useParams()
+  const date = new URLSearchParams(useLocation().search).get('date')
+  return <Navigate to={`/coach/client/${clientId}?view=day${date ? `&date=${encodeURIComponent(date)}` : ''}`} replace />
 }
 
 function AvatarMenu({ profile, signOut }) {

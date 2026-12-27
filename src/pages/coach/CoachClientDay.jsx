@@ -2,18 +2,24 @@
 // per day, streak, a month calendar, and that day's Rx with ✓ / ✕ next to each
 // exercise, the client's effort and minutes, and "+ Add New" for a one-off
 // workout just for this client on this date. Plus their AM/PM training schedule.
+// Update 230: each session is a closed card, followed by everything else due that
+// day (DayDue): cardio, lifestyle, check-in and calls.
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { ArrowLeft, MessageSquare, Check, X, Plus, Dumbbell, HeartPulse, Thermometer, Snowflake, Trash2, ChevronLeft, ChevronRight, Link2, Unlink, ArrowUp, ArrowDown, ClipboardList, Clock } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
-import { localDateStr, mondayOf, weekDaysFrom, weekdayNumber, logDate, WEEKDAY_SHORT } from '../../lib/weeks'
+import { localDateStr, mondayOf, weekDaysFrom, weekdayNumber, logDate, isPausedOn, WEEKDAY_SHORT } from '../../lib/weeks'
 import { addDays } from '../../lib/dashboard'
 import { CONDITIONING_COLOR, loadProgramSchedule, sessionsOnDate } from '../../lib/conditioning'
 import { isRoad } from '../../lib/road'
 import { dayStatus, rxGroups, sessionStreak, dateRange, EFFORT, effortOf, videoLinks, lettersFor, exerciseMark, cleanTrainTimes, toggleTrainTime, sessionTime } from '../../lib/clientRx'
 import { complianceStart } from '../../lib/compliance'
 import { rxLine } from '../client/DailyRx'
+import { useAuth } from '../../context/AuthContext'
 import Avatar from '../Avatar'
+import SessionThread from '../SessionThread'
+import RxCard from '../client/RxCard'
+import DayDue from './DayDue'
 import { parseOneOffText } from '../../lib/parse'
 
 const DOW = ['M', 'T', 'W', 'T', 'F', 'S', 'S']
@@ -33,12 +39,15 @@ function Mark({ status, size = 12 }) {
 export default function CoachClientDay({ embedded = false } = {}) {
   const { clientId } = useParams()
   const [params] = useSearchParams()
+  const { inboxId, profile: signedIn } = useAuth()
+  const me = inboxId || signedIn?.id
   const today = localDateStr()
   const [selected, setSelected] = useState(() => (/^\d{4}-\d{2}-\d{2}$/.test(params.get('date') || '') ? params.get('date') : today))
   const [client, setClient] = useState(null)
   const [data, setData] = useState(null)        // { schedule, moves, logs, missed, feedback }
   const [exByDay, setExByDay] = useState({})
   const [comments, setComments] = useState({})  // exercise_id -> count
+  const [notes, setNotes] = useState({ workout: 0, lifestyle: 0 })   // that day's comment threads
   const [calOpen, setCalOpen] = useState(false)
   const [adding, setAdding] = useState(false)
   const [schedOpen, setSchedOpen] = useState(false)
@@ -92,6 +101,19 @@ export default function CoachClientDay({ embedded = false } = {}) {
     })
   }, [daySessions])
 
+  // comments left on that day's workout and daily log
+  useEffect(() => {
+    let gone = false
+    setNotes({ workout: 0, lifestyle: 0 })
+    supabase.from('session_comments').select('kind').eq('client_id', clientId).eq('ref_date', selected).then(({ data: rows, error }) => {
+      if (gone || error) return
+      const n = k => (rows || []).filter(r => r.kind === k).length
+      setNotes({ workout: n('workout'), lifestyle: n('lifestyle') })
+    })
+    return () => { gone = true }
+  }, [clientId, selected])
+  const bumpNotes = k => r => { if (r?.row) setNotes(n => ({ ...n, [k]: n[k] + 1 })) }
+
   const logsOn = (exId, d) => (data?.logs || []).filter(l => l.exercise_id === exId && logDate(l) === d)
   const missedOn = (exId, d) => (data?.missed || []).some(m => m.exercise_id === exId && m.missed_date === d)
   const feedbackFor = (dayId, d) => (data?.feedback || []).find(f => f.day_id === dayId && f.session_date === d)
@@ -115,7 +137,7 @@ export default function CoachClientDay({ embedded = false } = {}) {
         <Link to={`/coach/messages?client=${clientId}`} className="btn" title="Message" style={{ padding: 10, display: 'flex' }}><MessageSquare size={20} /></Link>
       </header>}
 
-      {(client?.goal || client?.equipment?.length > 0) && (
+      {!embedded && (client?.goal || client?.equipment?.length > 0) && (
         <div data-client-facts style={{ fontSize: 13.5, display: 'flex', flexDirection: 'column', gap: 3, marginTop: -6 }}>
           {client.goal && <span><span className="muted">Goal: </span>{client.goal}</span>}
           {client.equipment?.length > 0 && <span><span className="muted">Equipment: </span>{client.equipment.join(', ')}</span>}
@@ -162,7 +184,7 @@ export default function CoachClientDay({ embedded = false } = {}) {
 
       {!data ? <p className="muted">Loading…</p> : !daySessions.length ? (
         <div style={{ ...card, textAlign: 'center', padding: 24 }}>
-          <strong style={{ fontSize: 17 }}>{logged.has(selected) ? 'Trained ✓ (unscheduled)' : 'Nothing Rx’d'}</strong>
+          <strong style={{ fontSize: 17 }}>{logged.has(selected) ? 'Trained ✓ (unscheduled)' : isPausedOn(data.schedule?.assignment, selected) ? 'Program paused' : 'No workout'}</strong>
           <p className="muted" style={{ fontSize: 13.5, marginTop: 4 }}>Use + Add New to give them a workout for this day.</p>
         </div>
       ) : daySessions.map((s, si) => {
@@ -172,19 +194,13 @@ export default function CoachClientDay({ embedded = false } = {}) {
         const doneAny = (exs || []).some(x => logsOn(x.id, selected).length)
         const sessionMark = doneAny ? 'done' : selected < today ? 'missed' : null
         const road = (data?.gyms || []).find(g => g.day_id === s.id && g.session_date === selected && isRoad(g.gym))?.gym
-        const nComments = (exs || []).reduce((n, x) => n + (comments[x.id] || 0), 0)
+        const nComments = (exs || []).reduce((n, x) => n + (comments[x.id] || 0), 0) + (si === 0 ? notes.workout : 0)
         const time = sessionTime(times, String(weekdayNumber(selected)), si, daySessions.length)
         return (
-          <section key={s.id} style={{ ...card, display: 'flex', flexDirection: 'column', gap: 10 }} data-session={s.day_label}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-              {s.track === 'conditioning' ? <HeartPulse size={24} color={CONDITIONING_COLOR} /> : <Dumbbell size={24} color="var(--orange-hot)" />}
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <strong style={{ fontSize: 22, display: 'flex', alignItems: 'center', gap: 8 }}>{s.day_label} <Mark status={sessionMark} size={18} /></strong>
-                <span className="muted" style={{ fontSize: 12.5 }}>{time ? `${time} · ` : ''}{road ? `✈️ Road Warrior (${road === 'room' ? 'no gym' : 'hotel gym'}) · ` : ''}{s.oneOff ? 'One-off workout' : `Week ${s.wk}${s.blockName ? ' · ' + s.blockName : ''}`}{s.movedFrom ? ` · moved from ${fmtDate(s.movedFrom, { weekday: 'short' })}` : ''}</span>
-              </div>
-              <span title="Comments" style={{ display: 'flex', alignItems: 'center', gap: 4, background: 'var(--steel)', borderRadius: 999, padding: '5px 11px', fontSize: 14 }}><MessageSquare size={15} /> {nComments}</span>
-              {s.oneOff && <button type="button" className="btn-ghost" aria-label="Delete one-off workout" onClick={() => deleteOneOff(s)} style={{ padding: 8, display: 'flex' }}><Trash2 size={16} /></button>}
-            </div>
+          <div key={s.id + selected} data-session={s.day_label}>
+          <RxCard icon={s.track === 'conditioning' ? HeartPulse : Dumbbell} color={s.track === 'conditioning' ? CONDITIONING_COLOR : 'var(--orange-hot)'} title={s.day_label}
+            comments={nComments} pill={sessionMark === 'done' ? 'Done ✓' : sessionMark === 'missed' ? 'Missed' : null} done={sessionMark === 'done'} bad={sessionMark === 'missed'}
+            sub={<>{time ? `${time} · ` : ''}{road ? `✈️ Road Warrior (${road === 'room' ? 'no gym' : 'hotel gym'}) · ` : ''}{s.oneOff ? 'One-off workout' : `Week ${s.wk}${s.blockName ? ' · ' + s.blockName : ''}`}{s.movedFrom ? ` · moved from ${fmtDate(s.movedFrom, { weekday: 'short' })}` : ''}</>}>
 
             {(e || fb?.minutes) && (
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
@@ -241,9 +257,15 @@ export default function CoachClientDay({ embedded = false } = {}) {
                 <p style={{ fontSize: 14.5, whiteSpace: 'pre-wrap', lineHeight: 1.45 }}>{s.cooldown}</p>
               </div>
             )}
-          </section>
+
+            {si === 0 && <SessionThread key={selected} me={me} clientId={clientId} recipientId={clientId} kind="workout" refDate={selected} title={s.day_label} clientName={client?.full_name} onPosted={bumpNotes('workout')} />}
+            {s.oneOff && <button type="button" className="btn-ghost" aria-label="Delete one-off workout" onClick={() => deleteOneOff(s)} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 7 }}><Trash2 size={16} /> Delete this workout</button>}
+          </RxCard>
+          </div>
         )
       })}
+
+      {data && client && <DayDue client={client} assignment={data.schedule?.assignment} day={selected} today={today} me={me} comments={notes.lifestyle} onCommented={bumpNotes('lifestyle')} />}
 
       {calOpen && <MonthCalendar selected={selected} today={today} statusFor={d => (data ? dayStatus(d, today, countsFor([d]), logged) : 'rest')}
         onPick={d => { setSelected(d); setCalOpen(false) }} onClose={() => setCalOpen(false)} />}

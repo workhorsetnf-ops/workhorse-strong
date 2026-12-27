@@ -86,6 +86,7 @@ test('helpers: Monday-first month grid, states, templates, goals', () => {
 test('calendar: sessions written out inside each day, trained green / missed red / supersets barred', async () => {
   const el = await mount('/coach/client/c1')
   expect(el.textContent).toContain('Nero DelRey')
+  await act(async () => el.querySelectorAll('[data-week-toggle]').forEach(b => b.click())); await tick()   // Update 231: finished weeks are folded
   const lastMon = el.querySelector(`[data-date="${addDays(monday, -7)}"]`)
   const lastWed = el.querySelector(`[data-date="${addDays(monday, -5)}"]`)
   if (lastMon) {   // last week can sit in the previous month's grid on the 1st-6th

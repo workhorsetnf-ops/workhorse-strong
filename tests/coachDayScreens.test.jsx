@@ -27,13 +27,15 @@ globalThis.confirm = () => true
 import DailyRx from '../src/pages/client/DailyRx'
 import ClientTraining from '../src/pages/client/ClientTraining'
 import CoachClientDay from '../src/pages/coach/CoachClientDay'
-import { WorkoutStats } from '../src/pages/coach/CoachHome'
+import { WorkoutStats } from '../src/pages/coach/WorkoutStats'
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 const tick = (ms = 25) => act(async () => { await new Promise(r => setTimeout(r, ms)) })
 const btns = el => [...el.querySelectorAll('button')]
 const btn = (el, text) => btns(el).find(b => b.textContent.trim() === text) || btns(el).find(b => b.textContent.includes(text))
 const today = localDateStr()
+// Update 230: the coach's cards open on tap
+const openCards = async el => { await act(async () => [...el.querySelectorAll('button[aria-controls][aria-expanded="false"]')].forEach(b => b.click())); await tick() }
 const wd = weekdayNumber(today)
 const typeInto = async (input, v) => act(async () => {
   const proto = input.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype
@@ -126,6 +128,8 @@ test('coach day view: marks, effort + minutes, comments, calendar, schedule', as
   auth.profile = { id: 'coach1', role: 'coach' }
   const el = await mount(<Routes><Route path="/coach/day/:clientId" element={<CoachClientDay />} /></Routes>, '/coach/day/me')
 
+  expect(el.textContent).not.toContain('WARMUP')   // closed until tapped
+  await openCards(el)
   expect(el.textContent).toContain('Izzy Quinn')
   expect(el.textContent).toContain('DAILY RX')
   const tabs = el.querySelectorAll('[role="tab"]')
@@ -143,6 +147,7 @@ test('coach day view: marks, effort + minutes, comments, calendar, schedule', as
 
   if (past) {
     await act(async () => tabs[wd - 2].click()); for (let i = 0; i < 3; i++) await tick()
+    await openCards(el)
     expect(el.querySelector('[data-ex="Bench"]').dataset.mark).toBe('missed')
     // back to today, so the calendar opens on today's month even when
     // yesterday was in last month (this failed on the 1st of every month)
@@ -201,6 +206,7 @@ test('coach adds a one-off workout with a superset; client sees it on Home; coac
 
   // delete from the coach view
   auth.profile = { id: 'coach1', role: 'coach' }
+  await openCards(el)
   await act(async () => el.querySelector('[aria-label="Delete one-off workout"]').click()); for (let i = 0; i < 4; i++) await tick()
   expect(sb.db.program_days.some(d => d.client_id === 'me')).toBe(false)
 })
