@@ -132,8 +132,12 @@ export function toCsv(rows) {
 // number up to 10 is treated as a 1-10 slider).
 const ten = v => (v == null || v === '' || !Number.isFinite(Number(v)) ? null : Number(v))
 export function checkinCard(c) {
-  const bars = []
-  const add = (label, value, max) => { if (value != null) bars.push({ label, value: Math.round(value * 10) / 10, max }) }
+  const answers = (Array.isArray(c.form_responses) ? c.form_responses : []).map(r => ({ label: String(r?.label || '').trim(), value: String(r?.value ?? '').trim(), max: Number(r?.max) || 0 })).filter(r => r.label && r.value)
+  // 1-5 ratings they tapped (Update 233) come first and replace the Daily Log
+  // average for the same thing, so nothing shows twice
+  const bars = answers.filter(r => r.max && Number.isFinite(Number(r.value))).map(r => ({ label: r.label, value: Number(r.value), max: r.max }))
+  const rated = new RegExp(`^(${['energy', 'hunger', 'stress', 'digestion', 'sleep'].filter(w => bars.some(b => b.label.toLowerCase().startsWith(w))).join('|') || '-'})`, 'i')
+  const add = (label, value, max) => { if (value != null && !rated.test(label)) bars.push({ label, value: Math.round(value * 10) / 10, max }) }
   add('Energy this week', ten(c.energy), 10)
   add('Hunger this week', ten(c.hunger), 10)
   add('Stress this week', ten(c.stress), 10)
@@ -141,14 +145,12 @@ export function checkinCard(c) {
   if (ten(c.adherence) != null) add('On-plan days', Math.round(Number(c.adherence) * 100), 100)
   if (ten(c.sleep_avg) != null) add('Sleep (avg hours)', Number(c.sleep_avg), 9)
   const qa = []
-  for (const r of Array.isArray(c.form_responses) ? c.form_responses : []) {
-    const label = String(r?.label || '').trim()
-    const value = String(r?.value ?? '').trim()
-    if (!label || !value) continue
+  for (const { label, value, max } of answers) {
+    if (max && Number.isFinite(Number(value))) continue
     if (/^\d+(\.\d+)?$/.test(value) && Number(value) <= 10 && !bars.some(b => b.label.toLowerCase() === label.toLowerCase())) bars.push({ label, value: Number(value), max: 10 })
     else qa.push({ label, value })
   }
   if (c.notes && String(c.notes).trim()) qa.push({ label: 'Notes', value: String(c.notes).trim() })
-  const facts = [c.weight ? `${c.weight} lb` : null, c.waist ? `${c.waist}" waist` : null, c.steps ? `${Math.round(c.steps).toLocaleString()} steps/day` : null].filter(Boolean)
+  const facts = [c.weight ? `${c.weight} lb` : null, c.waist ? `${c.waist}" waist` : null, c.steps ? `${Math.round(c.steps).toLocaleString()} steps/day` : null, rated.test('sleep') && ten(c.sleep_avg) != null ? `${Math.round(c.sleep_avg * 10) / 10} h sleep/night` : null].filter(Boolean)
   return { bars, qa, facts }
 }

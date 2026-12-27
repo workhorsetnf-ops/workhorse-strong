@@ -9,7 +9,7 @@ import { complianceStart, countedDays, pctSince, dueSince, daysSinceCounted, onP
 import { countedLogs } from '../../lib/foodlog'
 import { checkinCard, compliancePct, missedInARow } from '../../lib/coachRoster'
 import { loadProgramSchedule, sessionsOnDate } from '../../lib/conditioning'
-import { missedLifestyle } from '../../lib/clientOverview'
+import { agoText, missedLifestyle } from '../../lib/clientOverview'
 import { excusedOn, loadEventsBetween } from '../../lib/clientEvents'
 import Avatar from '../Avatar'
 import { useAuth } from '../../context/AuthContext'
@@ -646,7 +646,7 @@ export default function CoachHome() {
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           {shown.map(item => {
             const cl = clients.find(c => c.id === item.client_id)
-            if (item.raw) return <CheckinFeedCard key={item.id} c={item.raw} client={cl} me={inboxId} onChanged={() => load('checkins')} />
+            if (item.raw) return <CheckinFeedCard key={item.id} c={item.raw} client={cl} me={inboxId} touch={agoText(lastContactMap[item.client_id] ? daysBetween(localDateStr(new Date(lastContactMap[item.client_id])), todayStr) : null)} onChanged={() => load('checkins')} />
             return (
             <div key={item.id} className="card" style={{ padding: 0, overflow: 'hidden' }} data-feed={item.title}>
               <div style={{ padding: '18px 20px' }}>
