@@ -47,6 +47,15 @@ export default function ClientWorkspace() {
   const [client, setClient] = useState(null)
   const panel = params.get('panel') || null
   const [names, setNames] = useState(false)   // phone: the rail with its labels showing
+  // computer: the month, or one day with everything due on it (Update 230).
+  // Opens on whichever was used last; a phone always gets the day.
+  const [lastView, setLastView] = useState(() => { try { return localStorage.getItem('ws_client_view') } catch { return null } })
+  const view = (params.get('view') || lastView) === 'day' ? 'day' : 'month'
+  const setView = v => {
+    try { localStorage.setItem('ws_client_view', v) } catch { /* private mode */ }
+    setLastView(v)
+    setParams(p => { const n = new URLSearchParams(p); n.delete('view'); n.delete('date'); return n }, { replace: true })
+  }
   const setPanel = k => setParams(p => { const n = new URLSearchParams(p); if (k) n.set('panel', k); else n.delete('panel'); return n }, { replace: true })
 
   const loadClient = () => supabase.from('profiles').select('*').eq('id', clientId).maybeSingle().then(({ data }) => setClient(data || null))
@@ -102,7 +111,15 @@ export default function ClientWorkspace() {
           <Link to={`/coach/logs/${clientId}`} className="btn-ghost" title="All logs" style={{ padding: 9, display: 'flex' }}><ClipboardList size={18} /></Link>
           <Link to={`/coach/review/${clientId}`} className="btn-ghost" style={{ padding: '8px 12px', fontSize: 13.5, textDecoration: 'none' }}>Weekly review</Link>
         </header>
-        {wide ? <MonthView clientId={clientId} /> : <CoachClientDay embedded />}
+        {wide && (
+          <div role="group" aria-label="Day or month" style={{ display: 'inline-flex', background: 'var(--steel)', borderRadius: 8, padding: 3, marginBottom: 14 }}>
+            {[['day', 'Day'], ['month', 'Month']].map(([k, l]) => (
+              <button key={k} type="button" aria-pressed={view === k} onClick={() => setView(k)}
+                style={{ border: 'none', borderRadius: 6, padding: '6px 18px', fontWeight: 700, fontSize: 14, cursor: 'pointer', background: view === k ? 'var(--orange)' : 'transparent', color: view === k ? '#140A02' : 'var(--muted)' }}>{l}</button>
+            ))}
+          </div>
+        )}
+        {wide && view === 'month' ? <MonthView clientId={clientId} /> : <CoachClientDay key={clientId + (params.get('date') || '')} embedded />}
       </section>
     </div>
   )
@@ -261,7 +278,7 @@ function MonthView({ clientId }) {
               <div className="cw-dayhead">
                 {tab === 'exercise' && !ss.length && <span className="muted" style={{ fontSize: 11.5, border: '1px solid var(--line)', borderRadius: 999, padding: '0 6px' }}>{loggedDays.has(d) ? 'trained' : 'rest'}</span>}
                 {tab === 'exercise' && <button type="button" className="cw-add" onClick={() => setMenuFor(f => (f === d ? null : d))} aria-expanded={menuFor === d} aria-label={`Options for ${d}`}><Plus size={12} /> Add</button>}
-                <Link className="cw-date" to={`/coach/day/${clientId}?date=${d}`} title="Open this day">{Number(d.slice(8)) === 1 ? md(d, { month: 'short', day: '2-digit' }) : d.slice(8)}</Link>
+                <Link className="cw-date" to={`/coach/client/${clientId}?view=day&date=${d}`} title="See what’s due this day">{Number(d.slice(8)) === 1 ? md(d, { month: 'short', day: '2-digit' }) : d.slice(8)}</Link>
               </div>
               {menuFor === d && tab === 'exercise' && (
                 <div className="cw-daymenu" role="menu" aria-label={`Options for ${d}`}>

@@ -206,21 +206,26 @@ export default function DailyRx({ profile, weekly = null }) {
   )
 }
 
-// The day's targets, with what's been logged next to each one.
-function LifestyleRx({ profile, life, day, today }) {
-  const t = targetsFrom(profile, life?.plan)
-  const food = (life?.food || []).filter(r => r.logged_on === day)
-  const daily = (life?.daily || []).find(r => r.log_date === day)
-  const { done, total } = lifestyleCount(food, daily)
+// [label, logged, target] for one day. The coach's day view shows the same rows.
+export function lifestyleRows(profile, plan, food, daily) {
+  const t = targetsFrom(profile, plan)
   const { form, source } = macroForm(food)
   const body = bodyForm(daily)
   const kcal = source ? Number(form.p) * 4 + Number(form.c) * 4 + Number(form.f) * 9 : ''
   const n = v => (v === '' || v == null ? null : Number(v).toLocaleString())
-  const rows = [
+  return [
     ['Calories', n(kcal), t.kcal ? n(t.kcal) : null], ['Protein', n(form.p), t.p ? `${t.p}g` : null], ['Carbohydrates', n(form.c), t.c ? `${t.c}g` : null],
     ['Fat', n(form.f), t.f ? `${t.f}g` : null], ['Fiber', n(form.fi), t.fi ? `${t.fi}g` : null],
     ['Weight', body.weight ? `${body.weight} lb` : null, null], ['Steps', n(body.steps), profile?.steps_target ? n(profile.steps_target) : null], ['Sleep', body.sleep_hours ? `${body.sleep_hours} hrs` : null, null],
   ]
+}
+
+// The day's targets, with what's been logged next to each one.
+function LifestyleRx({ profile, life, day, today }) {
+  const food = (life?.food || []).filter(r => r.logged_on === day)
+  const daily = (life?.daily || []).find(r => r.log_date === day)
+  const { done, total } = lifestyleCount(food, daily)
+  const rows = lifestyleRows(profile, life?.plan, food, daily)
   return (
     <RxCard icon={Salad} title="Lifestyle" pill={life?.known && day <= today ? (done === total ? 'Done ✓' : `${done}/${total}`) : null} done={done === total}>
       {day <= today && <Link to={`/app/lifestyle?d=${day}`} className="btn" style={{ textAlign: 'center' }}>{done ? 'Update lifestyle' : 'Answer lifestyle'}</Link>}

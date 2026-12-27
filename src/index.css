@@ -566,3 +566,7 @@ table.data tr:hover td { background: rgba(255,255,255,0.04); }
   .msgs .msg-thread { min-width: 0; padding: 16px 14px; }
   .msgs.open .msgs-back { display: inline-flex; align-items: center; gap: 5px; padding: 8px 14px 8px 9px; font-size: 13.5px; margin-bottom: 12px; }
 }
+
+/* RxCard badges: comment count + status. Stacked on a phone so the title keeps its room (Update 230) */
+.rx-badges { flex-shrink: 0; display: flex; align-items: center; gap: 8px; }
+@media (max-width: 900px) { .rx-badges { flex-direction: column; align-items: flex-end; gap: 5px; } }
