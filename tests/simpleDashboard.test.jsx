@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// Update 225: simple Dashboard — My Tasks, a heads-up line, Activity Feed; the rest on Needs Attention
+// Update 232: one Dashboard — My Tasks, Needs Attention, Touchpoints, More, Activity Feed
 import { test, expect, vi, beforeEach } from 'vitest'
 import { createRoot } from 'react-dom/client'
 import { act } from 'react'
@@ -19,9 +19,9 @@ import CoachHome from '../src/pages/coach/CoachHome'
 import { loadDone } from '../src/lib/agenda'
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 const today = localDateStr(), ago = n => addDays(today, -n)
-const mount = async (page, path = '/coach') => {
+const mount = async (path = '/coach') => {
   const el = document.createElement('div'); document.body.appendChild(el)
-  await act(async () => { createRoot(el).render(<MemoryRouter initialEntries={[path]}><CoachHome page={page} /></MemoryRouter>) })
+  await act(async () => { createRoot(el).render(<MemoryRouter initialEntries={[path]}><CoachHome /></MemoryRouter>) })
   for (let i = 0; i < 5; i++) await act(async () => { await new Promise(r => setTimeout(r, 25)) })
   return el
 }
@@ -39,12 +39,12 @@ beforeEach(() => {
   })
 })
 
-test('dashboard is tasks, heads-up and feed; tabs switch without a reload', async () => {
+test('dashboard has everything on one page, in order; tabs switch without a reload', async () => {
   const el = await mount()
   expect(el.textContent).toContain('My Tasks'); expect(el.textContent).toContain('Front Squat')
-  expect(el.textContent).not.toContain('Touchpoints'); expect(el.textContent).not.toContain('sore elbow')
-  expect([...el.querySelectorAll('.rx-headsup a')].map(a => a.textContent.trim())).toEqual(expect.arrayContaining(['1 injury flag', 'See all']))
-  await click(btn(el, 'Lifestyle')); expect(el.textContent).toContain('No recent activity')
+  expect([...el.querySelectorAll('section[aria-label]')].map(x => x.getAttribute('aria-label')).filter(x => /Needs|Touch|More|Feed/.test(x))).toEqual(['Needs Attention', 'Touchpoints', 'More', 'Activity Feed'])
+  expect(el.textContent).toContain('sore elbow')
+  await click([...el.querySelectorAll('.rx-feed [role="tab"]')].find(b => b.textContent === 'Lifestyle')); expect(el.textContent).toContain('No recent activity')
   await click(btn(el, 'Weekly Check-Ins')); expect(el.querySelector('[data-checkin-card="Izzy Quinn"]')).toBeTruthy()
 })
 
@@ -58,8 +58,25 @@ test('tasks: folded by default, a one-time task stays done, a daily one comes ba
   expect((await loadDone(sb, sb.db.coach_tasks, today)).size).toBe(0)
 })
 
-test('everything else is on Needs Attention', async () => {
-  const el = await mount('attention', '/coach/attention?show=exercise')
-  expect(el.textContent).toContain('sore elbow'); expect(el.textContent).toContain('Touchpoints'); expect(el.textContent).not.toContain('Activity Feed')
+test('an old Needs Attention link opens with its filter on', async () => {
+  const el = await mount('/coach?show=exercise')
   expect(btn(el, 'Exercise due').getAttribute('aria-pressed')).toBe('true')
+})
+
+test('needs attention: solid tags, 5 rows then Show all, a row opens compliance; touchpoints count this week', async () => {
+  const now = new Date().toISOString()
+  sb.db.profiles.push(...[1, 2, 3, 4, 5, 6].map(n => ({ id: 'q' + n, role: 'client', full_name: 'Quiet ' + n, status: 'active', plan: '1:1', compliance_start: ago(20) })))
+  // over 1,000 old messages must not hide today's
+  sb.db.messages = [...Array.from({ length: 1100 }, (_, i) => ({ id: 'o' + i, sender_id: 'coach1', recipient_id: 'q1', created_at: ago(40) + 'T12:00:00Z' })), ...[1, 2].map(i => ({ id: 'z' + i, sender_id: 'coach1', recipient_id: 'q1', created_at: now }))]
+  const el = await mount()
+  const rows = () => [...el.querySelectorAll('[data-attention-row]')]
+  expect(rows()).toHaveLength(5)
+  await click(btn(el, 'Show all')); expect(rows().length).toBeGreaterThan(5)
+  const row = n => rows().find(r => r.dataset.attentionRow === n)
+  expect(row('Quiet 2').textContent).toContain('Consult due'); expect(row('Quiet 1').textContent).not.toContain('Consult due')
+  for (const t of ['Lifestyle due', 'Missed lifestyle 20x in a row', '<50% lifestyle compliance']) expect(row('Quiet 2').textContent).toContain(t)
+  const touch = n => el.querySelector(`[data-touch="${n}"]`)
+  expect(touch('Quiet 1').textContent).toContain('Quiet 1 (2)'); expect(touch('Quiet 1').querySelector('.rx-tick')).toBeTruthy(); expect(touch('Quiet 2').querySelector('.rx-tick')).toBe(null)
+  await click(row('Quiet 2').querySelector('.rx-att-name')); await click(document.body)
+  expect(row('Quiet 2').querySelector('[data-compliance-panel]')).toBeTruthy()
 })

@@ -633,3 +633,20 @@ table.data tr:hover td { background: rgba(255,255,255,0.04); }
   .cs-feedtabs { gap: 14px; }
   .cs-feedtabs button { font-size: 14px; }
 }
+
+/* One-page Dashboard (Update 232) */
+.rx-one { max-width: 1060px; }
+.rx-att { display: flex; flex-direction: column; gap: 14px; padding: 14px 16px; }
+.rx-att-top { display: grid; grid-template-columns: 210px minmax(0, 1fr) auto; gap: 14px; align-items: center; }
+.rx-att-name { display: flex; align-items: center; gap: 12px; min-width: 0; padding: 0; background: none; border: none; color: var(--white); font: inherit; font-size: 16px; text-align: left; cursor: pointer; }
+.rx-att-name strong { min-width: 0; overflow-wrap: anywhere; line-height: 1.2; }
+.rx-att-icons { display: flex; }
+.rx-att-group { font-size: 13px; font-weight: 700; padding: 4px 11px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
+.rx-tick { position: absolute; top: -3px; right: -5px; width: 21px; height: 21px; border-radius: 50%; background: var(--green); color: #04140A; display: grid; place-items: center; border: 2px solid var(--black); }
+.rx-feedbar { display: flex; align-items: center; justify-content: space-between; gap: 14px 24px; flex-wrap: wrap; margin-bottom: 18px; }
+@media (max-width: 760px) {
+  .rx-one .rx-panel { padding: 16px 12px; }
+  .rx-att { padding: 12px; }
+  .rx-att-top { grid-template-columns: minmax(0, 1fr) auto; gap: 10px; }
+  .rx-att-top .cs-tags { grid-column: 1 / -1; grid-row: 2; }
+}
