@@ -42,8 +42,13 @@ test('food counts, a steps-only sync does not, group clients show up', async () 
   await act(async () => { createRoot(el).render(<MemoryRouter><CoachHome /></MemoryRouter>) })
   await act(async () => { await new Promise(r => setTimeout(r, 80)) })
   const row = name => [...el.querySelectorAll('.card')].find(c => c.querySelector('strong')?.textContent === name)
+  // Update 236: "Lifestyle due" can be folded behind "+N", so open each row's tags first
+  const unfold = name => act(async () => { row(name)?.querySelector('.rx-att-more[aria-expanded="false"]')?.click() })
+  await unfold('Paul Sync')
   expect(row('Paul Sync')?.textContent).toContain('Lifestyle due')        // sync alone isn't logging
+  await unfold('Eli Food')
   expect(row('Eli Food')?.textContent || '').not.toContain('Lifestyle due') // food counts
+  await unfold('Ismael Group')
   const ism = row('Ismael Group')
   expect(ism?.textContent).toContain('Group')
   expect(ism?.textContent).toContain('Lifestyle due')

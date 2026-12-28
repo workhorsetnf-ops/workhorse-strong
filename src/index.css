@@ -703,3 +703,7 @@ table.data tr:hover td { background: rgba(255,255,255,0.04); }
   .rx-dash-side .rx-tasks { order: -1; }   /* today's calls stay first on a phone */
 }
 @media (max-width: 640px) { .rx-index { padding: 16px 12px; } }
+
+/* Update 236: the "+N" that unfolds a Needs Attention row's other tags */
+.cs-tags .rx-att-more { background: transparent; color: var(--muted); box-shadow: inset 0 0 0 1px #4A4A4A; }
+.cs-tags .rx-att-more:hover { color: #fff; }

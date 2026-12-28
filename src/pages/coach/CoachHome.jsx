@@ -44,6 +44,27 @@ export function urgencyColor(lateDays, lowCompliance) {
   if ((lateDays || 0) >= 7 || lowCompliance) return 'var(--orange)'
   return '#4A4A4A'
 }
+// Update 236: a row shows the most serious tag per area (exercise, lifestyle,
+// check-in, consult) and folds the rest behind "+N". Worst first in each area:
+// missed in a row, then under 50% compliance, then simply due.
+export function attentionTags(s, life = {}, locked = false) {
+  const late = s.checkinLateDays
+  const areas = [
+    [
+      s.missedRun >= 2 && { kind: 'exercise', tab: 'exercises', text: `Missed workouts ${s.missedRun}x in a row` },
+      s.compliancePct != null && s.compliancePct < 50 && { kind: 'exercise', tab: 'exercises', text: '<50% exercise compliance' },
+      s.exercise && { kind: 'exercise', tab: 'exercises', text: 'Exercise due' },
+    ],
+    [
+      life.missed >= 2 && { kind: 'lifestyle', tab: 'lifestyle', text: `Missed lifestyle ${life.missed}${life.missed >= 28 ? '+' : ''}x in a row` },
+      life.low && { kind: 'lifestyle', tab: 'lifestyle', text: '<50% lifestyle compliance' },
+      s.lifestyle && { kind: 'lifestyle', tab: 'lifestyle', text: 'Lifestyle due' },
+    ],
+    [s.checkin && { kind: late ? 'late' : 'checkin', tab: 'checkins', text: late ? `Check-in ${late} day${late === 1 ? '' : 's'} late${locked ? ' · 🔒 locked' : ''}` : 'Check-in due' }],
+    [s.consult && { kind: 'consult', panel: 'panel=chat', text: 'Consult due' }],
+  ].map(a => a.filter(Boolean))
+  return { top: areas.flatMap(a => a.slice(0, 1)), rest: areas.flatMap(a => a.slice(1)) }
+}
 function startOfWeek(d = new Date()) {
   const day = (d.getDay() + 6) % 7 // Monday = 0
   const monday = new Date(d); monday.setDate(d.getDate() - day); monday.setHours(0,0,0,0)
@@ -84,6 +105,7 @@ export default function CoachHome() {
   const [goalOpen, setGoalOpen] = useState(false)
   const [touches, setTouches] = useState({})         // clientId -> messages sent to them this week
   const [showAll, setShowAll] = useState(false)
+  const [allTags, setAllTags] = useState(null)       // clientId whose extra tags are showing
   const [moreOpen, setMoreOpen] = useState(false)
   const attentionRef = useRef(null)
   const [filter, setFilter] = useState(TAG[params.get('show')] ? params.get('show') : 'all')
@@ -505,6 +527,7 @@ export default function CoachHome() {
           const low = s.compliancePct !== null && s.compliancePct < 50
           const go = q => navigate(`/coach/client/${c.id}?${q}`), feedOf = t => go(`view=activity&tab=${t}`)
           const open = expandedClient === c.id
+          const { top, rest } = attentionTags(s, life, c.checkin_lock)
           return (
             <article key={c.id} className="card rx-att" data-attention-row={c.full_name} style={{ borderLeft: `3px solid ${urgencyColor(s.checkinLateDays, low)}` }}>
               <div className="rx-att-top">
@@ -514,14 +537,8 @@ export default function CoachHome() {
                 </button>
                 <div className="cs-tags">
                   {c.plan === 'group' && <span className="rx-att-group">Group</span>}
-                  {s.exercise && <StatusTag kind="exercise" onClick={() => feedOf('exercises')}>Exercise due</StatusTag>}
-                  {s.lifestyle && <StatusTag kind="lifestyle" onClick={() => feedOf('lifestyle')}>Lifestyle due</StatusTag>}
-                  {s.checkin && <StatusTag kind={s.checkinLateDays ? 'late' : 'checkin'} onClick={() => feedOf('checkins')}>{s.checkinLateDays ? `Check-in ${s.checkinLateDays} day${s.checkinLateDays === 1 ? '' : 's'} late${c.checkin_lock ? ' · 🔒 locked' : ''}` : 'Check-in due'}</StatusTag>}
-                  {s.consult && <StatusTag kind="consult" onClick={() => go('panel=chat')}>Consult due</StatusTag>}
-                  {s.missedRun >= 2 && <StatusTag kind="exercise" onClick={() => feedOf('exercises')}>Missed workouts {s.missedRun}x in a row</StatusTag>}
-                  {life.missed >= 2 && <StatusTag kind="lifestyle" onClick={() => feedOf('lifestyle')}>Missed lifestyle {life.missed}{life.missed >= 28 ? '+' : ''}x in a row</StatusTag>}
-                  {life.low && <StatusTag kind="lifestyle" onClick={() => feedOf('lifestyle')}>{'<50% lifestyle compliance'}</StatusTag>}
-                  {low && <StatusTag kind="exercise" onClick={() => feedOf('exercises')}>{'<50% exercise compliance'}</StatusTag>}
+                  {(allTags === c.id ? [...top, ...rest] : top).map(t => <StatusTag key={t.text} kind={t.kind} onClick={() => t.panel ? go(t.panel) : feedOf(t.tab)}>{t.text}</StatusTag>)}
+                  {rest.length > 0 && <button type="button" className="rx-att-more" aria-expanded={allTags === c.id} aria-label={allTags === c.id ? `Show fewer tags for ${c.full_name}` : `Show ${rest.length} more tag${rest.length === 1 ? '' : 's'} for ${c.full_name}`} onClick={() => setAllTags(v => v === c.id ? null : c.id)}>{allTags === c.id ? 'Less' : `+${rest.length}`}</button>}
                 </div>
                 <div className="rx-att-icons">
                   <Link to={`/coach/messages?client=${c.id}`} className="cs-icon" aria-label={`Message ${c.full_name}`} title="Message"><MessageCircle size={20} /></Link>
