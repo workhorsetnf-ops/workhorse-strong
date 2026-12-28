@@ -1,9 +1,13 @@
 import { useEffect, useState, useMemo } from 'react'
+import { Navigate, useParams } from 'react-router-dom'
+import { ChevronDown, Pencil, Plus, Search, Video } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
 import ViewOnlyBanner from '../../components/ViewOnlyBanner'
 import { supabase } from '../../lib/supabase'
 import FoodLibrary from './FoodLibrary'
 import RoutineLibrary from './RoutineLibrary'
+import MetricTests from '../MetricTests'
+import RowMenu from '../../components/RowMenu'
 import SwapEditor from './SwapEditor'
 import AutoSwaps from './AutoSwaps'
 import { callApi } from '../../lib/push'
@@ -19,9 +23,26 @@ const EMPTY_COND = { name: '', format: '', instructions: '', video_url: '' }
 const EMPTY_LIFE = { name: '', category: '', instructions: '', video_url: '', tracking_type: 'yesno', reminder_time: '' }
 const TRACK_LABEL = { count: 'Count', time: 'Time', yesno: 'Yes / No', scale: 'Quality 1–10' }
 
+// Update 235: each library is its own page in the Index menu, like CoachRx
+const PAGES = {
+  exercises: ['Exercises', 'Use the exercise index to add demo videos for your clients.', 'Add exercise'],
+  warmups: ['Warm-ups', 'Saved warm-ups you can load into any workout.', 'Add warm-up'],
+  cooldowns: ['Cool-downs', 'Saved cool-downs you can load into any workout.', 'Add cool-down'],
+  conditioning: ['Conditioning', 'Conditioning sessions ready to drop into a program.', 'Add conditioning'],
+  metrics: ['Metric groups', 'The tests every client can log, grouped. Results live on each client’s page.'],
+  lifestyle: ['Lifestyle Rx', 'Habits and daily targets you can prescribe.', 'Add lifestyle Rx'],
+  foods: ['Foods', 'Foods you and your clients can pick when logging or building meal plans.'],
+}
+
 export default function CoachLibrary() {
+  const { tab = 'exercises' } = useParams()
+  return PAGES[tab] ? <LibraryPage key={tab} tab={tab} /> : <Navigate to="/coach/library" replace />
+}
+
+function LibraryPage({ tab }) {
   const { programsLocked: locked } = useAuth()   // assistants: view only, except Foods (Update 179)
-  const [tab, setTab] = useState('exercises')
+  const [adding, setAdding] = useState(false)   // the add/edit form is open
+  const [desc, setDesc] = useState(false)       // Exercise name sorted Z to A
   const [items, setItems] = useState([])
   const [uploadingIcon, setUploadingIcon] = useState(false)
   const [pushingId, setPushingId] = useState(null)
@@ -76,7 +97,7 @@ export default function CoachLibrary() {
       const { data: made } = await supabase.from('exercise_library').insert(row).select('id').maybeSingle()
       if (made?.id) fillSwapsFor([made.id])
     }
-    setForm(EMPTY_EX); setEditingId(null); load()
+    setForm(EMPTY_EX); setEditingId(null); setAdding(false); load()
   }
   // New exercise: Claude picks its swaps in the background (Update 187).
   function fillSwapsFor(ids) {
@@ -190,7 +211,8 @@ export default function CoachLibrary() {
 
   function editEx(i) {
     setEditingId(i.id)
-    setForm({ name: i.name, category: i.category, metric: i.metric, video_url: i.video_url, notes: i.notes, icon_url: i.icon_url || '' })
+    setAdding(true)
+    setForm({ name: i.name, category: i.category || '', metric: i.metric || 'reps', video_url: i.video_url || '', notes: i.notes || '', icon_url: i.icon_url || '' })
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
@@ -200,7 +222,7 @@ export default function CoachLibrary() {
     const row = { name: condForm.name.trim(), format: condForm.format.trim(), instructions: condForm.instructions.trim(), video_url: condForm.video_url.trim() }
     if (editingId) await supabase.from('conditioning_library').update(row).eq('id', editingId)
     else await supabase.from('conditioning_library').insert(row)
-    setCondForm(EMPTY_COND); setEditingId(null); load()
+    setCondForm(EMPTY_COND); setEditingId(null); setAdding(false); load()
   }
   async function removeCond(id) {
     if (!confirm('Remove from conditioning library?')) return
@@ -210,7 +232,8 @@ export default function CoachLibrary() {
   }
   function editCond(i) {
     setEditingId(i.id)
-    setCondForm({ name: i.name, format: i.format, instructions: i.instructions, video_url: i.video_url })
+    setAdding(true)
+    setCondForm({ name: i.name, format: i.format || '', instructions: i.instructions || '', video_url: i.video_url || '' })
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
@@ -220,7 +243,7 @@ export default function CoachLibrary() {
     const row = { name: lifeForm.name.trim(), category: lifeForm.category.trim(), instructions: lifeForm.instructions.trim(), video_url: lifeForm.video_url.trim(), tracking_type: lifeForm.tracking_type, reminder_time: lifeForm.reminder_time.trim() }
     if (editingId) await supabase.from('lifestyle_library').update(row).eq('id', editingId)
     else await supabase.from('lifestyle_library').insert(row)
-    setLifeForm(EMPTY_LIFE); setEditingId(null); load()
+    setLifeForm(EMPTY_LIFE); setEditingId(null); setAdding(false); load()
   }
   async function removeLife(id) {
     if (!confirm('Remove from lifestyle library?')) return
@@ -230,30 +253,32 @@ export default function CoachLibrary() {
   }
   function editLife(i) {
     setEditingId(i.id)
-    setLifeForm({ name: i.name, category: i.category, instructions: i.instructions, video_url: i.video_url, tracking_type: i.tracking_type || 'yesno', reminder_time: i.reminder_time || '' })
+    setAdding(true)
+    setLifeForm({ name: i.name, category: i.category || '', instructions: i.instructions || '', video_url: i.video_url || '', tracking_type: i.tracking_type || 'yesno', reminder_time: i.reminder_time || '' })
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
   const filteredLife = life.filter(i => (i.name + ' ' + i.category + ' ' + i.instructions).toLowerCase().includes(q.toLowerCase()))
   const filteredEx = items.filter(i => (i.name + ' ' + i.category).toLowerCase().includes(q.toLowerCase()))
+    .sort((a, b) => String(a.name).localeCompare(String(b.name), undefined, { numeric: true }) * (desc ? -1 : 1))
   const filteredCond = cond.filter(i => (i.name + ' ' + i.format + ' ' + i.instructions).toLowerCase().includes(q.toLowerCase()))
   const categories = [...new Set(items.map(i => i.category).filter(Boolean))].sort()
   const metricLabel = { reps: 'Reps', time: 'Time', distance: 'Distance' }
 
-  return (
-    <div>
-      <div className="eyebrow">Training</div>
-      <h1 style={{ fontSize: 28, margin: '6px 0 16px' }}>Library</h1>
+  const [title, sub, addLabel] = PAGES[tab]
+  const readOnly = locked && !['foods', 'metrics'].includes(tab)
+  const top = () => window.scrollTo({ top: 0, behavior: 'smooth' })
+  const swapsOf = i => alts.filter(a => a.library_id === i.id).length
+  const noVideo = items.filter(i => !i.video_url)
 
-      <div style={{ display: 'flex', gap: 8, marginBottom: 18 }}>
-        <button className={tab === 'exercises' ? 'btn' : 'btn-ghost'} onClick={() => { setTab('exercises'); setEditingId(null) }}>Exercises</button>
-        <button className={tab === 'conditioning' ? 'btn' : 'btn-ghost'} onClick={() => { setTab('conditioning'); setEditingId(null) }}>Conditioning</button>
-        <button className={tab === 'lifestyle' ? 'btn' : 'btn-ghost'} onClick={() => { setTab('lifestyle'); setEditingId(null) }}>Lifestyle</button>
-        <button className={tab === 'routines' ? 'btn' : 'btn-ghost'} onClick={() => { setTab('routines'); setEditingId(null) }}>Warm-ups &amp; Cool-downs</button>
-        <button className={tab === 'foods' ? 'btn' : 'btn-ghost'} onClick={() => { setTab('foods'); setEditingId(null) }}>Foods</button>
+  return (
+    <div className="rx-panel rx-index">
+      <div className="rx-index-head">
+        <div><h1>{title}</h1><p className="muted">{sub}</p></div>
+        {addLabel && !locked && <button className="btn" onClick={() => { setEditingId(null); setForm(EMPTY_EX); setCondForm(EMPTY_COND); setLifeForm(EMPTY_LIFE); setAdding(v => !v || !!editingId) }}><Plus size={16} /> {addLabel}</button>}
       </div>
-      {locked && tab !== 'foods' && <ViewOnlyBanner what="The exercise, conditioning, lifestyle and warm-up libraries" also="The Foods tab is open to you." />}
-      <div className={locked && tab !== 'foods' ? 'view-only' : undefined}>
+      {readOnly && <ViewOnlyBanner what="The exercise, conditioning, lifestyle and warm-up libraries" also="Foods is open to you." />}
+      <div className={readOnly ? 'view-only' : undefined}>
 
       {matchPanel && tab === 'exercises' && <MatchPanel m={matchPanel} setM={setMatchPanel} library={items} apply={applyMatches} addToLib={addUnmatchedToLibrary} />}
       {pushPanel && <PushPanel p={pushPanel} setP={setPushPanel} apply={applyPush} />}
@@ -278,11 +303,12 @@ export default function CoachLibrary() {
       {tab === 'exercises' && !locked && <AutoSwaps library={items} alts={alts} onChange={load} />}
       {swapItem && tab === 'exercises' && <SwapEditor item={swapItem} library={items} alts={alts} onChange={load} onClose={() => setSwapItem(null)} />}
       {tab === 'foods' && <FoodLibrary />}
-      {tab === 'routines' && <RoutineLibrary />}
+      {(tab === 'warmups' || tab === 'cooldowns') && <RoutineLibrary kind={tab === 'warmups' ? 'warmup' : 'cooldown'} adding={adding} setAdding={setAdding} />}
+      {tab === 'metrics' && <MetricTests coach />}
 
       {tab === 'exercises' && (
         <>
-          <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 20 }}>
+          {adding && <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 20 }}>
             <span className="eyebrow" style={{ fontSize: 10 }}>{editingId ? 'Edit exercise' : 'Add exercise'}</span>
             <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
               {form.icon_url && <img src={form.icon_url} alt="" style={{ width: 44, height: 44, borderRadius: 8, objectFit: 'cover', flexShrink: 0 }} />}
@@ -306,60 +332,63 @@ export default function CoachLibrary() {
             </div>
             <div style={{ display: 'flex', gap: 8 }}>
               <button className="btn" style={{ padding: '10px 18px', fontSize: 13 }} onClick={saveEx}>{editingId ? 'Save changes' : 'Add to library'}</button>
-              {editingId && <button className="btn-ghost" onClick={() => { setEditingId(null); setForm(EMPTY_EX) }}>Cancel</button>}
+              <button className="btn-ghost" onClick={() => { setEditingId(null); setForm(EMPTY_EX); setAdding(false) }}>Cancel</button>
             </div>
+          </div>}
+
+          <div className="rx-index-bar">
+            <label className="rx-search"><Search size={18} /><input className="keep-live" aria-label="Search exercises" placeholder="Search exercises and categories…" value={q} onChange={e => setQ(e.target.value)} /></label>
+            {!locked && <RowMenu label="Library tools" className="btn-ghost rx-tools" width={290} button={<>{scanning ? 'Scanning programs…' : 'Library tools'} <ChevronDown size={15} /></>} items={[
+              noVideo.length > 0 && { label: `Find videos (${noVideo.length} missing)`, onClick: () => { setFinderNote(''); setFinder({ key: Date.now(), queue: noVideo }); top() } },
+              { label: 'Bulk icons', onClick: () => { setFinderNote(''); setIconsOpen(true); top() } },
+              { label: 'Exercises not in a program', onClick: () => { setFinderNote(''); setDupesOpen(false); setUnusedOpen(true); top() } },
+              dupeCount > 0 && { label: `Duplicates (${dupeCount})`, onClick: () => { setFinderNote(''); setDupesOpen(true); top() } },
+              { label: 'Match program exercises', onClick: scanUnmatched, disabled: scanning },
+            ]} />}
           </div>
 
-          <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 14 }}>
-            <input className="keep-live" placeholder="Search exercises…" value={q} onChange={e => setQ(e.target.value)} style={{ flex: 1 }} />
-            {items.some(i => !i.video_url) && (
-              <button className="btn" style={{ whiteSpace: 'nowrap' }} onClick={() => { setFinderNote(''); setFinder({ key: Date.now(), queue: items.filter(i => !i.video_url) }); window.scrollTo({ top: 0, behavior: 'smooth' }) }}>
-                🎬 Find videos ({items.filter(i => !i.video_url).length} missing)</button>
-            )}
-            <button className="btn-ghost" style={{ whiteSpace: 'nowrap' }} onClick={() => { setFinderNote(''); setIconsOpen(true); window.scrollTo({ top: 0, behavior: 'smooth' }) }}>
-              🖼 Bulk icons</button>
-            <button className="btn-ghost" style={{ whiteSpace: 'nowrap' }} onClick={() => { setFinderNote(''); setDupesOpen(false); setUnusedOpen(true); window.scrollTo({ top: 0, behavior: 'smooth' }) }}>
-              🗑 Not in a program</button>
-            {dupeCount > 0 && (
-              <button className="btn-ghost" style={{ whiteSpace: 'nowrap' }} onClick={() => { setFinderNote(''); setDupesOpen(true); window.scrollTo({ top: 0, behavior: 'smooth' }) }}>
-                🧹 Duplicates ({dupeCount})</button>
-            )}
-            <button className="btn-ghost" style={{ whiteSpace: 'nowrap' }} disabled={scanning} onClick={scanUnmatched}>{scanning ? 'Scanning programs…' : '⇄ Match program exercises'}</button>
-          </div>
-
-          <table className="data">
-            <thead><tr><th></th><th>Exercise</th><th>Category</th><th>Metric</th><th>Video</th><th>Note</th><th></th></tr></thead>
+          <div className="rx-table-wrap">
+          <table className="rx-table rx-striped">
+            <thead><tr>
+              <th aria-sort={desc ? 'descending' : 'ascending'}><button type="button" className="rx-sort" onClick={() => setDesc(d => !d)}>Exercise name {desc ? '▼' : '▲'}</button></th>
+              <th>Category</th><th>Tracks</th><th>Video</th><th />
+            </tr></thead>
             <tbody>
               {filteredEx.map(i => (
-                <tr key={i.id}>
-                  <td>{i.icon_url ? <img src={i.icon_url} alt="" style={{ width: 30, height: 30, borderRadius: 6, objectFit: 'cover' }} /> : null}</td>
-                  <td style={{ fontWeight: 700 }}>{i.name}</td>
-                  <td className="muted">{i.category || '—'}</td>
-                  <td className="muted">{metricLabel[i.metric]}</td>
-                  <td style={{ whiteSpace: 'nowrap' }}>
-                    {i.video_url ? <a href={i.video_url} target="_blank" rel="noreferrer">▶ Link</a> : <span className="muted">—</span>}
-                    <button className="btn-ghost" title={i.video_url ? 'Find a different video' : 'Find a video'} style={{ padding: '2px 7px', fontSize: 11, marginLeft: 6 }}
-                      onClick={() => { setFinderNote(''); setFinder({ key: Date.now(), queue: [i] }); window.scrollTo({ top: 0, behavior: 'smooth' }) }}>🔍</button>
+                <tr key={i.id} data-exercise={i.name}>
+                  <td>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                      {i.icon_url && <img src={i.icon_url} alt="" loading="lazy" style={{ width: 32, height: 32, borderRadius: 7, objectFit: 'cover', flexShrink: 0 }} />}
+                      <div><strong>{i.name}</strong>{i.notes && <div className="muted rx-clip" title={i.notes}>{i.notes}</div>}</div>
+                    </div>
                   </td>
-                  <td className="muted" style={{ maxWidth: 240 }}>{i.notes || '—'}</td>
-                  <td style={{ whiteSpace: 'nowrap' }}>
-                    {i.icon_url && <button className="btn-ghost" style={{ padding: '4px 10px', fontSize: 12, marginRight: 6 }} disabled={pushingId === `${i.id}:icon_url`} onClick={() => pushEverywhere(i, 'icon_url')}>{pushingId === `${i.id}:icon_url` ? 'Applying…' : 'Push icon'}</button>}
-                    {i.video_url && <button className="btn-ghost" style={{ padding: '4px 10px', fontSize: 12, marginRight: 6 }} disabled={pushingId === `${i.id}:video_url`} onClick={() => pushEverywhere(i, 'video_url')}>{pushingId === `${i.id}:video_url` ? 'Applying…' : 'Push video'}</button>}
-                    <button className="btn-ghost" style={{ padding: '4px 10px', fontSize: 12, marginRight: 6, borderColor: alts.some(a => a.library_id === i.id) ? 'var(--orange)' : undefined }} onClick={() => { setSwapItem(i); window.scrollTo({ top: 0, behavior: 'smooth' }) }}>⇄ Swaps{alts.filter(a => a.library_id === i.id).length ? ` (${alts.filter(a => a.library_id === i.id).length})` : ''}</button>
-                    <button className="btn-ghost" style={{ padding: '4px 10px', fontSize: 12, marginRight: 6 }} onClick={() => editEx(i)}>Edit</button>
-                    <button className="btn-ghost" style={{ padding: '4px 10px', fontSize: 12, color: 'var(--red)' }} onClick={() => removeEx(i.id)}>✕</button>
+                  <td>{i.category || <span className="muted">–</span>}</td>
+                  <td className="muted">{metricLabel[i.metric] || 'Reps'}</td>
+                  <td>{i.video_url ? <a href={i.video_url} target="_blank" rel="noreferrer" className="rx-video"><Video size={15} /> Watch</a> : <span className="muted">None</span>}</td>
+                  <td>
+                    {!locked && <div className="rx-acts">
+                      <button type="button" className="rx-edit" onClick={() => editEx(i)}><Pencil size={13} /> Edit</button>
+                      <RowMenu label={`More for ${i.name}`} items={[
+                        { label: swapsOf(i) ? `Swaps (${swapsOf(i)})` : 'Swaps', onClick: () => { setSwapItem(i); top() } },
+                        { label: i.video_url ? 'Find a different video' : 'Find a video', onClick: () => { setFinderNote(''); setFinder({ key: Date.now(), queue: [i] }); top() } },
+                        i.video_url && { label: 'Push video to programs', onClick: () => pushEverywhere(i, 'video_url'), disabled: !!pushingId },
+                        i.icon_url && { label: 'Push icon to programs', onClick: () => pushEverywhere(i, 'icon_url'), disabled: !!pushingId },
+                        { label: 'Remove from library', danger: true, onClick: () => removeEx(i.id) },
+                      ]} />
+                    </div>}
                   </td>
                 </tr>
               ))}
-              {filteredEx.length === 0 && <tr><td colSpan="6" className="muted">Nothing here yet.</td></tr>}
+              {filteredEx.length === 0 && <tr><td colSpan="5" className="muted">{items.length ? 'No matches.' : 'Nothing here yet.'}</td></tr>}
             </tbody>
           </table>
+          </div>
         </>
       )}
 
       {tab === 'lifestyle' && (
         <>
-          <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 20 }}>
+          {adding && <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 20 }}>
             <span className="eyebrow" style={{ fontSize: 10 }}>{editingId ? 'Edit lifestyle Rx' : 'Add lifestyle Rx'}</span>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
               <input placeholder="Name (e.g. Steps, Bed Time, Units of Water)" value={lifeForm.name} onChange={e => setLifeForm({ ...lifeForm, name: e.target.value })} />
@@ -378,13 +407,13 @@ export default function CoachLibrary() {
             <input placeholder="Video URL (optional)" value={lifeForm.video_url} onChange={e => setLifeForm({ ...lifeForm, video_url: e.target.value })} />
             <div style={{ display: 'flex', gap: 8 }}>
               <button className="btn" style={{ padding: '10px 18px', fontSize: 13 }} onClick={saveLife}>{editingId ? 'Save changes' : 'Add to library'}</button>
-              {editingId && <button className="btn-ghost" onClick={() => { setEditingId(null); setLifeForm(EMPTY_LIFE) }}>Cancel</button>}
+              <button className="btn-ghost" onClick={() => { setEditingId(null); setLifeForm(EMPTY_LIFE); setAdding(false) }}>Cancel</button>
             </div>
-          </div>
+          </div>}
 
           <input className="keep-live" placeholder="Search lifestyle…" value={q} onChange={e => setQ(e.target.value)} style={{ marginBottom: 14 }} />
 
-          <table className="data">
+          <div className="rx-table-wrap"><table className="rx-table rx-striped">
             <thead><tr><th>Name &amp; Type</th><th>Tracking</th><th>Reminder</th><th>Instructions</th><th>Video</th><th></th></tr></thead>
             <tbody>
               {filteredLife.map(i => (
@@ -405,13 +434,13 @@ export default function CoachLibrary() {
               ))}
               {filteredLife.length === 0 && <tr><td colSpan="5" className="muted">Nothing here yet — add habits, recovery work, sleep targets…</td></tr>}
             </tbody>
-          </table>
+          </table></div>
         </>
       )}
 
       {tab === 'conditioning' && (
         <>
-          <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 20 }}>
+          {adding && <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 20 }}>
             <span className="eyebrow" style={{ fontSize: 10 }}>{editingId ? 'Edit conditioning' : 'Add conditioning'}</span>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
               <input placeholder="Name (e.g. 2k Row Time Trial)" value={condForm.name} onChange={e => setCondForm({ ...condForm, name: e.target.value })} />
@@ -421,13 +450,13 @@ export default function CoachLibrary() {
             <input placeholder="Video URL (optional)" value={condForm.video_url} onChange={e => setCondForm({ ...condForm, video_url: e.target.value })} />
             <div style={{ display: 'flex', gap: 8 }}>
               <button className="btn" style={{ padding: '10px 18px', fontSize: 13 }} onClick={saveCond}>{editingId ? 'Save changes' : 'Add to library'}</button>
-              {editingId && <button className="btn-ghost" onClick={() => { setEditingId(null); setCondForm(EMPTY_COND) }}>Cancel</button>}
+              <button className="btn-ghost" onClick={() => { setEditingId(null); setCondForm(EMPTY_COND); setAdding(false) }}>Cancel</button>
             </div>
-          </div>
+          </div>}
 
           <input className="keep-live" placeholder="Search conditioning…" value={q} onChange={e => setQ(e.target.value)} style={{ marginBottom: 14 }} />
 
-          <table className="data">
+          <div className="rx-table-wrap"><table className="rx-table rx-striped">
             <thead><tr><th>Name</th><th>Format</th><th>Instructions</th><th>Video</th><th></th></tr></thead>
             <tbody>
               {filteredCond.map(i => (
@@ -445,7 +474,7 @@ export default function CoachLibrary() {
               ))}
               {filteredCond.length === 0 && <tr><td colSpan="5" className="muted">Nothing here yet.</td></tr>}
             </tbody>
-          </table>
+          </table></div>
         </>
       )}
       </div>

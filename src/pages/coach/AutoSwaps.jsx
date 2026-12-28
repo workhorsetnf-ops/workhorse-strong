@@ -53,7 +53,7 @@ export default function AutoSwaps({ library, alts, onChange }) {
   if (!missing && !autoCount) return null
   return (
     <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', marginBottom: 14, fontSize: 13 }}>
-      {missing > 0 && <button className="btn" onClick={() => go(false)}>⇄ Fill in swaps with Claude ({missing} exercise{missing === 1 ? '' : 's'} without)</button>}
+      {missing > 0 && <button className="btn-ghost" onClick={() => go(false)}>⇄ Fill in swaps with Claude ({missing} exercise{missing === 1 ? '' : 's'} without)</button>}
       {autoCount > 0 && <button className="btn-ghost" style={{ fontSize: 12.5 }} onClick={() => go(true)}>Redo Claude’s swaps</button>}
     </div>
   )

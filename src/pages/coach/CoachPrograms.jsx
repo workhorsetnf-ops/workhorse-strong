@@ -9,6 +9,8 @@ import { rotationForWeek, weeksForRotation, defaultRotationName, overallWeek, re
 import { CONDITIONING_COLOR, trackColor } from '../../lib/conditioning'
 import { parseProgramText, parseBlockText, blockExerciseRows, buildLibraryIndex, findInLibrary, withLibrary } from '../../lib/parse'
 import NotesBox from './NotesBox'
+import { Pencil, Plus } from 'lucide-react'
+import RowMenu from '../../components/RowMenu'
 import ProgressionCheck from './ProgressionCheck'
 import RoutineBox from './RoutineBox'
 import NextBlockBuilder from './NextBlockBuilder'
@@ -1678,15 +1680,15 @@ export default function CoachPrograms() {
 
   return (
     <div>
-      <div className="card" style={{ marginBottom: 14 }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10, flexWrap: 'wrap' }}>
+      <div className="rx-panel" style={{ marginBottom: 14 }}>
+        <div className="rx-index-head">
           <div>
-            <h1 style={{ fontSize: 24, margin: 0 }}>Programs</h1>
-            <p className="muted" style={{ fontSize: 14.5, marginTop: 4 }}>Build programs once here, then assign them to clients.</p>
+            <h1>Programs</h1>
+            <p className="muted">Build programs once here, then assign them to clients.</p>
           </div>
-          {!locked && <button className="btn" onClick={() => setAddOpen(v => !v)}>Add program</button>}
+          {!locked && <button className="btn" onClick={() => setAddOpen(v => !v)}><Plus size={16} />Add program</button>}
         </div>
-        <div style={{ display: 'flex', gap: 10, marginTop: 16, flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
           <input aria-label="Search programs" placeholder="Search" value={progSearch} onChange={e => setProgSearch(e.target.value)} style={{ flex: 1, minWidth: 200 }} />
           <button className="btn-ghost" onClick={() => setCheckOpen(v => !v)}>✓ Progression check</button>
         </div>
@@ -1730,9 +1732,12 @@ export default function CoachPrograms() {
                     <option value="" disabled>Assign to…</option>
                     {clients.map(c => <option key={c.id} value={c.id}>{c.full_name || c.id.slice(0, 8)}</option>)}
                   </select>
-                  <button className="btn-ghost" onClick={() => openProgram(p.id)}>{open === p.id ? 'Close' : locked ? 'View' : '✎ Edit'}</button>
-                  {!locked && <button className="btn-ghost" onClick={() => duplicateProgram(p)}>Duplicate</button>}
-                  {!locked && <button className="btn-ghost" style={{ color: 'var(--red)' }} onClick={() => deleteProgram(p.id)}>Delete</button>}
+                  <button className="rx-edit" onClick={() => openProgram(p.id)}>{open === p.id ? 'Close' : locked ? 'View' : <><Pencil size={13} /> Edit</>}</button>
+                  {!locked && <RowMenu label={`More for ${p.name}`} width={170} items={[
+                    { label: 'Rename', onClick: () => renameProgram(p) },
+                    { label: 'Duplicate', onClick: () => duplicateProgram(p) },
+                    { label: 'Delete', danger: true, onClick: () => deleteProgram(p.id) },
+                  ]} />}
                 </div>
               </div>
 

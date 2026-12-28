@@ -78,7 +78,7 @@ test('top bar, section menu with counts, drop-downs', async () => {
   const el = await mount(<Routes><Route path="/coach/*" element={<CoachDashboard />} /></Routes>, '/coach/checkins')
   await tick(700)
   const tabs = [...el.querySelectorAll('.coach-tabs a')]
-  expect(tabs.map(a => a.textContent.replace(/\s+/g, ''))).toEqual(['Dashboard', 'Clients', 'Index', 'Business', 'Programs', 'Coaches'])
+  expect(tabs.map(a => a.textContent.replace(/\s+/g, ''))).toEqual(['Dashboard', 'Clients', 'Index', 'Coaches', 'Business', 'Programs'])
   expect(tabs.find(a => a.textContent === 'Clients').className).toContain('active')
   expect(tabs.find(a => a.textContent === 'Clients').className).toContain('has-new')
   const menu = el.querySelector('.coach-menu')
