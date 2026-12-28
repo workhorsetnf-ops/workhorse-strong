@@ -5,6 +5,8 @@ import { useAuth } from '../../context/AuthContext'
 import ProgressTabs from './ProgressTabs'
 import Sparkline from '../../lib/Sparkline'
 import { toNum } from '../../lib/num'
+import { dropRestTicks } from '../../lib/dashboard'
+import { isRestDate, loadProgramSchedule } from '../../lib/conditioning'
 import { localDateStr, lastNDays, summarizeWeek, dayHasData, DAILY_FIELDS } from '../../lib/weeks'
 
 // Local date, not toISOString() — that's UTC and logged tonight's entry as tomorrow.
@@ -104,6 +106,7 @@ export default function ClientProgress() {
   const { profile } = useAuth()
   const [logs, setLogs] = useState([])
   const [workoutDates, setWorkoutDates] = useState(new Set())
+  const [program, setProgram] = useState({ schedule: null, moves: [] })
   const [selected, setSelected] = useState(todayStr())
   const [saveState, setSaveState] = useState('')   // '', 'saving', 'saved', 'error'
   const [range, setRange] = useState(30)
@@ -131,6 +134,13 @@ export default function ClientProgress() {
     setMeasurements(data || [])
   }
   useEffect(() => { if (profile) { load(); loadMeasurements() } }, [profile])
+  // which days their program has as rest days (Update 239)
+  useEffect(() => {
+    if (!profile) return
+    Promise.all([loadProgramSchedule(supabase, profile.id), supabase.from('session_moves').select('*').eq('client_id', profile.id)])
+      .then(([schedule, { data }]) => setProgram({ schedule, moves: data || [] })).catch(() => {})
+  }, [profile])
+  const isRest = d => isRestDate(d, program.schedule, program.moves)
 
   async function persist(date) {
     delete timers.current[date]
@@ -172,7 +182,7 @@ export default function ClientProgress() {
   const latestWaist = measurements[0]?.waist ?? null
   const byDate = useMemo(() => Object.fromEntries(logs.map(l => [l.log_date, l])), [logs])
   const week = lastNDays(7)
-  const summary = useMemo(() => summarizeWeek(week, byDate, workoutDates), [byDate, workoutDates, week.join()])
+  const summary = useMemo(() => summarizeWeek(week, Object.fromEntries(dropRestTicks(Object.values(byDate), new Set(week.filter(isRest))).map(l => [l.log_date, l])), workoutDates), [byDate, workoutDates, program, week.join()])
   const row = byDate[selected] || {}
   const val = k => (row[k] === null || row[k] === undefined ? '' : row[k])
   const autoTrained = workoutDates.has(selected)
@@ -244,11 +254,12 @@ export default function ClientProgress() {
           <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 5 }}>Trained today?</div>
           {autoTrained
             ? <div style={{ fontSize: 13.5, fontWeight: 700, color: 'var(--orange-hot)' }}>✓ Workout logged — counted automatically</div>
+            : isRest(selected) ? <div data-rest-day style={{ fontSize: 13.5, fontWeight: 700 }}>Rest day on your program. Nothing to mark.</div>
             : <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
                 <Pill active={row.trained === true} onClick={() => toggle('trained', true)}>✓ Yes</Pill>
                 <Pill active={row.trained === false} onClick={() => toggle('trained', false)}>Rest day</Pill>
               </div>}
-          {!autoTrained && <p className="muted" style={{ fontSize: 11, marginTop: 4 }}>Use this for ring work or anything you didn't log in Training.</p>}
+          {!autoTrained && !isRest(selected) && <p className="muted" style={{ fontSize: 11, marginTop: 4 }}>Use this for ring work or anything you didn't log in Training.</p>}
         </div>
 
         {RATINGS.map(([k, label, hint]) => (

@@ -231,3 +231,11 @@ test('Assign program starts it on that day', async () => {
   expect(sb.db.program_assignments).toHaveLength(1)
   expect(sb.db.program_assignments[0]).toMatchObject({ program_id: 'p2', start_date: thu, week_mode: 'auto', current_week: 1, current_block_id: 'b2' })
 })
+
+test('an empty REST card is never a red missed workout on the Exercise calendar (Update 239)', async () => {
+  sb.db.program_days.push({ id: 'dr', block_id: 'b1', program_id: 'p1', day_number: 2, day_label: 'REST', position: 9, track: 'exercise' })
+  const el = await mount('/coach/client/c1')
+  expect(el.querySelectorAll('[data-session]').length).toBeGreaterThan(0)
+  expect(el.querySelector('[data-session="REST"]')).toBe(null)
+  expect(el.querySelector(`[data-date="${addDays(monday, 1)}"]`).textContent).toContain('Rest Day')
+})

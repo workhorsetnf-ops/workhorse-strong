@@ -12,7 +12,8 @@ import { useAuth } from '../../context/AuthContext'
 import { localDateStr, lastNDays, summarizeWeek } from '../../lib/weeks'
 import { WeekTable } from './ClientProgress'
 import QuickCheckin from './QuickCheckin'
-import { checkinDueDate } from '../../lib/dashboard'
+import { checkinDueDate, dropRestTicks } from '../../lib/dashboard'
+import { isRestDate, loadProgramSchedule } from '../../lib/conditioning'
 
 export default function ClientCheckin() {
   const { profile } = useAuth()
@@ -40,12 +41,14 @@ export default function ClientCheckin() {
   }
   async function loadWeek() {
     const days = lastNDays(7)
-    const [{ data: dl }, { data: wl }] = await Promise.all([
+    const [{ data: dl }, { data: wl }, schedule, { data: mv }] = await Promise.all([
       supabase.from('daily_logs').select('*').eq('client_id', profile.id).gte('log_date', days[0]).lte('log_date', days[6]),
       supabase.from('workout_logs').select('logged_at').eq('client_id', profile.id).eq('session_track', 'exercise')
         .gte('logged_at', new Date(Date.now() - 9 * 864e5).toISOString()),
+      loadProgramSchedule(supabase, profile.id).catch(() => null),
+      supabase.from('session_moves').select('*').eq('client_id', profile.id),
     ])
-    setDailyRows(dl || [])
+    setDailyRows(dropRestTicks(dl, new Set(days.filter(d => isRestDate(d, schedule, mv || [])))))
     setWorkoutDates(new Set((wl || []).map(w => localDateStr(new Date(w.logged_at)))))
   }
   useEffect(() => {

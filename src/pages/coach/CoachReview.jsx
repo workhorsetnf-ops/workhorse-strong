@@ -3,7 +3,7 @@ import { useParams, Link, useSearchParams } from 'react-router-dom'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
 import { localDateStr, mondayOf, weekDaysFrom, logDate, summarizeWeek, resolveAssignment, dayShowsInWeek } from '../../lib/weeks'
-import { addDays, splitForWeek } from '../../lib/dashboard'
+import { addDays, splitForWeek, dropRestTicks, restDatesOf } from '../../lib/dashboard'
 import { targetsFrom } from '../../lib/mealplan'
 import { weekTable } from '../../lib/foodlog'
 import { monthStats } from '../../lib/habits'
@@ -96,7 +96,7 @@ export default function CoachReview() {
       const profile = me.data || {}
       const d = {
         days, prevDays, today, phase: profile.phase,
-        daily: daily.data || [], workoutDates: new Set((wl.data || []).map(logDate)), split,
+        daily: dropRestTicks(daily.data, restDatesOf(split)), workoutDates: new Set((wl.data || []).map(logDate)), split,
         mealLogs: meals.data || [], targets: targetsFrom(profile, plan.data),
         habits: habits.data || [], habitLogs: hlogs.data || [], supps: supps.data || [], suppLogs: slogs.data || [],
         cardioPlan: cplan.data || [], measurements: ms.data || [],

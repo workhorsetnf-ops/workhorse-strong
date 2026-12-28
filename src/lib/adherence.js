@@ -2,7 +2,7 @@
 // automatic 100-point weekly scorecard. Pure functions (no Supabase) so the
 // rules can be tested and so the coach page, client Home and the push job all
 // use exactly the same logic. All dates are local 'YYYY-MM-DD' strings.
-import { addDays, daysBetween, mondayIndex, splitForWeek, checkinDueDate } from './dashboard.js'
+import { addDays, daysBetween, mondayIndex, splitForWeek, restDatesOf, checkinDueDate } from './dashboard.js'
 import { resolveBlockWeek, dayShowsInWeek, isPausedOn, pausedWeeksBefore } from './weeks.js'
 
 // ---------------------------------------------------------------- tiers
@@ -56,6 +56,14 @@ export function lastWeeks(today, n) {
 // Returns null when there's no program to measure against.
 export function expectedSessions(prog, weekStart) {
   const a = prog?.assignment
+  const n = (weekSplit(prog, weekStart) || []).filter(r => r.sessions.length > 0 && (!a.start_date || r.date >= a.start_date) && !isPausedOn(a, r.date)).length
+  return n || null
+}
+// The dates that week the program has as a rest day (Update 239).
+export const restDatesIn = (prog, weekStart) => restDatesOf(weekSplit(prog, weekStart))
+
+function weekSplit(prog, weekStart) {
+  const a = prog?.assignment
   if (!a || !prog.blocks?.length) return null
   let block, weekInBlock
   if ((a.week_mode === 'auto' || a.week_mode === 'paused') && a.start_date) {
@@ -69,12 +77,10 @@ export function expectedSessions(prog, weekStart) {
     block = prog.blocks.find(b => b.id === a.current_block_id) || prog.blocks[0]
     weekInBlock = a.current_week || 1
   }
-  const rows = splitForWeek(weekDays(weekStart), {
+  return splitForWeek(weekDays(weekStart), {
     startDate: a.start_date, blockDays: prog.daysByBlock?.[block.id] || [], rotations: prog.rotationsByBlock?.[block.id] || [],
     weekInBlock, showsInWeek: dayShowsInWeek, dayMap: a.day_map,
   })
-  const n = rows.filter(r => r.sessions.length > 0 && (!a.start_date || r.date >= a.start_date) && !isPausedOn(a, r.date)).length
-  return n || null
 }
 
 // For clients not on a tier: was their regular check-in due in this week (at
@@ -104,7 +110,7 @@ export const bandOf = score => (score === null ? null : score >= 85 ? 'green' : 
 //   days: 7 dates, tier,
 //   daily: { date: daily_logs row }, mealDates: Set, workoutDates: Set,
 //   habitIds: [active habit ids], habitTicks: { date: Set(habit ids) },
-//   expected: scheduled sessions or null,
+//   expected: scheduled sessions or null, restDates: Set of the program's rest days,
 //   weeklyCheckin: { required: 0|1, done: 0|1 }   // used when tier is off
 // }
 export function scoreWeek(d) {
@@ -125,7 +131,7 @@ export function scoreWeek(d) {
   } else add('checkins', 'Check-ins', 20, 0, 'No check-in due this week', true)
 
   // Training (25)
-  const trained = count(x => d.workoutDates?.has(x) || daily[x]?.trained === true)
+  const trained = count(x => d.workoutDates?.has(x) || (daily[x]?.trained === true && !d.restDates?.has(x)))
   if (d.expected) add('training', 'Training', 25, trained / d.expected, `${trained} of ${d.expected} sessions logged`)
   else add('training', 'Training', 25, 0, 'No program assigned', true)
 

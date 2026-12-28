@@ -6,7 +6,7 @@
 // to_date), and every screen that lays sessions out on dates runs them through
 // withMoves() so the Train calendar and the Calendar page always agree.
 import { localDateStr, mondayOf, weekDaysFrom, weekdayNumber, resolveAssignment, dayShowsInWeek, dayWeekday, isPausedOn } from './weeks.js'
-import { logTrackOf } from './dashboard.js'
+import { logTrackOf, isRestDay } from './dashboard.js'
 
 export const CONDITIONING_COLOR = '#4A9BD1'
 export const LIFESTYLE_COLOR = '#3E8E7E'
@@ -86,6 +86,13 @@ export function scheduledSessions(ymd, schedule) {
 export function sessionsOnDate(ymd, schedule, moves = []) {
   const on = d => scheduledSessions(d, schedule)
   return withMoves(ymd, on(ymd), on, moves)
+}
+
+// A rest-day card and no workout on that date (Update 239).
+export function isRestDate(ymd, schedule, moves = []) {
+  if (!schedule) return false
+  const on = sessionsOnDate(ymd, schedule, moves)
+  return on.some(isRestDay) && !on.some(s => (s.track || 'exercise') !== 'lifestyle')
 }
 
 // Sessions on a date once moves are applied.

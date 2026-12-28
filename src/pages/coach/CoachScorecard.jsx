@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabase'
 import { localDateStr, logDate } from '../../lib/weeks'
 import { addDays } from '../../lib/dashboard'
-import { TIERS, tierLabel, lastWeeks, weekDays, weekStartOf, expectedSessions, scoreWeek, suggestTier, weeklyCheckinFor, quickDone } from '../../lib/adherence'
+import { TIERS, tierLabel, lastWeeks, weekDays, weekStartOf, restDatesIn, expectedSessions, scoreWeek, suggestTier, weeklyCheckinFor, quickDone } from '../../lib/adherence'
 import Avatar from '../Avatar'
 
 const WEEKS = 4
@@ -91,7 +91,7 @@ export default function CoachScorecard() {
           weekStart: ws,
           ...scoreWeek({
             days, tier: c.adherence_tier, daily: d.daily, mealDates: d.meal, workoutDates: d.work,
-            habitIds, habitTicks: d.ticks, expected: expectedSessions(d.prog, ws),
+            habitIds, habitTicks: d.ticks, expected: expectedSessions(d.prog, ws), restDates: restDatesIn(d.prog, ws),
             weeklyCheckin: weeklyCheckinFor({ checkinDay: c.checkin_day, frequency: c.checkin_frequency, startDate: c.start_date }, d.checkins, ws),
           }),
         }
