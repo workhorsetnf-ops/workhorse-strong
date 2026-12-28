@@ -66,6 +66,9 @@ export default function ClientEat() {
       {profile?.plan === 'group' && <SelfAdjustCard />}
 
       <MacroBoxes macros={macros} onError={setState} />
+      {macros.ready && macros.items > 0 && (
+        <Link to={day === today ? '/app/nutrition/log' : `/app/nutrition/log?day=${day}`} style={{ fontSize: 14.5, fontWeight: 700, padding: '4px 2px' }}>See or fix the foods you logged</Link>
+      )}
       {isError && <div role="alert" style={{ color: 'var(--red)', fontSize: 14.5, fontWeight: 700 }}>{state}</div>}
       <button type="button" className="btn" disabled={!macros.dirty || state === 'saving'} onClick={save} style={{ height: 56, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
         {state === 'saving' ? 'Saving…' : state === 'saved' && !macros.dirty ? <><Check size={18} /> Saved</> : 'Save totals'}

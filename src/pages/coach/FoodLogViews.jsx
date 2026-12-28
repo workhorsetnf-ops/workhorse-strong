@@ -62,7 +62,8 @@ export function WeekTotals({ table, targets, today, selected, onPick, compact })
 }
 
 // One day's food log, grouped by meal like the sheet.
-export function DayLog({ logs, onRemove }) {
+// onEdit (client only): tap a food's name to fix it; renderEdit draws the form in its place.
+export function DayLog({ logs, onRemove, onEdit, editingId, renderEdit }) {
   if (!logs.length) return <p className="muted" style={{ fontSize: 13, padding: '6px 2px' }}>Nothing logged.</p>
   const td = { padding: '7px 5px', borderTop: '1px solid var(--line)', fontSize: 12.5, textAlign: 'center' }
   const hd = { ...td, whiteSpace: 'nowrap', fontSize: 11.5 }
@@ -85,9 +86,13 @@ export function DayLog({ logs, onRemove }) {
               {onRemove && <th style={{ ...td, borderTop: '2px solid var(--orange)' }} />}
             </tr></thead>
             <tbody>
-              {items.map((l, i) => (
+              {items.map((l, i) => editingId === l.id && renderEdit ? (
+                <tr key={l.id}><td colSpan={onRemove ? 6 : 5} style={{ padding: 0 }}>{renderEdit(l)}</td></tr>
+              ) : (
                 <tr key={l.id} style={{ background: i % 2 ? 'var(--steel)' : 'var(--coal)' }}>
-                  <td style={{ ...td, textAlign: 'left', fontWeight: 700 }}>{l.meal_name}</td>
+                  <td style={{ ...td, textAlign: 'left', fontWeight: 700 }}>{onEdit && meal !== 'Daily totals'
+                    ? <button type="button" aria-label={`Edit ${l.meal_name}`} onClick={() => onEdit(l)} style={{ background: 'none', border: 'none', padding: 0, font: 'inherit', color: 'inherit', textAlign: 'left', cursor: 'pointer', textDecoration: 'underline', textDecorationColor: 'var(--muted)', textUnderlineOffset: 3 }}>{l.meal_name}</button>
+                    : l.meal_name}</td>
                   <td style={{ ...td, color: 'var(--orange-hot)', fontWeight: 800 }}>{r0(kcalOf(l))}</td>
                   <td style={td}>{l.protein_g}</td><td style={td}>{l.carbs_g}</td><td style={td}>{l.fat_g}</td>
                   {onRemove && <td style={{ ...td, width: 28 }}><button aria-label={`Remove ${l.meal_name}`} onClick={() => onRemove(l.id)} style={{ background: 'none', border: 'none', color: 'var(--muted)', cursor: 'pointer', fontSize: 13 }}>✕</button></td>}

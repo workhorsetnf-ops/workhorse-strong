@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { supabase } from '../../lib/supabase'
 import { useAuth } from '../../context/AuthContext'
 import { NutritionGuideCard } from './ClientNutritionGuide'
@@ -12,6 +12,7 @@ import DailyTotalsCard from './DailyTotalsCard'
 import { itemMacros, sumMacros, targetsFrom } from '../../lib/mealplan'
 import { WeekTotals, DayLog } from '../coach/FoodLogViews'
 import PhotoFoodLog from './PhotoFoodLog'
+import FoodEditor from './FoodEditor'
 import FoodHistoryCard, { SaveTodayMeals } from './FoodHistoryCard'
 
 const slotForNow = () => { const h = new Date().getHours(); return h < 10 ? 'Breakfast' : h < 14 ? 'Lunch' : h < 17 ? 'Snack' : 'Dinner' }
@@ -38,6 +39,8 @@ export default function ClientNutrition() {
   const [weekLogs, setWeekLogs] = useState([])
   const [totalsDay, setTotalsDay] = useState(null)   // a day tapped in the week grid
   const [plan, setPlan] = useState({ meals: [], items: [], plan: null, me: null })
+  const [editing, setEditing] = useState(null)       // id of the food being fixed in today's log
+  const [params] = useSearchParams()                 // ?day= opens Past days on that date (from the Eat tab)
   const [historyKey, setHistoryKey] = useState(0)   // bump to refresh Recent / Saved after logging elsewhere
 
   async function load() {
@@ -285,7 +288,7 @@ export default function ClientNutrition() {
         </select>
       </div>
 
-      <FoodHistoryCard profile={profile} today={today} slot={slot} onLogged={load} refreshKey={historyKey} />
+      <FoodHistoryCard profile={profile} today={today} slot={slot} onLogged={load} refreshKey={historyKey} openDay={params.get('day')} />
 
       <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
         <div className="eyebrow">Search foods</div>
@@ -393,7 +396,9 @@ export default function ClientNutrition() {
 
       <div>
         <div style={{ borderBottom: '3px solid var(--orange)', paddingBottom: 4, marginBottom: 8, color: 'var(--orange-hot)', fontWeight: 900, fontSize: 13, letterSpacing: '.08em' }}>TODAY'S FOOD LOG</div>
-        <DayLog logs={meals} onRemove={removeMeal} />
+        <DayLog logs={meals} onRemove={removeMeal} onEdit={l => setEditing(l.id)} editingId={editing}
+          renderEdit={l => <FoodEditor clientId={profile.id} date={l.logged_on} row={l} onDone={() => { setEditing(null); load() }} onCancel={() => setEditing(null)} />} />
+        {meals.some(l => !isDailyTotals(l)) && <p className="muted" style={{ fontSize: 11, marginTop: 6 }}>Tap a food to change it. For an earlier day, use Past days above.</p>}
         <SaveTodayMeals profile={profile} meals={meals} onSaved={() => setHistoryKey(k => k + 1)} />
       </div>
 
