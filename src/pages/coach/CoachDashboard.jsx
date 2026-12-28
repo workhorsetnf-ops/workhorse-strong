@@ -40,9 +40,9 @@ import CoachMessages from './CoachMessages'
 import CoachCalls from './CoachCalls'
 import CoachIntakeForms from './CoachIntakeForms'
 import CoachProblems from './CoachProblems'
-import { Bug, UserCog, Bot, CalendarClock, Flag } from 'lucide-react'
+import { Bug, UserCog, Bot, CalendarClock, Flag, Dumbbell, Flame, Snowflake, Timer, ChartNoAxesCombined, Leaf, Apple } from 'lucide-react'
 
-const ICONS = { CalendarClock, Flag, LayoutDashboard, Users, Bell, Video, Trophy, FileText, BookOpen, Map, Users2, ClipboardList, Library, ListChecks, CalendarCheck, MessageCircle, Quote, Target, Webcam, FileCheck2, ClipboardSignature, Copy, Gauge, UsersRound, MessageSquareText, UserCog, Bot }
+const ICONS = { Dumbbell, Flame, Snowflake, Timer, ChartNoAxesCombined, Leaf, Apple, CalendarClock, Flag, LayoutDashboard, Users, Bell, Video, Trophy, FileText, BookOpen, Map, Users2, ClipboardList, Library, ListChecks, CalendarCheck, MessageCircle, Quote, Target, Webcam, FileCheck2, ClipboardSignature, Copy, Gauge, UsersRound, MessageSquareText, UserCog, Bot }
 import CoachTeam from './CoachTeam'
 import TextBlast from './TextBlast'
 import AutoMessages from './AutoMessages'
@@ -111,8 +111,7 @@ export default function CoachDashboard() {
               return (
                 <NavLink key={i.to} to={i.to} end={i.end || i.to === '/coach/clients'} className={({ isActive }) => [isActive ? 'active' : '', n > 0 ? 'has-new' : ''].join(' ').trim()}>
                   <Icon size={17} strokeWidth={2} /><span>{i.label}</span>
-                  {i.to === '/coach/programs' && programsLocked && <ViewOnly />}
-                  {i.to === '/coach/library' && programsLocked && <ViewOnly />}
+                  {i.locks && programsLocked && <ViewOnly />}
                   {n > 0 && <b className="nav-count">{n > 99 ? '99+' : n}</b>}
                 </NavLink>
               )
@@ -127,7 +126,7 @@ export default function CoachDashboard() {
           <Route path="group" element={<CoachGroup />} />
           <Route path="programs" element={<CoachPrograms />} />
           <Route path="templates" element={<CoachTemplates />} />
-          <Route path="library" element={<CoachLibrary />} />
+          <Route path="library/:tab?" element={<CoachLibrary />} />
           <Route path="forms" element={<CoachForms />} />
           <Route path="intake-forms" element={<CoachIntakeForms />} />
           <Route path="alerts" element={<CoachAlerts />} />

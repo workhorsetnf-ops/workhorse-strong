@@ -1,6 +1,7 @@
 // Metric tests (Update 200): CoachRx-style test groups with each client's
 // current result and history. Used in two places:
 //   coach: Metrics panel on the client workspace (can add/edit tests and groups)
+//   coach: Index -> Metric groups (Update 235), no client: just the tests themselves
 //   client: Profile -> Performance tests (logs their own results)
 import { useEffect, useState } from 'react'
 import { Plus, ChevronDown, ChevronRight, Video, Pencil, Trash2, Trophy, TrendingUp, TrendingDown } from 'lucide-react'
@@ -23,18 +24,19 @@ export default function MetricTests({ clientId, coach = false }) {
   const [openTest, setOpenTest] = useState(null)
   const [editing, setEditing] = useState(null) // test id, or 'new:<groupId>'
   const [err, setErr] = useState('')
+  const setup = coach && !clientId   // the Index page
 
   async function load() {
     const [g, t, r] = await Promise.all([
       supabase.from('metric_groups').select('*').order('position'),
       supabase.from('metric_tests').select('*').order('position'),
-      supabase.from('metric_results').select('*').eq('client_id', clientId),
+      setup ? { data: [] } : supabase.from('metric_results').select('*').eq('client_id', clientId),
     ])
     const e = g.error || t.error || r.error
     if (e) { setErr(missingTables(e) ? 'Run migration_update200_metric_tests.sql in Supabase to switch on tests.' : e.message); setGroups([]); return }
     setErr(''); setGroups(g.data || []); setTests(t.data || []); setResults(r.data || [])
   }
-  useEffect(() => { if (clientId) load() }, [clientId])
+  useEffect(() => { if (clientId || setup) load() }, [clientId])
 
   async function addGroup() {
     const name = prompt('Name for the new test group')
@@ -77,7 +79,7 @@ export default function MetricTests({ clientId, coach = false }) {
                 style={{ flex: 1, display: 'flex', alignItems: 'center', gap: 8, background: 'none', border: 'none', color: 'var(--white)', cursor: 'pointer', textAlign: 'left', padding: 0 }}>
                 {isOpen ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
                 <strong style={{ fontSize: 15 }}>{g.name}</strong>
-                <span style={{ fontSize: 12, fontWeight: 700, color }}>{tested}/{gTests.length}</span>
+                <span style={{ fontSize: 12, fontWeight: 700, color }}>{setup ? `${gTests.length} test${gTests.length === 1 ? '' : 's'}` : `${tested}/${gTests.length}`}</span>
               </button>
               {coach && <>
                 <button type="button" style={iconBtn} aria-label={`Rename ${g.name}`} onClick={() => renameGroup(g)}><Pencil size={14} /></button>
@@ -89,7 +91,7 @@ export default function MetricTests({ clientId, coach = false }) {
               <div style={{ background: 'var(--coal)' }}>
                 {editing === 'new:' + g.id && <TestEditor groupId={g.id} position={gTests.length} onDone={() => { setEditing(null); load() }} />}
                 <div style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 14px', fontSize: 11, fontWeight: 800, letterSpacing: '.06em', color: 'var(--muted)' }}>
-                  <span>NAME</span><span>CURRENT</span>
+                  <span>NAME</span><span>{setup ? 'MEASURED IN' : 'CURRENT'}</span>
                 </div>
                 {gTests.length === 0 && <p className="muted" style={{ fontSize: 13, padding: '4px 14px 12px' }}>No tests in this group yet.</p>}
                 {gTests.map(t => {
@@ -107,7 +109,7 @@ export default function MetricTests({ clientId, coach = false }) {
                           {sum.isBest && <Trophy size={13} color="var(--gold)" aria-label="Best ever" />}
                           {sum.change === 1 && <TrendingUp size={14} color="var(--green)" aria-label="Better than last time" />}
                           {sum.change === -1 && <TrendingDown size={14} color="var(--red)" aria-label="Worse than last time" />}
-                          {sum.current ? formatValue(sum.current.value, t.unit) : '–'}
+                          {setup ? (UNITS.find(([k]) => k === t.unit)?.[1] || t.unit) : sum.current ? formatValue(sum.current.value, t.unit) : '–'}
                         </span>
                       </div>
                       {isOpenT && (editing === t.id
@@ -158,13 +160,13 @@ function TestDetail({ test, results, clientId, me, coach, color, onEdit, onChang
       )}
       {test.max_lift && <p className="muted" style={{ fontSize: 12 }}>Updates the {test.max_lift} max used for % loads.</p>}
 
-      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+      {clientId && <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
         <input aria-label={`${test.name} result`} inputMode={test.unit === 'time' ? 'text' : 'decimal'} placeholder={test.unit === 'time' ? 'm:ss' : test.unit}
           value={val} onChange={e => setVal(e.target.value)} onKeyDown={e => e.key === 'Enter' && save()} style={{ flex: '1 1 90px', minWidth: 0 }} />
         <input type="date" aria-label="Test date" value={date} max={localDateStr()} onChange={e => setDate(e.target.value)} style={{ flex: '1 1 130px', minWidth: 0 }} />
         <input placeholder="Note (optional)" aria-label="Note" value={note} onChange={e => setNote(e.target.value)} style={{ flex: '2 1 140px', minWidth: 0 }} />
         <button type="button" className="btn" onClick={save} style={{ padding: '8px 14px', fontWeight: 800 }}>Log</button>
-      </div>
+      </div>}
       {msg && <p role="status" style={{ fontSize: 12.5, color: msg === 'Saved' ? 'var(--green)' : 'var(--red)' }}>{msg}</p>}
 
       {list.length > 0 && (

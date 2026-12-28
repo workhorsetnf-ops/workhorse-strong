@@ -1,6 +1,7 @@
 // Coach navigation, CoachRx-style (Update 191): a top bar of sections, each
 // with its own left-hand menu. Pure data + helpers so it can be tested.
-// `badge` names a key from loadCoachBadges(); `head` = head coach only.
+// `badge` names a key from loadCoachBadges(); `head` = head coach only;
+// `locks` = view only for assistants.
 
 export const SECTIONS = [
   { key: 'dashboard', label: 'Dashboard', to: '/coach', items: [] },
@@ -28,8 +29,14 @@ export const SECTIONS = [
   {
     key: 'index', label: 'Index', to: '/coach/library',
     items: [
-      { to: '/coach/library', label: 'Exercises', icon: 'Library' },
-      { to: '/coach/programs', label: 'Programs', icon: 'ClipboardList' },
+      { to: '/coach/library', label: 'Exercises', icon: 'Dumbbell', end: true, locks: true },
+      { to: '/coach/library/warmups', label: 'Warm-ups', icon: 'Flame', locks: true },
+      { to: '/coach/library/cooldowns', label: 'Cool-downs', icon: 'Snowflake', locks: true },
+      { to: '/coach/library/conditioning', label: 'Conditioning', icon: 'Timer', locks: true },
+      { to: '/coach/library/metrics', label: 'Metric groups', icon: 'ChartNoAxesCombined' },
+      { to: '/coach/library/lifestyle', label: 'Lifestyle Rx', icon: 'Leaf', locks: true },
+      { to: '/coach/library/foods', label: 'Foods', icon: 'Apple' },
+      { to: '/coach/programs', label: 'Programs', icon: 'ClipboardList', locks: true },
       { to: '/coach/templates', label: 'Templates & tracks', icon: 'Copy' },
       { to: '/coach/forms', label: 'Forms', icon: 'ListChecks' },
       { to: '/coach/intake-forms', label: 'Intake forms', icon: 'FileCheck2' },
@@ -38,6 +45,7 @@ export const SECTIONS = [
       { to: '/coach/roadmap', label: 'Roadmap', icon: 'Map' },
     ],
   },
+  { key: 'coaches', label: 'Coaches', to: '/coach/team', head: true, items: [{ to: '/coach/team', label: 'Team', icon: 'UserCog' }] },
   { key: 'business', label: 'Business', to: '/coach/business',
     items: [
       { to: '/coach/business', label: 'Overview', icon: 'Gauge', end: true },
@@ -46,7 +54,6 @@ export const SECTIONS = [
   },
   // CoachRx's PROGRAMS tab opens the Index with Programs picked: same menu
   { key: 'programs', label: 'Programs', to: '/coach/programs', menuOf: 'index' },
-  { key: 'coaches', label: 'Coaches', to: '/coach/team', head: true, items: [{ to: '/coach/team', label: 'Team', icon: 'UserCog' }] },
 ]
 
 const matches = (path, to, end) => (end ? path === to : path === to || path.startsWith(to + '/'))

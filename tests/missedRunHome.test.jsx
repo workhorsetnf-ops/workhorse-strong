@@ -76,5 +76,5 @@ test('opened client: exercise % and streak follow the schedule, not the calendar
   })
   const { runs, stats } = await scheduleStats([{ id: 'c1', full_name: 'On It', compliance_start: addDays(today, -30) }], assigns)
   expect(runs.c1).toBe(0)
-  expect(stats.c1).toEqual({ streak: trained.filter(d => d >= addDays(today, -30)).length, pct14: 100, pct30: 100 })
+  expect(stats.c1).toEqual({ streak: trained.filter(d => d >= addDays(today, -30)).length, pct7: 100, pct14: 100, pct30: 100 })
 })

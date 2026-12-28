@@ -1,6 +1,6 @@
 // Dashboard "My Tasks" (Update 225): today's booked calls and tasks in one
-// time-ordered list, split into In Progress and Completed. It folds away (and
-// remembers); folded, your next call still shows so it can't be missed.
+// time-ordered list, split into In Progress and Completed. Open on a computer,
+// folded on a phone (and it remembers); folded, your next call still shows so it can't be missed.
 // Calls get a Join button, tasks with a link get Open. Tasks can have a time
 // and a reminder; /api/push-agenda sends those and the call reminders.
 import { useEffect, useState } from 'react'
@@ -26,8 +26,12 @@ export default function TodayAgenda() {
   const [doneIds, setDoneIds] = useState(new Map())   // task id -> day ticked
   const [bookings, setBookings] = useState([])
   const [tab, setTab] = useState('open')        // open | done
-  const [open, setOpen] = useState(() => { try { return localStorage.getItem('ws-my-tasks') === '1' } catch { return false } })
-  const fold = v => { setOpen(v); try { localStorage.setItem('ws-my-tasks', v ? '1' : '0') } catch { /* not remembered */ } }
+  const [open, setOpen] = useState(() => {
+    let saved = null
+    try { saved = localStorage.getItem('ws-my-tasks-open') } catch { /* not remembered */ }
+    return saved ? saved === '1' : !!window.matchMedia?.('(min-width: 1101px)').matches
+  })
+  const fold = v => { setOpen(v); try { localStorage.setItem('ws-my-tasks-open', v ? '1' : '0') } catch { /* not remembered */ } }
   const [form, setForm] = useState(null)        // null | { ...fields, id? }
   const [now, setNow] = useState(() => new Date())
   const todayStr = localDateStr()
@@ -114,7 +118,7 @@ export default function TodayAgenda() {
           <button role="tab" aria-selected={tab === 'done'} onClick={() => { setTab('done'); fold(true) }}>Completed</button>
         </div>
         <button className="rx-fold" aria-expanded={open} aria-label={open ? 'Hide tasks' : 'Show tasks'} onClick={() => fold(!open)}><ChevronDown size={20} /></button>
-        <button className="btn rx-add" onClick={() => setForm(f => f ? null : { ...BLANK })}><Plus size={15} /> Add</button>
+        <button className="btn rx-add" onClick={() => setForm(f => f ? null : { ...BLANK })}><Plus size={15} /> Add task</button>
       </div>
 
       {form && (
