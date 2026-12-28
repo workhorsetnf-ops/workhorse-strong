@@ -67,6 +67,7 @@ export function buildClientInfo(d, today = localDateStr()) {
 
   // ---- needs attention
   const attention = []
+  let checkedIn = false   // has checked in and the next one isn't late (Update 237)
   for (const f of d.flags) attention.push({ kind: 'pain', text: ['Pain flag', f.program_exercises?.name, f.note].filter(Boolean).join(': ') })
   if (!paused) {
     if (!schedule) attention.push({ kind: 'exercise', text: 'No program assigned' })
@@ -77,6 +78,7 @@ export function buildClientInfo(d, today = localDateStr()) {
       const last = d.checkins[0]
       const due = dueSince(checkinDueDate({ checkinDay: c.checkin_day, frequency: c.checkin_frequency, lastCheckin: last ? localDateStr(new Date(last.submitted_at)) : null, today, startDate: c.start_date }), start, c.checkin_day)
       const late = due ? daysBetween(due, today) : -1
+      checkedIn = !!last && !!due && late <= 0
       if (late === 0) attention.push({ kind: 'checkin', text: 'Check-in due today' })
       if (late > 0) attention.push({ kind: 'late', text: `Check-in ${late} day${late === 1 ? '' : 's'} late` })
     }
@@ -98,7 +100,7 @@ export function buildClientInfo(d, today = localDateStr()) {
     workouts: logged.size,
     exercise: WINDOWS.map(n => (schedule ? compliancePct(counts, logged, today, n, start) : null)),
     lifestyle: WINDOWS.map(n => pctSince(lifeDays, dateRange(today, n), start)),
-    attention,
+    attention, checkedIn,
     insights: healthInsights(d, logged, today),
     program, today: labels(today) || null, trainedToday: logged.has(today), next,
     recent: [...logged].sort().reverse().slice(0, 3).map(date => ({ date, exercises: [...byDate[date]] })),

@@ -19,7 +19,11 @@ export function missedLifestyle(days, today, since, lookback = 28) {
   return n
 }
 
-// lastContact: 'YYYY-MM-DD' of the last message to them, null = never, undefined = couldn't load
+// Update 237: contact is any message, either way, or a check-in from them.
+// The later of two timestamps (either can be missing).
+export const laterOf = (a, b) => (!a ? b || null : !b ? a : new Date(b) > new Date(a) ? b : a)
+
+// lastContact: 'YYYY-MM-DD' of the last message either way or check-in, null = never, undefined = couldn't load
 export function clientOverview(info, { today, lastContact, events = [] }) {
   const { counts, logged, lifeDays, start, paused, group } = info
   // show and travel days are never a miss
@@ -34,7 +38,8 @@ export function clientOverview(info, { today, lastContact, events = [] }) {
   const goto = { pain: 'notes', exercise: 'exercises', lifestyle: 'lifestyle', checkin: 'checkins', late: 'checkins' }
   const tags = info.attention.map(a => ({ ...a, goto: goto[a.kind] }))
   if (!paused) {
-    if (!group && lastContact !== undefined && (contactDays == null || contactDays >= 5)) tags.push({ kind: 'consult', text: 'Consult due', goto: 'chat' })
+    // up to date on check-ins = in touch, however long the gap between them
+    if (!group && !info.checkedIn && lastContact !== undefined && (contactDays == null || contactDays >= 5)) tags.push({ kind: 'consult', text: 'Consult due', goto: 'chat' })
     const mw = missedInARow(due, logged, today, start), ml = missedLifestyle(lifeDays, today, start)
     if (mw >= 2) tags.push({ kind: 'exercise', text: `Missed workouts ${mw}x in a row`, goto: 'exercises' })
     if (ml >= 2) tags.push({ kind: 'lifestyle', text: `Missed lifestyle ${ml}${ml >= 28 ? '+' : ''}x in a row`, goto: 'lifestyle' })

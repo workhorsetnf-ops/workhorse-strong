@@ -8,7 +8,7 @@ import { addDays } from '../../lib/dashboard'
 
 const pct = (n, of) => (of ? Math.round((n / of) * 100) : null)
 
-// clients: 1:1 · everyone: 1:1 + group · stats: scheduleStats() · lastContact: id -> newest message to them
+// clients: 1:1 · everyone: 1:1 + group · stats: scheduleStats() · lastContact: id -> newest message either way or check-in
 // consults: null while loading, else [{ client_id, starts_at }] already past and not cancelled
 export function statCards({ clients, everyone, stats, lastContact, consults, days, today, now = Date.now() }) {
   const vals = everyone.map(c => stats?.[c.id]?.['pct' + days]).filter(v => v != null)
@@ -16,10 +16,10 @@ export function statCards({ clients, everyone, stats, lastContact, consults, day
   const called = new Set((consults || []).filter(b => new Date(b.starts_at).getTime() >= from).map(b => b.client_id))
   const reached = clients.filter(c => lastContact[c.id] && now - new Date(lastContact[c.id]).getTime() < days * 864e5).length
   return [
-    { key: 'clients', value: everyone.length, title: 'Clients', sub: 'Total number of current clients.' },
+    { key: 'clients', value: everyone.length, split: [[clients.length, '1:1 coaching'], [everyone.length - clients.length, 'Group coaching']], title: 'Clients' },
     { key: 'compliance', pct: vals.length ? Math.round(vals.reduce((a, b) => a + b, 0) / vals.length) : null, title: 'Exercise compliance', sub: `Scheduled training done in the last ${days} days.` },
     { key: 'consults', pct: consults ? pct(clients.filter(c => called.has(c.id)).length, clients.length) : null, title: 'Consult rate', sub: `1:1 clients who had a call in the last ${days} days.` },
-    { key: 'touch', pct: pct(reached, clients.length), title: 'Touchpoints', sub: `1:1 clients messaged in the last ${days} days.` },
+    { key: 'touch', pct: pct(reached, clients.length), title: 'Touchpoints', sub: `1:1 clients with a message or check-in in the last ${days} days.` },
   ]
 }
 
@@ -47,8 +47,10 @@ export default function MyStats({ clients, groupClients, stats, lastContact }) {
       </div>
       <div className="rx-panel rx-stat">
         <div className="rx-stat-row" aria-live="polite" data-stat-card={c.key}>
-          <span className="rx-ring" style={{ '--p': c.pct === undefined ? 0 : p || 0 }}><b>{c.pct === undefined ? c.value : p == null ? '–' : p + '%'}</b></span>
+          {c.split ? c.split.map(([n, label]) => <div key={label} className="rx-split" data-plan={label}><span className="rx-ring" style={{ '--p': 0 }}><b>{n}</b></span><strong>{label}</strong></div>) : <>
+          <span className="rx-ring" style={{ '--p': p || 0 }}><b>{p == null ? '–' : p + '%'}</b></span>
           <div><strong>{c.title}</strong><p className="muted">{c.sub}</p></div>
+          </>}
         </div>
         <div className="rx-dots">
           {cards.map((x, i) => <button key={x.key} type="button" aria-label={`Show ${x.title}`} aria-pressed={i === at} onClick={() => setAt(i)} />)}

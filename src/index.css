@@ -707,3 +707,7 @@ table.data tr:hover td { background: rgba(255,255,255,0.04); }
 /* Update 236: the "+N" that unfolds a Needs Attention row's other tags */
 .cs-tags .rx-att-more { background: transparent; color: var(--muted); box-shadow: inset 0 0 0 1px #4A4A4A; }
 .cs-tags .rx-att-more:hover { color: #fff; }
+
+/* Update 237: My Stats client count, 1:1 and group side by side */
+.rx-split { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; }
+.rx-split strong { font-size: 14px; }

@@ -48,7 +48,7 @@ beforeEach(() => {
 test('My Stats: four cards, and the period changes the numbers', async () => {
   const el = await mount('/coach')
   const card = () => el.querySelector('[data-stat-card]').textContent
-  expect(card()).toContain('2Clients')
+  expect(card()).toBe('21:1 coaching0Group coaching')
   await click(el.querySelector('[aria-label="Show Consult rate"]')); expect(card()).toContain('50%')
   await choose(el.querySelector('[aria-label="Stats period"]'), '7'); expect(card()).toContain('0%')   // that call was 10 days ago
   await click(el.querySelector('[aria-label="Show Touchpoints"]')); expect(card()).toContain('50%')
@@ -58,6 +58,7 @@ test('My Stats: four cards, and the period changes the numbers', async () => {
 test('stat maths: group clients count for compliance but not for calls or messages', () => {
   const cards = statCards({ clients: [{ id: 'a' }], everyone: [{ id: 'a' }, { id: 'g' }], stats: { a: { pct7: 100 }, g: { pct7: 50 } }, lastContact: {}, consults: null, days: 7, today })
   expect(cards.map(c => c.value ?? c.pct)).toEqual([2, 75, null, 0])
+  expect(cards[0].split).toEqual([[1, '1:1 coaching'], [1, 'Group coaching']])   // Update 237: never one lump number
 })
 
 test('hide a client until tomorrow, then bring them back', async () => {
@@ -76,7 +77,7 @@ test('touchpoint goal: raising it to 2 messages un-ticks a client with 1', async
   const el = await mount('/coach')
   expect(el.querySelector('[data-touch="Izzy Quinn"] .rx-tick')).toBeTruthy()
   await click(el.querySelector('[aria-label="Touchpoint goal"]'))
-  await choose(el.querySelector('[aria-label="Messages per week"]'), '2')
+  await choose(el.querySelector('[aria-label="Contacts per week"]'), '2')
   expect(el.querySelector('[data-touch="Izzy Quinn"] .rx-tick')).toBe(null)
   expect(el.textContent).toContain('0 of 2 clients contacted at least 2 times')
 })

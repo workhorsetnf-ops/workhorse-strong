@@ -116,7 +116,7 @@ export default function CheckinFeedCard({ c, client, me, onChanged, touch = null
 
         </div>
 
-        {touch && <div style={{ fontSize: 13.5, marginTop: 8 }}><b>Last touchpoint:</b> {touch}</div>}
+        {touch && <div style={{ fontSize: 13.5, marginTop: 8 }}><b>Last message to them:</b> {touch}</div>}
         <div style={{ marginTop: 14, borderTop: '1px solid var(--line)', paddingTop: 14, display: 'flex', flexDirection: 'column', gap: 16 }}>
           {(card.facts.length > 0 || photos > 0) && (
             <div className="muted" style={{ fontSize: 13.5, display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>

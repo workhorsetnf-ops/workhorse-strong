@@ -41,12 +41,13 @@ export default function ClientsTable({ clients, onEdit, addPanel, onTagsChanged,
     let gone = false
     const since = addDays(today, -60)
     ;(async () => {
-      const [logs, meals, checkins, bookings, msgs, moves, schedules] = await Promise.all([
+      const [logs, meals, checkins, bookings, msgs, inbox, moves, schedules] = await Promise.all([
         fetchAll(() => supabase.from('workout_logs').select('client_id, logged_date, logged_at, session_track').in('client_id', ids).gte('logged_at', since + 'T00:00:00').order('logged_at').order('id')),
         fetchAll(() => supabase.from('meal_logs').select('client_id, logged_on, meal').in('client_id', ids).gte('logged_on', addDays(today, -30)).order('logged_on').order('id')),
         fetchAll(() => supabase.from('checkins').select('client_id, submitted_at').in('client_id', ids).order('submitted_at', { ascending: false }).order('id')),
         supabase.from('bookings').select('client_id, starts_at, status').in('client_id', ids).gte('starts_at', addDays(today, -365) + 'T00:00:00'),
         supabase.from('messages').select('recipient_id, created_at').in('recipient_id', ids).gte('created_at', mondayOf(today) + 'T00:00:00'),
+        supabase.from('messages').select('sender_id, created_at').in('sender_id', ids).gte('created_at', mondayOf(today) + 'T00:00:00'),
         supabase.from('session_moves').select('*').in('client_id', ids),
         Promise.all(ids.map(id => loadProgramSchedule(supabase, id).catch(() => null))),
       ])
@@ -78,7 +79,8 @@ export default function ClientsTable({ clients, onEdit, addPanel, onTagsChanged,
         }
       })
       setStats(out)
-      setContacted(new Set((msgs.data || []).map(m => m.recipient_id)))
+      // a message either way or a check-in (Update 237)
+      setContacted(new Set([...(msgs.data || []).map(m => m.recipient_id), ...(inbox.data || []).map(m => m.sender_id), ...(checkins.data || []).filter(k => localDateStr(new Date(k.submitted_at)) >= mondayOf(today)).map(k => k.client_id)]))
       setConsulted(new Set((bookings.data || []).filter(b => b.status !== 'cancelled' && b.starts_at >= addDays(today, -30) + 'T00:00:00' && new Date(b.starts_at) <= new Date()).map(b => b.client_id)))
     })()
     return () => { gone = true }
@@ -121,7 +123,7 @@ export default function ClientsTable({ clients, onEdit, addPanel, onTagsChanged,
   return (
     <div>
       <div className="rx-stats">
-        <div><div className="num" data-stat="total">{header.total}</div><div className="lbl">Total clients</div></div>
+        <div><div className="num" data-stat="total">{header.total}</div><div className="lbl">1:1 clients</div></div>
         <div>
           <div className="num" data-stat="compliance">{fmtPct(header.compliance)}</div><div className="lbl">Compliance</div>
           <select aria-label="Compliance window" value={win} onChange={e => setWin(Number(e.target.value))} style={{ width: 'auto', marginTop: 8, fontSize: 13, padding: '5px 10px' }}>
@@ -129,7 +131,7 @@ export default function ClientsTable({ clients, onEdit, addPanel, onTagsChanged,
           </select>
         </div>
         <div><div className="num" data-stat="consult">{fmtPct(header.consult)}</div><div className="lbl">Consult rate</div><div className="muted" style={{ fontSize: 12 }}>had a call in 30 days</div></div>
-        <div><div className="num" data-stat="touch">{fmtPct(header.touch)}</div><div className="lbl">Touchpoints</div><div className="muted" style={{ fontSize: 12 }}>messaged this week</div></div>
+        <div><div className="num" data-stat="touch">{fmtPct(header.touch)}</div><div className="lbl">Touchpoints</div><div className="muted" style={{ fontSize: 12 }}>message or check-in this week</div></div>
       </div>
 
       <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', marginBottom: 16 }}>

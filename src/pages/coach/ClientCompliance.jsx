@@ -6,7 +6,7 @@ import { supabase } from '../../lib/supabase'
 import { localDateStr } from '../../lib/weeks'
 import { addDays } from '../../lib/dashboard'
 import { buildClientInfo, loadClientInfo } from '../../lib/clientInfo'
-import { clientOverview } from '../../lib/clientOverview'
+import { clientOverview, laterOf } from '../../lib/clientOverview'
 
 const TAG = {
   pain: ['var(--red)', TriangleAlert], late: ['var(--red)', CalendarCheck], checkin: ['var(--gold)', CalendarCheck],
@@ -31,10 +31,12 @@ export function useClientOverview(clientId, refresh = 0) {
     Promise.all([
       loadClientInfo(supabase, clientId, today),
       supabase.from('messages').select('created_at').eq('recipient_id', clientId).order('created_at', { ascending: false }).limit(1),
+      supabase.from('messages').select('created_at').eq('sender_id', clientId).order('created_at', { ascending: false }).limit(1),
       supabase.from('client_events').select('kind, start_date, end_date').eq('client_id', clientId).gte('end_date', addDays(today, -90)),
-    ]).then(([d, m, ev]) => {
+    ]).then(([d, m, from, ev]) => {
       if (gone) return
-      const last = m.error ? undefined : m.data?.[0] ? localDateStr(new Date(m.data[0].created_at)) : null
+      const at = laterOf(laterOf(m.data?.[0]?.created_at, from.data?.[0]?.created_at), d.checkins[0]?.submitted_at)   // either way, or a check-in (Update 237)
+      const last = m.error || from.error ? undefined : at ? localDateStr(new Date(at)) : null
       setO(clientOverview(buildClientInfo(d, today), { today, lastContact: last, events: ev.data || [] }))
     }).catch(() => { if (!gone) setErr(true) })
     return () => { gone = true }

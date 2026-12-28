@@ -36,7 +36,7 @@ beforeEach(() => {
     workout_logs: [1, 2].map(n => ({ id: 'w' + n, client_id: 'c1', exercise_id: 'x1', exercise_name: 'Hack Squat', set_number: n, weight: 225, reps: 6 - n, logged_date: D(-10), logged_at: noon(D(-10)) })),
     session_feedback: [{ client_id: 'c1', day_label: 'Full Body', session_date: D(-10), effort: 4, minutes: 50 }],
     daily_logs: [{ client_id: 'c1', log_date: D(-10), weight: 191 }], meal_logs: [], habit_logs: [], client_events: [], session_comments: [],
-    checkins: [{ id: 'k', client_id: 'c1', submitted_at: noon(D(-7)), energy: 8, form_responses: [{ label: 'Wins this week?', value: 'Hit every session' }] }],
+    checkins: [{ id: 'k', client_id: 'c1', submitted_at: noon(D(-9)), energy: 8, form_responses: [{ label: 'Wins this week?', value: 'Hit every session' }] }],
   })
 })
 async function mount(path = '/coach/client/c1') {
