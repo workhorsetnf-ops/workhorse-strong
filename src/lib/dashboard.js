@@ -187,12 +187,20 @@ export const isRestDay = d => /^\s*(rest\b(?![\s-]*pause)|off\s*(day)?\s*$)/i.te
 // card aren't a workout, so they never count as a completed session (Update 238).
 export const logTrackOf = d => (isRestDay(d) ? 'lifestyle' : d?.track || 'exercise')
 
+// "Trained today? Yes" on the Daily Log doesn't make a scheduled rest day a
+// session (Update 239). Only logged sets do. restDates: Set of 'YYYY-MM-DD'.
+export const dropRestTicks = (daily, restDates) =>
+  (daily || []).map(r => (r?.trained === true && restDates.has(r.log_date) ? { ...r, trained: null } : r))
+export const restDatesOf = split => new Set((split || []).filter(x => x.restCard).map(x => x.date))
+
 export function splitForWeek(weekDays, { startDate, blockDays, rotations = [], weekInBlock = 1, showsInWeek, dayMap = null }) {
   return weekDays.map(date => {
     const dn = dayNumberOn(date, startDate)
-    const sessions = (blockDays || [])
-      .filter(d => (d.track || 'exercise') === 'exercise' && !isRestDay(d) && dayWeekday(d.day_number, dayMap) === dn && (!showsInWeek || showsInWeek(d, rotations, weekInBlock)))
+    const onDay = (blockDays || [])
+      .filter(d => dayWeekday(d.day_number, dayMap) === dn && (!showsInWeek || showsInWeek(d, rotations, weekInBlock)))
+    const sessions = onDay
+      .filter(d => (d.track || 'exercise') === 'exercise' && !isRestDay(d))
       .sort((a, b) => (a.position ?? 0) - (b.position ?? 0))
-    return { date, dayNumber: dn, sessions }
+    return { date, dayNumber: dn, sessions, restCard: !sessions.length && onDay.some(isRestDay) }
   })
 }

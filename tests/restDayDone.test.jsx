@@ -23,6 +23,8 @@ vi.mock('../src/lib/push', () => ({ callApi: async () => ({}), notifyEvent: () =
 
 import ClientTraining from '../src/pages/client/ClientTraining'
 import DailyRx from '../src/pages/client/DailyRx'
+import ClientProgress from '../src/pages/client/ClientProgress'
+import { scoreWeek, expectedSessions, restDatesIn, weekDays } from '../src/lib/adherence'
 import { WeekNumbers } from '../src/pages/coach/CoachCheckins'
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 
@@ -107,4 +109,31 @@ test('client Home: a rest day, no ✓ trained, with the card still one tap away'
   await act(async () => [...el.querySelectorAll('button[aria-expanded]')].find(b => b.textContent.includes('Rest Day')).click()); await tick()
   expect(el.textContent).toContain('It’s a rest day!')
   expect(btn(el, 'Open Rest day')).toBeTruthy()
+})
+
+// ---------- Update 239: "Trained today? Yes" on an empty rest card ----------
+const ticked = [{ client_id: 'me', log_date: WED, trained: true }]
+test('ticking Trained on a rest day does not add a session to the check-in', async () => {
+  sb = world([log('lift', MON, 'exercise'), log('lift', TUE, 'exercise')]); sb.db.daily_logs = ticked
+  const c = { id: 'k1', client_id: 'me', period_start: MON, period_end: '2026-12-06', submitted_at: '2026-12-06T18:00:00Z' }
+  const el = await mount(<WeekNumbers c={c} profile={{ id: 'me' }} />)
+  const box = [...el.querySelectorAll('div')].find(d => d.firstElementChild?.textContent === 'Workouts')
+  expect(box.children[1].textContent.replace(/\s/g, '')).toBe('2/2')
+})
+test('scorecard: the tick is ignored on a rest day, still counts on any other day', () => {
+  const prog = { assignment: { week_mode: 'auto', start_date: MON }, blocks: [block], daysByBlock: { b1: days }, rotationsByBlock: {} }
+  const score = (date, rest = restDatesIn(prog, MON)) => scoreWeek({ days: weekDays(MON), daily: { [date]: { trained: true } }, workoutDates: new Set([MON]), expected: expectedSessions(prog, MON), restDates: rest })
+    .parts.find(p => p.key === 'training').detail
+  expect([...restDatesIn(prog, MON)]).toEqual([WED])
+  expect(score(WED)).toBe('1 of 2 sessions logged')
+  expect(score('2026-12-03')).toBe('2 of 2 sessions logged')   // ring work on an open day
+})
+test('Daily Log: a rest day has nothing to mark, a training day still asks', async () => {
+  sb = world([]); sb.db.daily_logs = [...ticked]
+  let el = await mount(<ClientProgress />)
+  expect(el.querySelector('[data-rest-day]')).toBeTruthy()
+  expect(btn(el, '✓ Yes') && [...el.querySelectorAll('button')].filter(b => b.textContent === '✓ Yes')).toHaveLength(1)   // nutrition only
+  vi.setSystemTime(new Date(TUE + 'T12:00:00')); document.body.innerHTML = ''
+  el = await mount(<ClientProgress />)
+  expect(el.querySelector('[data-rest-day]')).toBe(null)
 })

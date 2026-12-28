@@ -9,7 +9,7 @@
 // there's nothing to score (started after last week, compliance start after
 // it, or nothing applied to them that week).
 import { addDays } from './dashboard.js'
-import { lastWeeks, weekDays, expectedSessions, scoreWeek, weeklyCheckinFor } from './adherence.js'
+import { lastWeeks, weekDays, restDatesIn, expectedSessions, scoreWeek, weeklyCheckinFor } from './adherence.js'
 import { localDateStr, logDate } from './weeks.js'
 import { fetchAll } from './fetchAll.js'
 
@@ -59,7 +59,7 @@ export async function loadLastWeekScores(sb, clients, today = localDateStr()) {
     const habitIds = d.habits.filter(h => String(h.created_at).slice(0, 10) <= ws).map(h => h.id)
     out[c.id] = scoreWeek({
       days, tier: c.adherence_tier, daily: d.daily, mealDates: d.meal, workoutDates: d.work,
-      habitIds, habitTicks: d.ticks, expected: expectedSessions(d.prog, ws),
+      habitIds, habitTicks: d.ticks, expected: expectedSessions(d.prog, ws), restDates: restDatesIn(d.prog, ws),
       weeklyCheckin: weeklyCheckinFor({ checkinDay: c.checkin_day, frequency: c.checkin_frequency, startDate: c.start_date }, d.checkins, ws),
     }).total
   }
