@@ -1,10 +1,12 @@
 // Food history (Update 185): re-log what you've eaten before.
 //   Recent — foods you log most, one tap to add to the slot you're logging to
-//   Past days — step back through any day, copy a whole day, one meal, or one food
+//   Past days — step back through any day, copy a whole day, one meal, or one food;
+//               tap a food to fix it, or add one that was missed (Update 234)
 //   Saved — your own named meals ("Usual breakfast"), one tap logs every food
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { supabase } from '../../lib/supabase'
 import { byMeal, kcalOf } from '../../lib/foodlog'
+import FoodEditor from './FoodEditor'
 import { shiftDate, dayLabel, recentFoods, toLogRows, savedItems, macroSum, matchFoods } from '../../lib/foodHistory'
 
 const r0 = n => Math.round(Number(n) || 0)
@@ -14,11 +16,14 @@ const tabBtn = on => ({ flex: 1, padding: '7px 0', fontSize: 12.5, fontWeight: 8
 const addBtn = { background: 'none', border: '1px solid var(--line)', borderRadius: 8, color: 'var(--orange-hot)', fontWeight: 900,
   fontSize: 16, width: 34, height: 30, cursor: 'pointer', flexShrink: 0 }
 
-export default function FoodHistoryCard({ profile, today, slot, onLogged, refreshKey = 0 }) {
-  const [tab, setTab] = useState('recent')
+export default function FoodHistoryCard({ profile, today, slot, onLogged, refreshKey = 0, openDay = null }) {
+  const linked = /^\d{4}-\d{2}-\d{2}$/.test(openDay || '') && openDay < today ? openDay : null
+  const [tab, setTab] = useState(linked ? 'days' : 'recent')
+  const [editing, setEditing] = useState(null)   // food id, or 'new'
+  const ref = useRef(null)
   const [history, setHistory] = useState(null)
   const [q, setQ] = useState('')
-  const [day, setDay] = useState(shiftDate(today, -1))
+  const [day, setDay] = useState(linked || shiftDate(today, -1))
   const [dayLogs, setDayLogs] = useState(null)
   const [saved, setSaved] = useState(null)
   const [savedMissing, setSavedMissing] = useState(false)
@@ -44,6 +49,10 @@ export default function FoodHistoryCard({ profile, today, slot, onLogged, refres
   useEffect(() => { if (profile?.id) { loadHistory(); loadSaved() } }, [profile?.id, refreshKey])
   useEffect(() => { if (profile?.id && tab === 'days') loadDay(day) }, [profile?.id, tab, day])
 
+  useEffect(() => { setEditing(null) }, [tab, day])
+  useEffect(() => { if (linked) ref.current?.scrollIntoView?.({ block: 'start' }) }, [linked])
+
+  function edited(msg) { setEditing(null); say(msg); loadDay(day); onLogged?.() }
   function say(msg) { setFlash(msg); setTimeout(() => setFlash(f => (f === msg ? '' : f)), 2500) }
   async function insert(rows, msg) {
     if (!rows.length) return
@@ -74,7 +83,7 @@ export default function FoodHistoryCard({ profile, today, slot, onLogged, refres
   const onlyTotals = dayLogs && dayLogs.length > 0 && groups.length === 0
 
   return (
-    <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+    <div ref={ref} className="card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
       <div className="eyebrow">Eat it again</div>
       <div style={{ display: 'flex', gap: 6 }}>
         <button type="button" style={tabBtn(tab === 'recent')} onClick={() => setTab('recent')}>Recent</button>
@@ -133,12 +142,15 @@ export default function FoodHistoryCard({ profile, today, slot, onLogged, refres
                         <button type="button" className="btn-ghost" style={{ padding: '5px 9px', fontSize: 11.5 }} onClick={() => saveMeal(items, meal || 'My meal')}>Save</button>
                         <button type="button" className="btn-ghost" style={{ padding: '5px 9px', fontSize: 11.5 }} onClick={() => copyLines(items, meal || 'Meal')}>Copy</button>
                       </div>
-                      {items.map(l => (
+                      {items.map(l => editing === l.id ? (
+                        <FoodEditor key={l.id} clientId={profile.id} date={day} row={l} onDone={edited} onCancel={() => setEditing(null)} />
+                      ) : (
                         <div key={l.id} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '6px 10px', borderTop: '1px solid var(--line)' }}>
-                          <div style={{ flex: 1, minWidth: 0 }}>
-                            <div style={{ fontSize: 13, fontWeight: 700 }}>{l.meal_name}</div>
+                          <button type="button" aria-label={`Edit ${l.meal_name}`} onClick={() => setEditing(l.id)}
+                            style={{ flex: 1, minWidth: 0, background: 'none', border: 'none', padding: 0, font: 'inherit', color: 'inherit', textAlign: 'left', cursor: 'pointer' }}>
+                            <div style={{ fontSize: 13, fontWeight: 700, textDecoration: 'underline', textDecorationColor: 'var(--muted)', textUnderlineOffset: 3 }}>{l.meal_name}</div>
                             <div className="muted" style={{ fontSize: 11.5 }}>{r0(kcalOf(l))} kcal · {macros(l)}</div>
-                          </div>
+                          </button>
                           <button type="button" style={addBtn} aria-label={`Add ${l.meal_name}`} onClick={() => logFood(l)}>+</button>
                         </div>
                       ))}
@@ -147,7 +159,13 @@ export default function FoodHistoryCard({ profile, today, slot, onLogged, refres
                 })}
               </>
             )}
-          <p className="muted" style={{ fontSize: 11 }}>Copy keeps each meal's slot. + adds one food to {slot}. Save keeps a meal for one-tap logging.</p>
+          {dayLogs && (editing === 'new'
+            ? <FoodEditor key={day} clientId={profile.id} date={day} slot={slot} onDone={edited} onCancel={() => setEditing(null)} />
+            : <button type="button" className="btn-ghost" style={{ fontSize: 12.5 }} onClick={() => setEditing('new')}>Add a food to {dayLabel(day, today)}</button>)}
+          {dayLogs?.some(l => l.meal === 'Daily totals') && (
+            <p className="muted" style={{ fontSize: 12 }}>This day has daily totals, and those count as the whole day. Changing foods here won't change its numbers{day >= shiftDate(today, -6) ? ' unless you clear the totals on the Eat tab' : ''}.</p>
+          )}
+          <p className="muted" style={{ fontSize: 11 }}>Tap a food to change or delete it. Copy keeps each meal's slot. + adds one food to {slot}. Save keeps a meal for one-tap logging.</p>
         </>
       )}
 
