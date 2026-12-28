@@ -185,7 +185,7 @@ export default function CoachHome() {
 
     // Lifting compliance counts lifting sessions only; conditioning has its own
     // place (Train page, logs) and the activity feed below still shows everything.
-    const liftLogs = (workoutLogs || []).filter(w => w.session_track !== 'conditioning')
+    const liftLogs = (workoutLogs || []).filter(w => (w.session_track || 'exercise') === 'exercise')
     const sessionCounts = {}
     for (const w of liftLogs) {
       const key = w.client_id
@@ -340,6 +340,7 @@ export default function CoachHome() {
     if (tab === 'exercises') {
       const byDay = {}
       for (const w of workoutLogs) {
+        if (w.session_track === 'lifestyle') continue   // logged on a rest-day card: not a workout
         const key = w.client_id + logDate(w)
         if (!byDay[key]) byDay[key] = { client_id: w.client_id, date: w.logged_at, day: logDate(w), items: [] }
         byDay[key].items.push(w.exercise_name)

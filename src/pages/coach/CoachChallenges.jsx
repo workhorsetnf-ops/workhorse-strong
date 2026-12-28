@@ -63,7 +63,7 @@ export default function CoachChallenges() {
       for (const d of data || []) totals[d.client_id] = (totals[d.client_id] || 0) + (d.steps || 0)
       rows = ids.map(id => ({ clientId: id, value: totals[id] || 0, display: (totals[id] || 0).toLocaleString() }))
     } else if (challenge.metric === 'workouts') {
-      const { data } = await supabase.from('workout_logs').select('client_id, logged_at, logged_date')
+      const { data } = await supabase.from('workout_logs').select('client_id, logged_at, logged_date').neq('session_track', 'lifestyle')
         .in('client_id', ids).gte('logged_at', challenge.start_date).lte('logged_at', challenge.end_date + 'T23:59:59')
       const days = {}
       for (const d of data || []) { (days[d.client_id] ||= new Set()).add(logDate(d)) }

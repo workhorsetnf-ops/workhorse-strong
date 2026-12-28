@@ -1,0 +1,110 @@
+// @vitest-environment jsdom
+// Update 238: steps or mobility logged on a "Rest day" card are not a workout,
+// so the week can't show an extra completed session.
+import { test, expect, vi, beforeEach, afterEach } from 'vitest'
+import { createRoot } from 'react-dom/client'
+import { act } from 'react'
+import { MemoryRouter } from 'react-router-dom'
+import { makeSb } from './helpers/fakeSupabase.js'
+import { sessionsOnDate } from '../src/lib/conditioning'
+import { sessionsOn } from '../src/lib/dashboard'
+
+let sb
+const loose = o => new Proxy(o, { get: (t, k) => (k in t ? t[k] : () => loose(t)) })
+vi.mock('../src/lib/supabase', () => ({ supabase: {
+  from: t => { const q = sb.from(t); return new Proxy(q, { get: (o, k) => (k in o ? o[k] : () => q) }) },
+  rpc: async () => ({ data: null, error: null }),
+  auth: { getSession: async () => ({ data: { session: null } }) },
+  storage: { from: () => loose({}) },
+  channel: () => loose({ subscribe: () => ({}) }), removeChannel: () => {},
+} }))
+vi.mock('../src/context/AuthContext', () => { const auth = { profile: { id: 'me', role: 'client', full_name: 'Devin R' }, programsLocked: false }; return { useAuth: () => auth } })
+vi.mock('../src/lib/push', () => ({ callApi: async () => ({}), notifyEvent: () => {} }))
+
+import ClientTraining from '../src/pages/client/ClientTraining'
+import DailyRx from '../src/pages/client/DailyRx'
+import { WeekNumbers } from '../src/pages/coach/CoachCheckins'
+globalThis.IS_REACT_ACT_ENVIRONMENT = true
+
+const MON = '2026-11-30', TUE = '2026-12-01', WED = '2026-12-02'
+const block = { id: 'b1', program_id: 'p1', name: 'Block 1', weeks: 4, position: 0 }
+const days = [
+  { id: 'd1', block_id: 'b1', day_number: 1, day_label: 'Upper', position: 0, track: 'exercise' },
+  { id: 'd2', block_id: 'b1', day_number: 2, day_label: 'Lower', position: 1, track: 'exercise' },
+  { id: 'dr', block_id: 'b1', day_number: 3, day_label: 'Rest day', position: 2, track: 'exercise' },
+]
+const log = (exercise_id, date, session_track) => ({ client_id: 'me', exercise_id, exercise_name: exercise_id, set_number: 1, weight: 10, reps: 5, logged_date: date, logged_at: date + 'T18:00:00Z', session_track })
+const world = logs => makeSb({
+  profiles: [{ id: 'me', role: 'client', full_name: 'Devin R' }],
+  program_assignments: [{ id: 'as1', client_id: 'me', program_id: 'p1', week_mode: 'auto', start_date: MON, current_week: 1, programs: { id: 'p1', name: 'Split', notes: '', weeks: 4 } }],
+  programs: [{ id: 'p1', name: 'Split', notes: '' }], program_blocks: [block], program_days: days,
+  program_exercises: [
+    { id: 'lift', day_id: 'd1', name: 'Bench Press', letter: 'A', sets: 1, reps: '8', rir: '2', position: 0, week_targets: [] },
+    { id: 'walk', day_id: 'dr', name: 'Mobility flow', letter: 'A', sets: 1, reps: '10', rir: '', position: 0, week_targets: [] },
+  ],
+  exercise_library: [], exercise_alternatives: [], exercise_swaps: [], exercise_block_swaps: [], exercise_missed: [],
+  session_moves: [], client_cardio_plan: [], daily_logs: [], meal_logs: [], meal_plans: [], workout_logs: logs,
+})
+const tick = (ms = 20) => act(async () => { await new Promise(r => setTimeout(r, ms)) })
+const btn = (el, text) => [...el.querySelectorAll('button')].find(b => b.textContent.includes(text))
+async function mount(node, entry = '/app') {
+  const el = document.createElement('div'); document.body.appendChild(el)
+  await act(async () => { createRoot(el).render(<MemoryRouter initialEntries={[entry]}>{node}</MemoryRouter>) })
+  for (let i = 0; i < 6; i++) await tick()
+  return el
+}
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date(WED + 'T12:00:00'))
+  document.body.innerHTML = ''
+  try { localStorage.clear() } catch { /* fine */ }
+})
+afterEach(() => vi.useRealTimers())
+
+async function logOn(dayId) {
+  sb = world([])
+  const el = await mount(<ClientTraining />, { pathname: '/app/training', state: { targetDayId: dayId } })
+  await act(async () => btn(el, 'Workout options').click())
+  await act(async () => btn(el, '☰ List').click()); for (let i = 0; i < 4; i++) await tick()
+  const input = [...el.querySelectorAll('input')].find(i => i.getAttribute('inputmode') === 'decimal' || i.type === 'number')
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, '12')
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+  await tick(1100)
+  return sb.db.workout_logs
+}
+
+test('what is logged on a rest-day card is saved, but not as a workout', async () => {
+  const rows = await logOn('dr')
+  expect(rows).toHaveLength(1)
+  expect(rows[0]).toMatchObject({ exercise_id: 'walk', session_track: 'lifestyle' })
+})
+test('a real session still saves as a workout', async () => {
+  const rows = await logOn('d1')
+  expect(rows).toHaveLength(1)
+  expect(rows[0]).toMatchObject({ exercise_id: 'lift', session_track: 'exercise' })
+})
+
+test('the calendar schedule shows the rest card but never as a workout', () => {
+  const schedule = { assignment: { week_mode: 'auto', start_date: MON }, blocks: [block], daysByBlock: { b1: days }, rotationsByBlock: {}, oneOffs: [] }
+  expect(sessionsOnDate(MON, schedule).map(s => s.track)).toEqual(['exercise'])
+  expect(sessionsOnDate(WED, schedule).map(s => [s.day_label, s.track])).toEqual([['Rest day', 'lifestyle']])
+  expect(sessionsOn(WED, MON, [block], { b1: days })).toEqual([])
+})
+
+test('check-in: 2 sessions done plus a logged rest day reads 2 / 2, not 3 / 2', async () => {
+  sb = world([log('lift', MON, 'exercise'), log('lift', TUE, 'exercise'), log('walk', WED, 'lifestyle')])
+  const c = { id: 'k1', client_id: 'me', period_start: MON, period_end: '2026-12-06', submitted_at: '2026-12-06T18:00:00Z' }
+  const el = await mount(<WeekNumbers c={c} profile={{ id: 'me' }} />)
+  const box = [...el.querySelectorAll('div')].find(d => d.firstElementChild?.textContent === 'Workouts')
+  expect(box.children[1].textContent.replace(/\s/g, '')).toBe('2/2')
+})
+
+test('client Home: a rest day, no ✓ trained, with the card still one tap away', async () => {
+  sb = world([log('walk', WED, 'lifestyle')])
+  const el = await mount(<DailyRx profile={{ id: 'me', full_name: 'Devin R' }} />)
+  expect(el.querySelectorAll('[role="tab"]')[2].dataset.status).toBe('rest')
+  await act(async () => [...el.querySelectorAll('button[aria-expanded]')].find(b => b.textContent.includes('Rest Day')).click()); await tick()
+  expect(el.textContent).toContain('It’s a rest day!')
+  expect(btn(el, 'Open Rest day')).toBeTruthy()
+})

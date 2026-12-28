@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../../lib/supabase'
+import { isRestDay } from '../../lib/dashboard'
 import { fetchAll } from '../../lib/fetchAll'
 import { localDateStr, logDate, dayWeekday } from '../../lib/weeks'
 import { onPause } from '../../lib/compliance'
@@ -20,8 +21,8 @@ export default function CoachAlerts() {
       supabase.from('program_blocks').select('*'),
       fetchAll(() => supabase.from('checkins').select('client_id, submitted_at, weight').order('submitted_at', { ascending: false }).order('id')),
       fetchAll(() => supabase.from('daily_logs').select('client_id, log_date, weight, steps').order('log_date', { ascending: false }).order('id')),
-      fetchAll(() => supabase.from('workout_logs').select('client_id, logged_at, logged_date').neq('session_track', 'conditioning').gte('logged_at', new Date(Date.now() - 30 * 864e5).toISOString()).order('logged_at', { ascending: false }).order('id')),
-      supabase.from('program_days').select('id, block_id, day_number, track'),
+      fetchAll(() => supabase.from('workout_logs').select('client_id, logged_at, logged_date').eq('session_track', 'exercise').gte('logged_at', new Date(Date.now() - 30 * 864e5).toISOString()).order('logged_at', { ascending: false }).order('id')),
+      supabase.from('program_days').select('id, block_id, day_number, day_label, track'),
       fetchAll(() => supabase.from('meal_logs').select('client_id, logged_on').gte('logged_on', since30).order('logged_on').order('id')),
     ])
 
@@ -53,7 +54,7 @@ export default function CoachAlerts() {
             const d = new Date(today); d.setDate(d.getDate() - back)
             if (d < sd) continue
             const dn = ((d.getDay() + 6) % 7) + 1
-            const hasTrainingDay = (daysAll || []).some(day => day.block_id === a.current_block_id && dayWeekday(day.day_number, a.day_map) === dn && (day.track || 'exercise') === 'exercise')
+            const hasTrainingDay = (daysAll || []).some(day => day.block_id === a.current_block_id && dayWeekday(day.day_number, a.day_map) === dn && (day.track || 'exercise') === 'exercise' && !isRestDay(day))
             if (hasTrainingDay && !clientWorkoutDates.has(localDateStr(d))) missed++
           }
           if (missed >= 2) {

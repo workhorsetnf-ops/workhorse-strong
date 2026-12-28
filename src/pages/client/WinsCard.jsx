@@ -24,7 +24,7 @@ export default function WinsCard({ profile }) {
       ])
       const all = (wl.data || []).map(r => ({ ...r, logged_date: logDate(r) })).filter(r => r.logged_date)
       const lifts = all.filter(r => r.session_track !== 'conditioning')
-      const workoutDates = new Set(all.map(r => r.logged_date))
+      const workoutDates = new Set(all.filter(r => r.session_track !== 'lifestyle').map(r => r.logged_date))
       const prs = prsInRange(lifts.filter(r => r.weight && r.reps), days[0], days[6])
       setSt({ ...winsStats({ days, prevDays, workoutDates, daily: dl.data || [], meals: ml.data || [], prs }), label: wk.label, monday: wk.monday })
     })()

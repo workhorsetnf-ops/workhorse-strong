@@ -147,7 +147,7 @@ export function sessionsOn(date, startDate, blocks, daysByBlock, dayMap = null) 
   for (const b of blocks) { if (wk <= cursor + (b.weeks || 4)) { blk = b; break } cursor += (b.weeks || 4) }
   if (!blk) return []
   const wd = mondayIndex(date) + 1
-  return (daysByBlock[blk.id] || []).filter(d => dayWeekday(d.day_number, dayMap) === wd)
+  return (daysByBlock[blk.id] || []).filter(d => !isRestDay(d) && dayWeekday(d.day_number, dayMap) === wd)
 }
 
 export const DEFAULT_TODOS = [
@@ -181,7 +181,11 @@ export function dayNumberOn(date, startDate) {
 // A day card the coach labelled as a rest day ("Rest day", "REST", "Off day",
 // "Rest - 10k steps") isn't a training session, so it doesn't count toward
 // planned workouts in the weekly review, compliance or the check-in view.
-export const isRestDay = d => /^\s*(rest\b|off\s*(day)?\s*$)/i.test(String(d?.day_label || ''))
+// "Rest-pause ..." is a lifting method, not a rest day.
+export const isRestDay = d => /^\s*(rest\b(?![\s-]*pause)|off\s*(day)?\s*$)/i.test(String(d?.day_label || ''))
+// The tag saved on each logged set. Steps or mobility ticked off on a rest-day
+// card aren't a workout, so they never count as a completed session (Update 238).
+export const logTrackOf = d => (isRestDay(d) ? 'lifestyle' : d?.track || 'exercise')
 
 export function splitForWeek(weekDays, { startDate, blockDays, rotations = [], weekInBlock = 1, showsInWeek, dayMap = null }) {
   return weekDays.map(date => {
