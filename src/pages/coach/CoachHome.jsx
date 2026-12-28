@@ -9,7 +9,7 @@ import { complianceStart, countedDays, pctSince, dueSince, daysSinceCounted, onP
 import { countedLogs } from '../../lib/foodlog'
 import { checkinCard, compliancePct, missedInARow } from '../../lib/coachRoster'
 import { loadProgramSchedule, sessionsOnDate } from '../../lib/conditioning'
-import { agoText, missedLifestyle } from '../../lib/clientOverview'
+import { agoText, laterOf, missedLifestyle } from '../../lib/clientOverview'
 import { excusedOn, loadEventsBetween } from '../../lib/clientEvents'
 import Avatar from '../Avatar'
 import { useAuth } from '../../context/AuthContext'
@@ -101,9 +101,9 @@ export default function CoachHome() {
   const [schedule, setSchedule] = useState({})     // clientId -> { streak, pct7, pct14, pct30 }
   const [hidden, setHidden] = useState(() => recall('ws-attention-hidden', {}))   // clientId -> day they were hidden (that day only)
   const [showHidden, setShowHidden] = useState(false)
-  const [goal, setGoal] = useState(() => recall('ws-touch-goal', 1))              // messages a week that count as contacted
+  const [goal, setGoal] = useState(() => recall('ws-touch-goal', 1))              // messages or check-ins a week that count as contacted
   const [goalOpen, setGoalOpen] = useState(false)
-  const [touches, setTouches] = useState({})         // clientId -> messages sent to them this week
+  const [touches, setTouches] = useState({})         // clientId -> messages either way + check-ins this week
   const [showAll, setShowAll] = useState(false)
   const [allTags, setAllTags] = useState(null)       // clientId whose extra tags are showing
   const [moreOpen, setMoreOpen] = useState(false)
@@ -126,7 +126,8 @@ export default function CoachHome() {
   const [onboarding, setOnboarding] = useState({})
   const [view, setView] = useState('attention') // 'attention' | 'insights'
   const [insights, setInsights] = useState({})
-  const [lastContactMap, setLastContactMap] = useState({})
+  const [lastContactMap, setLastContactMap] = useState({})   // clientId -> last message either way or check-in
+  const [lastMessageMap, setLastMessageMap] = useState({})   // clientId -> last message to them
   const [sessions, setSessions] = useState({})
   const [openTouchpoint, setOpenTouchpoint] = useState(null)
   const [ratings, setRatings] = useState({})
@@ -163,11 +164,21 @@ export default function CoachHome() {
 
     const weekStart = startOfWeek()
     const perWeek = {}
-    const lastContact = {}
+    const lastContact = {}, lastMessage = {}
     for (const m of msgs || []) {
-      if (!cl?.some(c => c.id === m.recipient_id)) continue
-      if (new Date(m.created_at) >= weekStart) perWeek[m.recipient_id] = (perWeek[m.recipient_id] || 0) + 1
-      if (!lastContact[m.recipient_id] || new Date(m.created_at) > new Date(lastContact[m.recipient_id])) lastContact[m.recipient_id] = m.created_at
+      // Update 237: messages count either way, to them or from them
+      const id = [m.recipient_id, m.sender_id].find(x => cl?.some(c => c.id === x))
+      if (!id) continue
+      if (id === m.recipient_id) lastMessage[id] = laterOf(lastMessage[id], m.created_at)
+      if (new Date(m.created_at) >= weekStart) perWeek[id] = (perWeek[id] || 0) + 1
+      lastContact[id] = laterOf(lastContact[id], m.created_at)
+    }
+    setLastMessageMap(lastMessage)
+    // and so does a check-in
+    for (const k of checkins || []) {
+      if (!cl?.some(c => c.id === k.client_id)) continue
+      if (new Date(k.submitted_at) >= weekStart) perWeek[k.client_id] = (perWeek[k.client_id] || 0) + 1
+      lastContact[k.client_id] = laterOf(lastContact[k.client_id], k.submitted_at)
     }
     setTouches(perWeek)
     setLastContactMap(lastContact)
@@ -200,7 +211,9 @@ export default function CoachHome() {
       const checkinDue = lateBy >= 0
       // Update 159: a day or more past their check-in date (999 = no schedule, not "late")
       const checkinLateDays = lateBy >= 1 && lateBy < 999 ? lateBy : 0
-      const consultDue = !isGroupPlan && (!lastContact[c.id] || daysAgo(lastContact[c.id]) >= 5)
+      // up to date on check-ins = in touch, however long the gap between them (Update 237)
+      const checkedIn = lateBy <= 0 && !!checkins?.some(k => k.client_id === c.id)
+      const consultDue = !isGroupPlan && !checkedIn && (!lastContact[c.id] || daysAgo(lastContact[c.id]) >= 5)
 
       // ~4x/wk expected, only over days since their compliance start (Update 194);
       // under 4 counted days is too little to judge, so no badge yet
@@ -215,7 +228,7 @@ export default function CoachHome() {
       st[c.id] = onPause(c, assigns)
         // on pause (status or program): nothing is due, so they drop out of Needs Attention
         ? { exercise: false, lifestyle: false, checkin: false, checkinLateDays: 0, consult: false, compliancePct: null, paused: true }
-        : { exercise: exerciseDue, lifestyle: lifestyleDue, checkin: checkinDue, checkinLateDays, consult: consultDue, compliancePct: roughPct }
+        : { exercise: exerciseDue, lifestyle: lifestyleDue, checkin: checkinDue, checkinLateDays, consult: consultDue, checkedIn, compliancePct: roughPct }
     }
     setStatuses(st)
     scheduleStats(everyone || [], assigns || []).then(({ runs, stats }) => {
@@ -576,8 +589,8 @@ export default function CoachHome() {
         {goalOpen && (
           <label style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', fontSize: 14, marginBottom: 16 }}>
             Count a client as contacted after
-            <select aria-label="Messages per week" value={goal} onChange={e => { const n = Number(e.target.value); setGoal(n); remember('ws-touch-goal', n) }} style={{ width: 'auto' }}>
-              {[1, 2, 3, 4, 5].map(n => <option key={n} value={n}>{n} message{n === 1 ? '' : 's'} a week</option>)}
+            <select aria-label="Contacts per week" value={goal} onChange={e => { const n = Number(e.target.value); setGoal(n); remember('ws-touch-goal', n) }} style={{ width: 'auto' }}>
+              {[1, 2, 3, 4, 5].map(n => <option key={n} value={n}>{n} message{n === 1 ? '' : 's'} or check-in{n === 1 ? '' : 's'} a week</option>)}
             </select>
           </label>
         )}
@@ -585,17 +598,18 @@ export default function CoachHome() {
           {[...clients].sort((a, b) => met.has(a.id) - met.has(b.id)).map(c => {
             const s_ = statuses[c.id]
             const lc = lastContactMap[c.id]
+            const inTouch = s_?.checkedIn   // up to date on check-ins: never shown as silent
             const daysSince = lc ? Math.floor((Date.now() - new Date(lc).getTime()) / 864e5) : null
             const memberDays = c.created_at ? Math.floor((Date.now() - new Date(c.created_at).getTime()) / 864e5) : null
             return (
               <div key={c.id} style={{ textAlign: 'center', position: 'relative', width: 76 }} data-touch={c.full_name}>
                 <button aria-label={`${c.full_name || 'Client'}: ${touches[c.id] || 0} this week`} onClick={() => setOpenTouchpoint(openTouchpoint === c.id ? null : c.id)}
                   style={{ background: 'none', padding: 0, cursor: 'pointer', position: 'relative', display: 'inline-block' }}>
-                  <Avatar url={c.avatar_url} name={c.full_name} size={56} ring={`3px solid ${met.has(c.id) ? 'var(--green)' : daysSince !== null && daysSince >= 10 ? TAG.late.color : daysSince !== null && daysSince >= 5 ? TAG.checkin.color : 'var(--orange)'}`} />
+                  <Avatar url={c.avatar_url} name={c.full_name} size={56} ring={`3px solid ${met.has(c.id) || inTouch ? 'var(--green)' : daysSince !== null && daysSince >= 10 ? TAG.late.color : daysSince !== null && daysSince >= 5 ? TAG.checkin.color : 'var(--orange)'}`} />
                   {met.has(c.id) && <span className="rx-tick"><Check size={12} strokeWidth={4} /></span>}
                 </button>
                 <div className="muted" style={{ fontSize: 12.5, marginTop: 5, lineHeight: 1.2, overflowWrap: 'anywhere' }}>{c.full_name}{touches[c.id] ? ` (${touches[c.id]})` : ''}</div>
-                {daysSince !== null && daysSince >= 10 && (
+                {!inTouch && daysSince !== null && daysSince >= 10 && (
                   <div style={{ fontSize: 9.5, color: 'var(--red)', fontWeight: 700, marginTop: 1 }}>{daysSince}d silent</div>
                 )}
 
@@ -618,8 +632,8 @@ export default function CoachHome() {
                         <span style={{ fontSize: 12, fontWeight: 700, textTransform: 'capitalize' }}>{healthPoints[c.id].overall} overall</span>
                       </div>
                     )}
-                    <p style={{ fontSize: 12, marginTop: 4, fontWeight: 700, color: daysSince === null ? 'var(--muted)' : daysSince >= 10 ? 'var(--red)' : daysSince >= 5 ? 'var(--orange-hot)' : 'var(--green)' }}>
-                      {daysSince === null ? 'Never messaged' : daysSince === 0 ? 'Messaged today' : `Last contact ${daysSince}d ago`}
+                    <p style={{ fontSize: 12, marginTop: 4, fontWeight: 700, color: daysSince === null ? 'var(--muted)' : inTouch ? 'var(--green)' : daysSince >= 10 ? 'var(--red)' : daysSince >= 5 ? 'var(--orange-hot)' : 'var(--green)' }}>
+                      {daysSince === null ? 'No contact yet' : daysSince === 0 ? 'In touch today' : `Last contact ${daysSince}d ago`}
                     </p>
                     {s_ && (s_.exercise || s_.lifestyle || s_.checkin) && (
                       <div className="cs-tags" style={{ marginTop: 8 }}>
@@ -704,7 +718,7 @@ export default function CoachHome() {
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           {shown.map(item => {
             const cl = clients.find(c => c.id === item.client_id)
-            if (item.raw) return <CheckinFeedCard key={item.id} c={item.raw} client={cl} me={inboxId} touch={agoText(lastContactMap[item.client_id] ? daysBetween(localDateStr(new Date(lastContactMap[item.client_id])), todayStr) : null)} onChanged={() => load('checkins')} />
+            if (item.raw) return <CheckinFeedCard key={item.id} c={item.raw} client={cl} me={inboxId} touch={agoText(lastMessageMap[item.client_id] ? daysBetween(localDateStr(new Date(lastMessageMap[item.client_id])), todayStr) : null)} onChanged={() => load('checkins')} />
             return (
             <div key={item.id} className="card" style={{ padding: 0, overflow: 'hidden' }} data-feed={item.title}>
               <div style={{ padding: '18px 20px' }}>

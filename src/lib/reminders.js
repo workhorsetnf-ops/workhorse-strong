@@ -72,10 +72,12 @@ export function eveningFor(f) {
 }
 
 // Coach's evening summary: clients going quiet + check-ins waiting.
+// A check-in (last_checkin_at) counts like opening the app (Update 237).
 export function coachDigest(coachId, prefs, clients, today, pendingCheckins = 0) {
   const p = { ...DEFAULT_PREFS, ...(prefs || {}) }
   const quiet = clients
     .filter(c => c.status !== 'paused' && c.status !== 'exited')
+    .map(c => ({ ...c, last_seen_at: [c.last_seen_at, c.last_checkin_at].filter(Boolean).sort().pop() }))
     .map(c => ({ name: first(c.full_name) || 'Client', days: c.last_seen_at ? daysBetween(c.last_seen_at.slice(0, 10), today) : null, created: c.created_at }))
     .filter(c => c.days !== null ? c.days >= 3 : (c.created && daysBetween(String(c.created).slice(0, 10), today) >= 3))
     .sort((a, b) => (b.days ?? 99) - (a.days ?? 99))

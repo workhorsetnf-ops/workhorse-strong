@@ -63,7 +63,11 @@ export async function runSlot(sb, slot, today, tz) {
   if (slot === 'evening' && coaches.length) {
     const { data: all } = await sb.from('profiles').select('id, full_name, status, last_seen_at, created_at').eq('role', 'client').neq('plan', 'group')
     const { count } = await sb.from('checkins').select('id', { count: 'exact', head: true }).neq('status', 'done').gte('submitted_at', addDays(today, -14))
-    for (const c of coaches) { const m = coachDigest(c.id, prefs[c.id], all || [], today, count || 0); if (m) msgs.push(m) }
+    // Update 237: someone who checked in isn't quiet, even if it was logged for them
+    const { data: recent } = await sb.from('checkins').select('client_id, submitted_at').gte('submitted_at', addDays(today, -14)).order('submitted_at')
+    const lastCheckin = Object.fromEntries((recent || []).map(k => [k.client_id, k.submitted_at]))
+    const roster = (all || []).map(c => ({ ...c, last_checkin_at: lastCheckin[c.id] || null }))
+    for (const c of coaches) { const m = coachDigest(c.id, prefs[c.id], roster, today, count || 0); if (m) msgs.push(m) }
   }
 
   let sent = 0
