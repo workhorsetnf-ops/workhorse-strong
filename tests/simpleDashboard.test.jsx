@@ -74,7 +74,13 @@ test('needs attention: solid tags, 5 rows then Show all, a row opens compliance;
   await click(btn(el, 'Show all')); expect(rows().length).toBeGreaterThan(5)
   const row = n => rows().find(r => r.dataset.attentionRow === n)
   expect(row('Quiet 2').textContent).toContain('Consult due'); expect(row('Quiet 1').textContent).not.toContain('Consult due')
-  for (const t of ['Lifestyle due', 'Missed lifestyle 20x in a row', '<50% lifestyle compliance']) expect(row('Quiet 2').textContent).toContain(t)
+  // Update 236: the worst lifestyle tag shows, the rest unfold with "+2"
+  const folded = ['Lifestyle due', '<50% lifestyle compliance'], more = () => row('Quiet 2').querySelector('.rx-att-more')
+  expect(row('Quiet 2').textContent).toContain('Missed lifestyle 20x in a row'); for (const t of folded) expect(row('Quiet 2').textContent).not.toContain(t)
+  expect(more().textContent).toBe('+2'); await click(more())
+  for (const t of folded) expect(row('Quiet 2').textContent).toContain(t)
+  expect(row('Quiet 3').textContent).not.toContain('Lifestyle due')   // only that row opened
+  await click(more()); for (const t of folded) expect(row('Quiet 2').textContent).not.toContain(t)
   const touch = n => el.querySelector(`[data-touch="${n}"]`)
   expect(touch('Quiet 1').textContent).toContain('Quiet 1 (2)'); expect(touch('Quiet 1').querySelector('.rx-tick')).toBeTruthy(); expect(touch('Quiet 2').querySelector('.rx-tick')).toBe(null)
   await click(row('Quiet 2').querySelector('.rx-att-name')); await click(document.body)
