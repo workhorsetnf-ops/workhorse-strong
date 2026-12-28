@@ -6,6 +6,7 @@
 // to_date), and every screen that lays sessions out on dates runs them through
 // withMoves() so the Train calendar and the Calendar page always agree.
 import { localDateStr, mondayOf, weekDaysFrom, weekdayNumber, resolveAssignment, dayShowsInWeek, dayWeekday, isPausedOn } from './weeks.js'
+import { logTrackOf } from './dashboard.js'
 
 export const CONDITIONING_COLOR = '#4A9BD1'
 export const LIFESTYLE_COLOR = '#3E8E7E'
@@ -62,9 +63,10 @@ export async function loadOneOffs(sb, clientId) {
 // the Train tab uses: on Manual, the block/week the coach picked (it doesn't
 // advance on its own); on Auto, counted from the start date, falling back to
 // the coach's pick once the program runs out. Rotations decide A/B weeks.
-// Nothing before the start date.
+// Nothing before the start date. A "Rest day" card comes back as a lifestyle
+// session (Update 238), so it still shows but is never due, missed or trained.
 export function scheduledSessions(ymd, schedule) {
-  const extra = (schedule?.oneOffs || []).filter(d => d.on_date === ymd).map(d => ({ ...d, wk: 1, blockName: '', oneOff: true }))
+  const extra = (schedule?.oneOffs || []).filter(d => d.on_date === ymd).map(d => ({ ...d, track: logTrackOf(d), wk: 1, blockName: '', oneOff: true }))
   if (!schedule?.blocks?.length) return extra
   const a = schedule.assignment || {}
   if (a.start_date && ymd < a.start_date) return extra
@@ -76,7 +78,7 @@ export function scheduledSessions(ymd, schedule) {
   return (schedule.daysByBlock?.[pos.block.id] || [])
     .filter(d => dayWeekday(d.day_number, a.day_map) === wd && dayShowsInWeek(d, rots, pos.weekInBlock))
     .sort((x, y) => (x.position ?? 0) - (y.position ?? 0))
-    .map(d => ({ ...d, wk: pos.weekInBlock, blockName: pos.block.name }))
+    .map(d => ({ ...d, track: logTrackOf(d), wk: pos.weekInBlock, blockName: pos.block.name }))
     .concat(extra)
 }
 

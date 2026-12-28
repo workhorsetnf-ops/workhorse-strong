@@ -4,7 +4,7 @@ import { isRestDay, splitForWeek } from '../src/lib/dashboard.js'
 describe('rest day cards', () => {
   it('recognises rest-day labels', () => {
     for (const l of ['Rest day', 'REST', 'rest', 'Rest Day - 10k steps', 'Off day', 'Off', '  rest day ']) expect(isRestDay({ day_label: l })).toBe(true)
-    for (const l of ['Upper', 'Lower B', 'Restoration flow', 'Full body', 'Offensive power', '', undefined]) expect(isRestDay({ day_label: l })).toBe(false)
+    for (const l of ['Rest-pause Upper', 'Rest pause arms', 'Upper', 'Lower B', 'Restoration flow', 'Full body', 'Offensive power', '', undefined]) expect(isRestDay({ day_label: l })).toBe(false)
   })
   it('a 4-day program with a Rest day card plans 4 sessions, not 5', () => {
     const week = ['2026-11-30', '2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04', '2026-12-05', '2026-12-06']

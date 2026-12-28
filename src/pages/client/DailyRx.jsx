@@ -13,6 +13,7 @@ import { supabase } from '../../lib/supabase'
 import { localDateStr, mondayOf, weekDaysFrom, weekdayNumber, logDate, repsSummary, targetSummary, isPausedOn } from '../../lib/weeks'
 import { CONDITIONING_COLOR, loadProgramSchedule, sessionsOnDate } from '../../lib/conditioning'
 import { dateRange, dayStatus, dailyLine, firstName, rxGroups, sessionStreak, sessionTime } from '../../lib/clientRx'
+import { isRestDay } from '../../lib/dashboard'
 import { complianceStart } from '../../lib/compliance'
 import { fetchAll } from '../../lib/fetchAll'
 import { bodyForm, lifestyleCount, macroForm } from '../../lib/lifestyle'
@@ -102,6 +103,8 @@ export default function DailyRx({ profile, weekly = null }) {
 
   const cardio = (data?.plan || []).find(r => r.weekday === weekdayNumber(selected) - 1 && (r.minutes || r.cardio_type) && r.cardio_type !== 'Rest') || null
   const open = (s, startNow) => navigate('/app/training', { state: { targetBlockId: s.block_id, targetWeek: s.wk, targetDayNumber: s.day_number, targetDayId: s.id, targetDate: selected, startNow, options: !startNow, oneOff: !!s.oneOff } })
+  // a rest-day card the coach wrote (steps, mobility): not a workout, still one tap away (Update 238)
+  const restCard = data?.schedule ? sessionsOnDate(selected, data.schedule, data.moves).find(isRestDay) : null
   const isToday = selected === today
   const doneSelected = data?.logged.has(selected)
 
@@ -170,6 +173,7 @@ export default function DailyRx({ profile, weekly = null }) {
           <RxCard key={selected} icon={Footprints} title="Rest Day" pill={doneSelected ? 'Trained ✓' : null} done={doneSelected}>
             <strong style={{ fontSize: 19 }}>{doneSelected ? 'Bonus session logged' : 'It’s a rest day!'}</strong>
             <p style={{ fontSize: 15.5 }}>Get outside, move, and recover for the next one.</p>
+            {restCard && <button type="button" className="btn-ghost" onClick={() => open(restCard, false)}>Open {restCard.day_label}</button>}
             <p className="muted" style={{ fontSize: 14 }}>Expecting a workout? <Link to="/app/messages">Message your coach</Link></p>
           </RxCard>
         ) : (

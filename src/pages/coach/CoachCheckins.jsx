@@ -156,7 +156,7 @@ export function WeekNumbers({ c, profile }) {
             .filter(x => x.sessions.length).length
         }
       }
-      const workoutDates = new Set((wl.data || []).filter(r => (r.session_track || 'exercise') !== 'conditioning').map(logDate).filter(x => days.includes(x)))
+      const workoutDates = new Set((wl.data || []).filter(r => (r.session_track || 'exercise') === 'exercise').map(logDate).filter(x => days.includes(x)))
       const stats = checkinWeekStats({
         days, today: localDateStr(), mealLogs: meals.data || [], targets: targetsFrom(profile, plan.data),
         workoutDates, daily: daily.data || [], planned, stepsTarget: profile.steps_target,

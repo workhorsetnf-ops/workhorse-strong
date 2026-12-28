@@ -27,7 +27,7 @@ import { complianceStart } from '../../lib/compliance'
 import { alternativesFor, applySwap, activeSwap, scopeForReason, SCOPES, REASONS } from '../../lib/swaps'
 import { applyGym, gymLabels, dayHasGymVersions, pickGym, logsForGym } from '../../lib/gyms'
 import { ROAD_KITS, isRoad, roadWorkout, roadOptions, roadPick, homeRows, swapForPlace, logsForRoad } from '../../lib/road'
-import { addDays as addDaysStr } from '../../lib/dashboard'
+import { addDays as addDaysStr, isRestDay, logTrackOf } from '../../lib/dashboard'
 import { Thermometer, Snowflake, X as XIcon, Check as CheckIcon, ChevronDown, History as HistoryIcon, Play, MessageSquare } from 'lucide-react'
 
 function roundTo5(n) { return Math.round(n / 5) * 5 }
@@ -339,7 +339,7 @@ export default function ClientTraining() {
     supabase.from('workout_logs').select('logged_date, logged_at, session_track').eq('client_id', profile.id).limit(20000)
       .then(({ data }) => {
         const logged = new Set((data || []).filter(l => l.session_track !== 'lifestyle').map(l => l.logged_date || (l.logged_at ? localDateStr(new Date(l.logged_at)) : null)).filter(Boolean))
-        logged.add(todayStr())
+        if (!isRestDay(activeDay)) logged.add(todayStr())
         const today = todayStr()
         const dates = dateRange(today, 60)
         const counts = {}
@@ -444,6 +444,7 @@ export default function ClientTraining() {
   // Lifting days always use the normal weight / reps / RIR grid.
   const sessionTrack = activeDay?.track || 'exercise'
   const cardioDay = sessionTrack === 'conditioning'
+  const logTrack = logTrackOf(activeDay)   // what each set is saved as: a rest-day card isn't a workout
   function unitFor(ex) {
     if (!cardioDay || ex.kind === 'conditioning') return null
     return workUnit(weekTarget(ex).reps, ex.metric)
@@ -1034,7 +1035,7 @@ export default function ClientTraining() {
   // Set 2 doesn't reset/cancel a pending save for Set 1 ----
   function autoSaveSet(exId, setNumber, s, exerciseName) {
     const key = `${exId}-${setNumber}`
-    const track = sessionTrack
+    const track = logTrack
     const date = sessionDate
     clearTimeout(saveTimers.current[key])
     saveTimers.current[key] = setTimeout(async () => {
@@ -1082,7 +1083,7 @@ export default function ClientTraining() {
 
   function autoSaveResult(exId, value, exerciseName) {
     const key = `result-${exId}`
-    const track = sessionTrack
+    const track = logTrack
     const date = sessionDate
     clearTimeout(saveTimers.current[key])
     saveTimers.current[key] = setTimeout(async () => {
@@ -1114,7 +1115,7 @@ export default function ClientTraining() {
         if (s.weight || s.reps) rows.push({
           client_id: profile.id, exercise_id: ex.id, exercise_name: ex.name,
           set_number: i + 1, weight: toNum(s.weight), reps: toNum(s.reps), rir: toNum(s.rir),
-          logged_date: sessionDate, session_track: sessionTrack,
+          logged_date: sessionDate, session_track: logTrack,
         })
       })
     }
@@ -1122,7 +1123,7 @@ export default function ClientTraining() {
       if (ex.kind === 'conditioning' && (results[ex.id] || '').toString().trim()) {
         rows.push({
           client_id: profile.id, exercise_id: ex.id, exercise_name: ex.name, set_number: 1,
-          result_text: results[ex.id].toString().trim(), logged_date: sessionDate, session_track: sessionTrack,
+          result_text: results[ex.id].toString().trim(), logged_date: sessionDate, session_track: logTrack,
         })
       }
     }
