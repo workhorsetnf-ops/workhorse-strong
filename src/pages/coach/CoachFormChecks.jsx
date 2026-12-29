@@ -3,6 +3,10 @@ import { coachBadgesChanged } from '../../lib/coachBadges'
 import { supabase } from '../../lib/supabase'
 import { useAuth } from '../../context/AuthContext'
 import { notifyEvent } from '../../lib/push'
+import ReplyRecorder from '../../lib/ReplyRecorder'
+import CommentBody from '../CommentBody'
+import { uploadRecording, dropRecording, mediaLabel } from '../../lib/checkinMedia'
+import { loomIds } from '../../lib/loom'
 import { checkName, checkDay, tagText, loadSetNumbers } from '../../lib/formChecks'
 
 export default function CoachFormChecks() {
@@ -49,12 +53,28 @@ export default function CoachFormChecks() {
     }
   }
 
+  // voice, video or screen reply; anything already typed goes with it (Update 240)
+  async function sendMedia(item, rec) {
+    const up = await uploadRecording(supabase, item.client_id, `form-${item.id}`, rec)
+    if (up.error) return up
+    const { error } = await supabase.from('form_check_comments')
+      .insert({ form_check_id: item.id, sender_id: me, body: reply.trim() || mediaLabel(up.item.kind), media: [up.item] })
+    if (error) { dropRecording(supabase, up.item); return { error } }
+    setReply('')
+    await afterSend(item.id)
+    return up
+  }
+
   async function send(itemId) {
     if (!reply.trim()) return
     const body = reply.trim()
     setReply('')
     const { error } = await supabase.from('form_check_comments').insert({ form_check_id: itemId, sender_id: me, body })
     if (error) { setReply(body); alert('That didn’t send: ' + error.message); return }
+    await afterSend(itemId)
+  }
+
+  async function afterSend(itemId) {
     notifyEvent('form_check_reply', { to: items.find(i => i.id === itemId)?.client_id, id: itemId })
     await supabase.from('form_checks').update({ reviewed: true }).eq('id', itemId)
     coachBadgesChanged()
@@ -105,18 +125,21 @@ export default function CoachFormChecks() {
                 {cantPlay[item.id] && <p style={{ fontSize: 13.5, marginTop: 8 }}>This browser can’t play the clip. <a href={videoUrl[item.id]} target="_blank" rel="noreferrer">Open the video file</a> or watch it on your phone.</p>}
                 {item.notes && <p style={{ fontSize: 13.5, marginTop: 8 }}><span className="muted">Client note: </span>{item.notes}</p>}
 
-                <div className="chat-scroll" style={{ marginTop: 10, maxHeight: 220, overflowY: 'auto' }}>
+                <div className="chat-scroll" style={{ marginTop: 10, maxHeight: (comments[item.id] || []).some(c => c.media?.length || loomIds(c.body).length) ? 460 : 220, overflowY: 'auto' }}>
                   {(comments[item.id] || []).map(c => (
-                    <div key={c.id} className={`bubble ${c.sender_id === me ? 'me' : 'them'}`}>{c.body}{c.sent_by_name && <div style={{ fontSize: 10.5, opacity: 0.7, marginTop: 3 }}>sent by {c.sent_by_name}</div>}</div>
+                    <div key={c.id} className={`bubble ${c.sender_id === me ? 'me' : 'them'}`}><CommentBody text={c.body} media={c.media} />{c.sent_by_name && <div style={{ fontSize: 10.5, opacity: 0.7, marginTop: 3 }}>sent by {c.sent_by_name}</div>}</div>
                   ))}
                   <div ref={bottomRef} />
                 </div>
                 <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
-                  <input placeholder="Leave feedback…" value={reply} onChange={e => setReply(e.target.value)} onKeyDown={e => e.key === 'Enter' && send(item.id)} />
+                  <input placeholder="Leave feedback or paste a Loom link…" value={reply} onChange={e => setReply(e.target.value)} onKeyDown={e => e.key === 'Enter' && send(item.id)} />
                   <button className="btn" onClick={() => send(item.id)}>Send</button>
                   {item.reviewed
                     ? <button className="btn-ghost" onClick={() => markReviewed(item.id, false)}>Mark pending</button>
                     : <button className="btn-ghost" onClick={() => markReviewed(item.id, true)}>Mark reviewed</button>}
+                </div>
+                <div data-record-reply style={{ display: 'flex', gap: 8, marginTop: 8, flexWrap: 'wrap', alignItems: 'flex-start' }}>
+                  {['audio', 'video', 'screen'].map(k => <ReplyRecorder key={k} kind={k} onSend={rec => sendMedia(item, rec)} />)}
                 </div>
               </div>
             )}

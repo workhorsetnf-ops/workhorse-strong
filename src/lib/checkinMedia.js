@@ -48,21 +48,29 @@ export function extFor(mime, kind) {
 }
 export const fmtSeconds = s => `${Math.floor((s || 0) / 60)}:${String(Math.round(s || 0) % 60).padStart(2, '0')}`
 
-// Upload a recording and attach it to the check-in. Reads the check-in fresh
-// first so two quick recordings never overwrite each other.
-export async function sendReplyMedia(sb, checkin, { blob, kind, mime, seconds, source }) {
+// Upload one recording into the client's folder. Returns { item } to list on
+// whatever it's a reply to (check-in, workout comment, form check), or { error }.
+export async function uploadRecording(sb, clientId, name, { blob, kind, mime, seconds, source }) {
   const type = mime || blob?.type || (kind === 'video' ? 'video/webm' : 'audio/webm')
   if (!blob || blob.size < 500) return { error: { message: 'That recording came out empty. Try again.' } }
   if (blob.size > MAX_UPLOAD_BYTES) return { error: { message: `That file is ${Math.round(blob.size / 1048576)} MB. The limit is 100 MB, so keep it shorter.` } }
-  const path = `${checkin.client_id}/${checkin.id}-${Date.now()}.${extFor(type, kind)}`
+  const path = `${clientId}/${name}-${Date.now()}.${extFor(type, kind)}`
   const { error: upErr } = await sb.storage.from(REPLY_BUCKET).upload(path, blob, { contentType: type.split(';')[0] })
   if (upErr) return { error: upErr }
+  return { item: { kind, path, seconds: Math.round(seconds || 0) || null, at: new Date().toISOString(), ...(source === 'screen' ? { source: 'screen' } : {}) } }
+}
+export const dropRecording = (sb, item) => { sb.storage.from(REPLY_BUCKET).remove?.([item.path]) }   // don't leave an orphaned file behind
+
+// Attach a recording to the check-in. Reads the check-in fresh first so two
+// quick recordings never overwrite each other.
+export async function sendReplyMedia(sb, checkin, rec) {
+  const { item, error: upErr } = await uploadRecording(sb, checkin.client_id, checkin.id, rec)
+  if (upErr) return { error: upErr }
   const { data: fresh } = await sb.from('checkins').select('id, coach_feedback, status, feedback_media').eq('id', checkin.id).maybeSingle()
-  const item = { kind, path, seconds: Math.round(seconds || 0) || null, at: new Date().toISOString(), ...(source === 'screen' ? { source: 'screen' } : {}) }
   const patch = replyPatch(fresh || checkin, item)
   const { error } = await sb.from('checkins').update(patch).eq('id', checkin.id)
   if (error) {
-    sb.storage.from(REPLY_BUCKET).remove?.([path])   // don't leave an orphaned file behind
+    dropRecording(sb, item)
     return { error }
   }
   return { item, patch }

@@ -1,12 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { supabase } from '../../lib/supabase'
 import { toNum } from '../../lib/num'
-import { asksForNotes, scaleMax } from '../../lib/checkinForms'
+import { answerText, asksForNotes, scaleMax } from '../../lib/checkinForms'
 import CheckinEditor from '../CheckinEditor'
 import { clientCanEdit, blankQuestions } from '../../lib/checkinEdit'
-import ReplyMedia from '../../lib/ReplyMedia'
-import { asList, isMediaLabel } from '../../lib/checkinMedia'
+import CommentBody from '../CommentBody'
 import { notifyEvent } from '../../lib/push'
 import { useAuth } from '../../context/AuthContext'
 import { localDateStr, lastNDays, summarizeWeek } from '../../lib/weeks'
@@ -31,6 +30,15 @@ export default function ClientCheckin() {
   const [done, setDone] = useState(false)
   const [histLoaded, setHistLoaded] = useState(false)
   const [editingId, setEditingId] = useState(null)
+  // answers shown next to the coach's feedback (Update 240): the newest check-in,
+  // or the one a tapped notification points at, starts open
+  const [params] = useSearchParams()
+  const wanted = params.get('open')
+  const [shown, setShown] = useState({})
+  const answersOpen = c => shown[c.id] ?? (wanted ? c.id === wanted : c.id === history[0]?.id)
+  useEffect(() => {
+    if (wanted && histLoaded) document.getElementById('ck-' + wanted)?.scrollIntoView?.({ block: 'start' })
+  }, [wanted, histLoaded])
   const [blankIds, setBlankIds] = useState(new Set())   // questions left empty on submit (Update 199)
 
   async function load() {
@@ -333,9 +341,22 @@ export default function ClientCheckin() {
               {c.coach_feedback && (
                 <div style={{ marginTop: 8, borderLeft: '3px solid var(--orange)', paddingLeft: 10, fontSize: 13.5 }}>
                   <span className="eyebrow" style={{ fontSize: 10 }}>Coach feedback</span>
-                  {!(isMediaLabel(c.coach_feedback) && asList(c.feedback_media).length) && <p style={{ marginTop: 3 }}>{c.coach_feedback}</p>}
-                  {/* voice / video from the coach (Update 202) */}
-                  <ReplyMedia items={c.feedback_media} />
+                  {/* words, Loom links and recordings from the coach (Updates 202, 240) */}
+                  <div style={{ marginTop: 3 }}><CommentBody text={c.coach_feedback} media={c.feedback_media} /></div>
+                </div>
+              )}
+              {editingId !== c.id && (c.form_responses?.length > 0 || c.notes) && (
+                <div data-answers style={{ marginTop: 10 }}>
+                  <button type="button" className="btn-ghost" aria-expanded={answersOpen(c)} style={{ padding: '5px 10px', fontSize: 12 }}
+                    onClick={() => setShown(s => ({ ...s, [c.id]: !answersOpen(c) }))}>{answersOpen(c) ? 'Hide my answers' : 'Show my answers'}</button>
+                  {answersOpen(c) && (
+                    <div style={{ marginTop: 10, display: 'flex', flexDirection: 'column', gap: 10, fontSize: 14 }}>
+                      {(c.form_responses || []).map((r, i) => (
+                        <div key={i}><span className="muted" style={{ fontSize: 13 }}>{r.label}</span><div style={{ fontWeight: 600, whiteSpace: 'pre-wrap' }}>{answerText(r)}</div></div>
+                      ))}
+                      {c.notes && <div><span className="muted" style={{ fontSize: 13 }}>Notes</span><div style={{ whiteSpace: 'pre-wrap' }}>{c.notes}</div></div>}
+                    </div>
+                  )}
                 </div>
               )}
             </div>

@@ -21,6 +21,7 @@ import SessionFeel, { EffortOptions, saveFeedback } from './SessionFeel'
 import SessionThread from '../SessionThread'
 import ExerciseFormCheck, { useFormChecks } from './ExerciseFormCheck'
 import { isGroup } from './GroupMembership'
+import { loomEmbed } from '../../lib/loom'
 import { loadThread } from '../../lib/sessionComments'
 import { withLetters, videoLinks, sessionStreak, dateRange } from '../../lib/clientRx'
 import { complianceStart } from '../../lib/compliance'
@@ -32,10 +33,6 @@ import { Thermometer, Snowflake, X as XIcon, Check as CheckIcon, ChevronDown, Hi
 
 function roundTo5(n) { return Math.round(n / 5) * 5 }
 
-function loomEmbed(url) {
-  const m = (url || '').match(/loom\.com\/(?:share|embed)\/([a-zA-Z0-9]+)/)
-  return m ? `https://www.loom.com/embed/${m[1]}` : null
-}
 
 const prefixOf = l => (l || '').replace(/[0-9]/g, '')
 const isNumbered = l => /^[A-Z]+\d+$/.test(l || '')
@@ -2151,9 +2148,9 @@ export default function ClientTraining() {
       {!calMode && activeDay && showList && exercises.length > 0 && (activeDay.track || 'exercise') !== 'lifestyle' && (
         <SessionFeel profile={profile} day={activeDay} logged={anyLogged} date={sessionDate} />
       )}
-      {/* Update 201: anything the coach said about today's session, right under it */}
+      {/* Update 201: anything the coach said about this session (past ones too, Update 240), right under it */}
       {!calMode && activeDay && showList && exercises.length > 0 && profile?.id && (
-        <TodayComments profile={profile} />
+        <TodayComments key={sessionDate} profile={profile} date={sessionDate} />
       )}
       {!calMode && activeDay && showList && exercises.length > 0 && (
         <button className="btn" onClick={saveWorkout}>{saved ? 'Workout saved ✓' : 'Save workout'}</button>
@@ -2165,11 +2162,10 @@ export default function ClientTraining() {
   )
 }
 
-// Update 201: the coach's comments on today's workout, shown only if there are any
-function TodayComments({ profile }) {
+// Update 201: the coach's comments on this day's workout, shown only if there are any
+function TodayComments({ profile, date }) {
   const [coachId, setCoachId] = useState(null)
   const [rows, setRows] = useState(null)
-  const date = todayStr()
   useEffect(() => {
     let live = true
     loadThread(profile.id, 'workout', date).then(r => { if (live) setRows(r) })

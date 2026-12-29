@@ -140,7 +140,8 @@ test('Clients table: stats strip, due pills, compliance, tags, search, archive',
   for (let i = 0; i < 4; i++) await tick()
   expect(el.querySelector('[data-stat="total"]').textContent).toBe('2')
   expect(el.querySelector('[data-stat="consult"]').textContent).toBe('50%')      // Kenneth had a call
-  expect(el.querySelector('[data-stat="touch"]').textContent).toBe(new Date(Date.now() - 6 * 864e5) >= new Date(mondayOf(today) + 'T00:00:00') ? '50%' : '0%')
+  const touched = [6, 1]   // days ago: Charles was messaged, Kenneth checked in; only this week's (from Monday) count
+  expect(el.querySelector('[data-stat="touch"]').textContent).toBe(`${touched.filter(n => addDays(today, -n) >= mondayOf(today)).length * 50}%`)
   const charles = el.querySelector('[data-client="Charles Quinn"]')
   // trains every day; logged the last 3 days, not today → next due is today (green)
   expect(charles.querySelector('[data-col="exdue"]').textContent).toMatch(/Last|Yesterday|Today/)

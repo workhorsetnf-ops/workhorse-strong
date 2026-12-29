@@ -14,8 +14,8 @@ import { localDateStr } from '../../lib/weeks'
 import { checkinCard } from '../../lib/coachRoster'
 import { coachBadgesChanged } from '../../lib/coachBadges'
 import ReplyRecorder from '../../lib/ReplyRecorder'
-import ReplyMedia from '../../lib/ReplyMedia'
-import { sendReplyMedia, asList, isMediaLabel } from '../../lib/checkinMedia'
+import CommentBody from '../CommentBody'
+import { sendReplyMedia } from '../../lib/checkinMedia'
 import Avatar from '../Avatar'
 
 const md = ymd => new Date(ymd + 'T00:00:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
@@ -154,10 +154,9 @@ export default function CheckinFeedCard({ c, client, me, onChanged, touch = null
       <div style={{ borderTop: '1px solid var(--line)', background: 'rgba(255,255,255,.02)', padding: '14px 20px', display: 'flex', flexDirection: 'column', gap: 10 }}>
         <div style={{ fontSize: 14, fontWeight: 600, borderBottom: '2px solid var(--blue)', alignSelf: 'flex-start', paddingBottom: 4 }}>Comments</div>
         {replied && (
-          <div data-reply style={{ background: 'var(--steel)', borderRadius: 10, padding: '10px 12px', fontSize: 14, whiteSpace: 'pre-wrap' }}>
+          <div data-reply style={{ background: 'var(--steel)', borderRadius: 10, padding: '10px 12px', fontSize: 14 }}>
             <div className="muted" style={{ fontSize: 11.5, marginBottom: 3 }}>Your reply</div>
-            {!(isMediaLabel(c.coach_feedback) && asList(c.feedback_media).length) && c.coach_feedback}
-            <ReplyMedia items={c.feedback_media} />
+            <CommentBody text={c.coach_feedback} media={c.feedback_media} />
           </div>
         )}
         <textarea rows={3} placeholder={replied ? `Add a follow-up (goes to ${first}’s Messages)…` : `Reply to ${first}’s check-in…`} value={text} onChange={e => setText(e.target.value)} aria-label="Check-in reply" />

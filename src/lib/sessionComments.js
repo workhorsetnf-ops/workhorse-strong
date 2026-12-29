@@ -2,6 +2,8 @@
 // insights they're about. Thread = (client, kind, ref_date); insights threads
 // ignore the date and show the most recent comments.
 import { supabase } from './supabase'
+import { notifyEvent } from './push'
+import { mediaLabel } from './checkinMedia'
 
 export const KIND_LABEL = { workout: 'Workout', lifestyle: 'Daily log', insights: 'Your insights' }
 
@@ -48,14 +50,17 @@ export async function loadThread(clientId, kind, refDate) {
 
 // Save the comment on the session; optionally drop a copy in Messages
 // (that's what pings the other side). Returns { row, error, fallback }.
-export async function postComment({ me, clientId, recipientId, kind, refDate, title, body, alsoChat }) {
-  const text = String(body || '').trim()
+export async function postComment({ me, clientId, recipientId, kind, refDate, title, body, alsoChat, media }) {
+  const text = String(body || '').trim() || (media ? mediaLabel(media.kind) : '')
   if (!text) return { error: { message: 'Empty comment' } }
-  const row = { client_id: clientId, author_id: me, kind, ref_date: refDate, body: text.slice(0, 2000) }
+  const row = { client_id: clientId, author_id: me, kind, ref_date: refDate, body: text.slice(0, 2000), ...(media ? { media: [media] } : {}) }
   const { data, error } = await supabase.from('session_comments').insert(row).select().single()
+  // a recording can't go to Messages in its place, so say so rather than lose it
+  if (error && media) return { error }
   const fallback = !!error   // table missing: still get the words to them as a message
   if ((alsoChat || fallback) && recipientId) {
-    const { error: mErr } = await supabase.from('messages').insert({ sender_id: me, recipient_id: recipientId, body: `Re: ${threadLabel(kind, refDate, title)} — ${text}` })
+    const { error: mErr } = await supabase.from('messages').insert({ sender_id: me, recipient_id: recipientId, body: `Re: ${threadLabel(kind, refDate, title)} — ${text}${media ? ' (play it on your Home screen, under Coach comments)' : ''}` })
+    if (!mErr) notifyEvent('message', { to: recipientId })
     if (fallback) return { row: null, error: mErr, fallback: true }
   }
   return { row: data || { ...row, created_at: new Date().toISOString() }, error, fallback }

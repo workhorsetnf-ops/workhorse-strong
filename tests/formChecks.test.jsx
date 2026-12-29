@@ -160,7 +160,7 @@ test('coach page shows the logged numbers and a reply notifies the client', asyn
   const el = await mount(<CoachFormChecks />)
   expect(el.textContent).toContain('Set 1 · 315 × 5 · RIR 2')
   await act(async () => [...el.querySelectorAll('strong')].find(x => x.textContent === 'Brian P').click()); await tick()
-  const inp = el.querySelector('input[placeholder="Leave feedback…"]')
+  const inp = el.querySelector('input[placeholder^="Leave feedback"]')
   await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(inp, 'Great depth'); inp.dispatchEvent(new Event('input', { bubbles: true })) })
   await click(byText(el, 'Send'))
   expect(notified[0]).toEqual(['form_check_reply', { to: 'me', id: 'f1' }])
