@@ -3,9 +3,11 @@
 // that opens Messages on the coach's phone with their number and a reminder
 // already typed. Sent from his own number, so nothing to register or pay for.
 // Clients drop off the list the moment they submit.
+// Update 242: sits at the top of the Dashboard as one line (how many to send,
+// how many are late, who); tap it for the list.
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { MessageSquareText, Copy, Check, Pencil } from 'lucide-react'
+import { MessageSquareText, Copy, Check, ChevronDown, Pencil } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
 import { localDateStr } from '../../lib/weeks'
 import { addDays } from '../../lib/dashboard'
@@ -26,6 +28,7 @@ export default function CheckinTexts() {
   const [editing, setEditing] = useState(null)    // draft texts while editing
   const [copied, setCopied] = useState(null)
   const [loaded, setLoaded] = useState(false)
+  const [open, setOpen] = useState(false)
 
   async function load() {
     const [{ data: cl }, { data: ck }, tx, st, { data: assigns }] = await Promise.all([
@@ -67,27 +70,33 @@ export default function CheckinTexts() {
     setTexts(next); setEditing(null)
   }
 
-  if (!loaded) return null
   const sentSet = new Set(Object.keys(sent))
   const rows = textList(clients, last, today, sentSet, slot)
-  const left = rows.filter(r => !r.texted).length
+  const todo = rows.filter(r => !r.texted)
+  const late = todo.filter(r => r.state === 'late').length
+  const names = todo.map(r => (r.client.full_name || 'Client').trim().split(/\s+/)[0]).join(', ')
   const ua = typeof navigator !== 'undefined' ? navigator.userAgent : ''
 
   return (
-    <div className="card" style={{ marginBottom: 16 }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <MessageSquareText size={20} color="var(--orange)" />
-          <h2 style={{ fontSize: 18 }}>Check-in texts</h2>
-          {rows.length > 0 && <span className="muted" style={{ fontSize: 13 }}>{left ? `${left} to send` : 'all sent ✓'}</span>}
-        </div>
-        <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+    <section className="rx-panel ck-texts" aria-label="Check-in texts">
+      <button type="button" className="ck-line" aria-expanded={open} onClick={() => setOpen(o => !o)}>
+        <MessageSquareText size={18} color="var(--orange)" aria-hidden="true" />
+        <b>Check-in texts</b>
+        {!loaded ? null : !rows.length ? <span className="muted">Nobody due today</span> : !todo.length ? <span style={{ color: 'var(--green)' }}>All sent ✓</span> : <>
+          <span style={{ color: 'var(--orange-hot)', fontWeight: 700 }}>{todo.length} to send</span>
+          {late > 0 && <span style={{ color: 'var(--red)', fontWeight: 700 }}>{late} late</span>}
+          <span className="muted ck-names">{names}</span>
+        </>}
+        <ChevronDown size={18} aria-hidden="true" style={{ marginLeft: 'auto', transform: open ? 'rotate(180deg)' : 'none' }} />
+      </button>
+
+      {open && loaded && <>
+        <div style={{ display: 'flex', gap: 6, alignItems: 'center', marginTop: 12 }}>
           {['morning', 'evening'].map(s => (
             <button key={s} onClick={() => setSlot(s)} className={slot === s ? 'btn' : 'btn-ghost'} style={{ padding: '5px 12px', fontSize: 13 }}>{s === 'morning' ? 'Morning' : 'Last call'}</button>
           ))}
           {settingsOk && <button className="btn-ghost" title="Edit the texts" onClick={() => setEditing(editing ? null : { ...texts })} style={{ padding: '5px 9px' }}><Pencil size={15} /></button>}
         </div>
-      </div>
 
       {editing && (
         <div style={{ marginTop: 12, display: 'grid', gap: 10 }}>
@@ -140,6 +149,7 @@ export default function CheckinTexts() {
           <div className="muted" style={{ fontSize: 12, marginTop: 8 }}>Opens Messages on your phone with the text ready. Hit send, then come back here for the next one.</div>
         </div>
       )}
-    </div>
+      </>}
+    </section>
   )
 }

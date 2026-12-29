@@ -450,6 +450,8 @@ export default function CoachHome() {
       <div className="rx-one">
       <h1 style={{ fontSize: 32, marginBottom: 14 }}>Dashboard</h1>
 
+      <CheckinTexts />
+
       <section className="rx-panel" aria-label="Needs Attention" ref={attentionRef} style={{ marginBottom: 18, scrollMarginTop: 80 }}>
       <div className="rx-tabs" role="tablist">
         <button role="tab" aria-selected={view === 'attention'} onClick={() => setView('attention')}>Needs Attention</button>
@@ -654,11 +656,10 @@ export default function CoachHome() {
 
       <section className="rx-panel" aria-label="More" style={{ marginBottom: 18, padding: '14px 22px' }}>
         <button type="button" className="cs-sum" aria-expanded={moreOpen} onClick={() => setMoreOpen(o => !o)}>
-          <span><b>More</b> <span className="muted">Check-in texts, programs ending{ending > 0 && <b style={{ color: 'var(--gold)' }}> ({ending})</b>}, shows & travel, setup</span></span>
+          <span><b>More</b> <span className="muted">Programs ending{ending > 0 && <b style={{ color: 'var(--gold)' }}> ({ending})</b>}, shows & travel, setup</span></span>
           <ChevronDown size={18} aria-hidden="true" style={{ marginLeft: 'auto', flexShrink: 0, transform: moreOpen ? 'rotate(180deg)' : 'none' }} />
         </button>
         {moreOpen && <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginTop: 14 }}>
-          <CheckinTexts />
           <ProgramsEndingCard />
           <ClientEventsCard />
           <SetupStatusCard />
