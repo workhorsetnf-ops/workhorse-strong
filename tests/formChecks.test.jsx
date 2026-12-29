@@ -23,6 +23,7 @@ vi.mock('../src/lib/media', async o => ({ ...(await o()), videoSeconds: async f 
 import ClientTraining from '../src/pages/client/ClientTraining'
 import CoachFormChecks from '../src/pages/coach/CoachFormChecks'
 import { supabase } from '../src/lib/supabase'
+import { loadCoachBadges } from '../src/lib/coachBadges'
 import { addClip, getClips, flush, retryClips, removeClip } from '../src/lib/formCheckQueue'
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 URL.createObjectURL = () => 'blob:x'; URL.revokeObjectURL = () => {}
@@ -165,4 +166,27 @@ test('coach page shows the logged numbers and a reply notifies the client', asyn
   await click(byText(el, 'Send'))
   expect(notified[0]).toEqual(['form_check_reply', { to: 'me', id: 'f1' }])
   expect(sb.db.form_checks[0].reviewed).toBe(true)
+})
+
+// Update 244: the badge said 1 while Pending said "Nothing here."
+const seen = { id: 'f1', client_id: 'me', exercise_name: 'Back Squat', video_path: 'me/a.mov', reviewed: true, created_at: TODAY + 'T09:00:00Z' }
+const said = (id, sender_id, hour, form_check_id = 'f1') => ({ id, form_check_id, sender_id, body: 'msg ' + id, read_at: null, created_at: `${TODAY}T${hour}:00:00Z` })
+test('a client reply on a reviewed video shows in Pending, matches the badge, and clears once opened', async () => {
+  sb = world({}, { form_checks: [seen], form_check_comments: [said('c1', 'coach', 10), said('c2', 'me', 11)] })
+  expect((await loadCoachBadges('coach')).formChecks).toBe(1)
+  const el = await mount(<CoachFormChecks />)
+  expect(el.textContent).toContain('New reply')
+  const row = () => [...el.querySelectorAll('strong')].find(x => x.textContent === 'Brian P')
+  await click(row()); expect(el.textContent).toContain('msg c2')
+  expect((await loadCoachBadges('coach')).formChecks).toBe(0)
+  await click(row()); await tick()
+  expect(el.textContent).toContain('Nothing here.')
+})
+test('answered replies and archived clients never hold the badge on', async () => {
+  sb = world({}, { form_checks: [seen], form_check_comments: [said('c2', 'me', 11), said('c3', 'coach', 12)] })
+  expect((await loadCoachBadges('coach')).formChecks).toBe(0)
+  sb = world({}, { form_checks: [{ ...seen, reviewed: false }], form_check_comments: [said('c2', 'me', 11)] })
+  expect((await loadCoachBadges('coach')).formChecks).toBe(1)          // one video, counted once
+  sb.db.profiles[0].status = 'exited'
+  expect((await loadCoachBadges('coach')).formChecks).toBe(0)
 })
