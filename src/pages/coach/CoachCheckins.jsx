@@ -19,6 +19,7 @@ import { paymentSummary } from '../../lib/payments'
 import { localDateStr, logDate, resolveAssignment, dayShowsInWeek } from '../../lib/weeks'
 import { splitForWeek, dropRestTicks, addDays, checkinOutlook, shortDate } from '../../lib/dashboard'
 import { loadProgramSchedule, restDates } from '../../lib/conditioning'
+import { countSessions, dayOfExercises } from '../../lib/sessionsDone'
 import { targetsFrom } from '../../lib/mealplan'
 import { calorieOk } from '../../lib/foodlog'
 import { checkinDays, checkinWeekStats, closeness } from '../../lib/checkinWeek'
@@ -159,10 +160,13 @@ export function WeekNumbers({ c, profile }) {
           planned = split.filter(x => x.sessions.length).length
         }
       }
-      const workoutDates = new Set((wl.data || []).filter(r => (r.session_track || 'exercise') === 'exercise').map(logDate).filter(x => days.includes(x)))
+      const lifts = (wl.data || []).filter(r => (r.session_track || 'exercise') === 'exercise')
+      const dailyRows = dropRestTicks(daily.data, restDates(days, schedule, moves.data || []))
+      const sessionsDone = countSessions(days, { logs: lifts, dayOf: await dayOfExercises(supabase, lifts), daily: dailyRows, schedule, moves: moves.data || [] })
+      const workoutDates = new Set(lifts.map(logDate).filter(x => days.includes(x)))
       const stats = checkinWeekStats({
         days, today: localDateStr(), mealLogs: meals.data || [], targets: targetsFrom(profile, plan.data),
-        workoutDates, daily: dropRestTicks(daily.data, restDates(days, schedule, moves.data || [])), planned, stepsTarget: profile.steps_target,
+        workoutDates, sessionsDone, daily: dailyRows, planned, stepsTarget: profile.steps_target,
       })
       if (live) setSt(stats)
     })()

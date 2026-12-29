@@ -25,6 +25,8 @@ import ClientTraining from '../src/pages/client/ClientTraining'
 import DailyRx from '../src/pages/client/DailyRx'
 import ClientProgress from '../src/pages/client/ClientProgress'
 import { scoreWeek, expectedSessions, restDatesIn, weekDays } from '../src/lib/adherence'
+import CoachReview from '../src/pages/coach/CoachReview'
+import { countSessions } from '../src/lib/sessionsDone'
 import { WeekNumbers } from '../src/pages/coach/CoachCheckins'
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 
@@ -42,6 +44,7 @@ const world = logs => makeSb({
   programs: [{ id: 'p1', name: 'Split', notes: '' }], program_blocks: [block], program_days: days,
   program_exercises: [
     { id: 'lift', day_id: 'd1', name: 'Bench Press', letter: 'A', sets: 1, reps: '8', rir: '2', position: 0, week_targets: [] },
+    { id: 'squat', day_id: 'd2', name: 'Squat', letter: 'A', sets: 1, reps: '8', rir: '2', position: 0, week_targets: [] },
     { id: 'walk', day_id: 'dr', name: 'Mobility flow', letter: 'A', sets: 1, reps: '10', rir: '', position: 0, week_targets: [] },
   ],
   exercise_library: [], exercise_alternatives: [], exercise_swaps: [], exercise_block_swaps: [], exercise_missed: [],
@@ -95,7 +98,7 @@ test('the calendar schedule shows the rest card but never as a workout', () => {
 })
 
 test('check-in: 2 sessions done plus a logged rest day reads 2 / 2, not 3 / 2', async () => {
-  sb = world([log('lift', MON, 'exercise'), log('lift', TUE, 'exercise'), log('walk', WED, 'lifestyle')])
+  sb = world([log('lift', MON, 'exercise'), log('squat', TUE, 'exercise'), log('walk', WED, 'lifestyle')])
   const c = { id: 'k1', client_id: 'me', period_start: MON, period_end: '2026-12-06', submitted_at: '2026-12-06T18:00:00Z' }
   const el = await mount(<WeekNumbers c={c} profile={{ id: 'me' }} />)
   const box = [...el.querySelectorAll('div')].find(d => d.firstElementChild?.textContent === 'Workouts')
@@ -114,7 +117,7 @@ test('client Home: a rest day, no ✓ trained, with the card still one tap away'
 // ---------- Update 239: "Trained today? Yes" on an empty rest card ----------
 const ticked = [{ client_id: 'me', log_date: WED, trained: true }]
 test('ticking Trained on a rest day does not add a session to the check-in', async () => {
-  sb = world([log('lift', MON, 'exercise'), log('lift', TUE, 'exercise')]); sb.db.daily_logs = ticked
+  sb = world([log('lift', MON, 'exercise'), log('squat', TUE, 'exercise')]); sb.db.daily_logs = ticked
   const c = { id: 'k1', client_id: 'me', period_start: MON, period_end: '2026-12-06', submitted_at: '2026-12-06T18:00:00Z' }
   const el = await mount(<WeekNumbers c={c} profile={{ id: 'me' }} />)
   const box = [...el.querySelectorAll('div')].find(d => d.firstElementChild?.textContent === 'Workouts')
@@ -149,7 +152,7 @@ const workoutsBox = async () => {
 const tickOn = date => ({ client_id: 'me', log_date: date, trained: true })
 const cardio = { id: 'dc', block_id: 'b1', day_number: 4, day_label: 'Engine Day', position: 3, track: 'conditioning' }
 test('ticks on a cardio-only day and a blank day leave the check-in at 2 / 2', async () => {
-  sb = world([log('lift', MON, 'exercise'), log('lift', TUE, 'exercise')])
+  sb = world([log('lift', MON, 'exercise'), log('squat', TUE, 'exercise')])
   sb.db.program_days = [...days, cardio]
   sb.db.daily_logs = [tickOn('2026-12-03'), tickOn('2026-12-06')]
   expect(await workoutsBox()).toBe('2/2')
@@ -163,8 +166,31 @@ test('a tick still counts on a missed lifting day, and on the day it was moved t
   expect(await workoutsBox()).toBe('2/2')
 })
 test('sets logged on a blank day still count, and no program means every tick counts', async () => {
-  sb = world([log('lift', MON, 'exercise'), log('lift', '2026-12-05', 'exercise')])
+  sb = world([log('lift', MON, 'exercise'), log('squat', '2026-12-05', 'exercise')])
   expect(await workoutsBox()).toBe('2/2')
   expect(restDates(weekDays(MON), null).size).toBe(0)
   expect(restDates(weekDays(MON), { assignment: null, blocks: [], oneOffs: [] }).size).toBe(0)
+})
+
+// ---------- Update 246: the same workout logged on two days is one session ----------
+const DUP = [log('lift', MON, 'exercise'), log('lift', TUE, 'exercise'), log('squat', WED, 'exercise')]   // Upper Mon + Tue, Lower done Wed
+test('check-in: a workout logged twice counts once', async () => {
+  sb = world(DUP)
+  expect(await workoutsBox()).toBe('2/2')
+})
+test('weekly review: a workout logged twice counts once', async () => {
+  sb = world(DUP)
+  const { Routes, Route } = await import('react-router-dom')
+  const el = await mount(<Routes><Route path="/coach/review/:clientId" element={<CoachReview />} /></Routes>, `/coach/review/me?week=${MON}`)
+  expect(el.textContent).toContain('2 / 2')
+  expect(el.textContent).not.toContain('3 / 2')
+})
+test('countSessions: two workouts in a day, a removed program, and a tick for a workout done another day', () => {
+  const wk = weekDays(MON), dayOf = { lift: 'd1', squat: 'd2' }
+  const schedule = { assignment: { week_mode: 'auto', start_date: MON }, blocks: [block], daysByBlock: { b1: days }, rotationsByBlock: {}, oneOffs: [] }
+  expect(countSessions(wk, { logs: [log('lift', MON), log('squat', MON)], dayOf })).toBe(2)
+  expect(countSessions(wk, { logs: [log('gone1', MON), log('gone2', MON), log('gone1', WED)], dayOf })).toBe(2)
+  expect(countSessions(wk, { logs: DUP, dayOf, daily: [tickOn(TUE)], schedule })).toBe(2)
+  expect(countSessions(wk, { logs: [log('squat', WED)], dayOf, daily: [tickOn(TUE)], schedule })).toBe(1)   // Lower was due Tue, done Wed
+  expect(countSessions(wk, { logs: [log('lift', MON)], dayOf, daily: [tickOn(TUE)], schedule })).toBe(2)
 })
