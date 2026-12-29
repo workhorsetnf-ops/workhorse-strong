@@ -5,7 +5,9 @@
 // Documents, Assessments, Metrics, Goals, Training Schedule, Equipment,
 // Profile) that slides a panel out next to it; keyboard letters open them too.
 // Right: a full month calendar with every session written out inside its day:
-// green = trained, red = missed, orange = coming up. "+" on any day opens the
+// green = trained, red = missed, orange = coming up. A workout done on another
+// day that week shows in full on the day it was done, and its planned day says
+// "Done Saturday" (Update 241). "+" on any day opens the
 // CoachRx-style day menu (Update 204): Assign program (starting that day),
 // Rest day (skip what's scheduled, so it isn't missed), New workout (a one-off
 // for just this client) and Paste (a copied session onto that day).
@@ -29,7 +31,7 @@ import ClientStatusCard from './ClientStatusCard'
 import ClientActivity, { FEED_TABS } from './ClientActivity'
 import CoachClientDay, { OneOffBuilder } from './CoachClientDay'
 import { PANELS, Panel } from './ClientPanels'
-import { monthGrid, sessionState, GROUP_COLORS } from '../../lib/workspace'
+import { doneAnotherDay, monthGrid, sessionState, GROUP_COLORS } from '../../lib/workspace'
 
 const STATE_COLOR = { done: 'var(--green)', missed: 'var(--red)', planned: 'var(--orange)', today: 'var(--orange)' }
 const md = (ymd, o) => new Date(ymd + 'T00:00:00').toLocaleDateString(undefined, o)
@@ -251,6 +253,10 @@ function MonthView({ clientId, client, me }) {
   }, [data])
   const loggedDays = useMemo(() => new Set((data?.logs || []).map(logDate).filter(Boolean)), [data])
   const missedEx = useMemo(() => new Set((data?.missed || []).map(m => `${m.exercise_id}|${m.missed_date}`)), [data])
+  const moved = useMemo(() => {
+    const all = weeks.map(wk => doneAnotherDay(wk, d => byDate[d] || [], loggedEx, exByDay))
+    return { doneOn: Object.assign({}, ...all.map(a => a.doneOn)), extra: Object.assign({}, ...all.map(a => a.extra)) }
+  }, [weeks, byDate, loggedEx, exByDay])
   const [y, m] = ym.split('-').map(Number)
   const shift = n => { const d = new Date(y, m - 1 + n, 1); setYm(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`) }
 
@@ -264,6 +270,7 @@ function MonthView({ clientId, client, me }) {
   function dayCell(d) {
     const ss = (byDate[d] || []).filter(s => (tab === 'lifestyle') === ((s.track || 'exercise') === 'lifestyle'))
     const skipped = tab === 'exercise' ? skippedFor(d) : []
+    const extra = tab === 'exercise' ? moved.extra[d] || [] : []
     const logged = lifeLogged(d)
     return (
       <div key={d} className={`cw-day${d.slice(0, 7) !== ym ? ' out' : ''}${d === today ? ' today' : ''}`} data-date={d}>
@@ -280,8 +287,17 @@ function MonthView({ clientId, client, me }) {
           </div>
         )}
         {!data ? null : tab === 'exercise' ? <>
-          {ss.map((s, i) => <SessionCard key={s.id + d} s={s} d={d} today={today} exs={exByDay[s.id]} loggedEx={loggedEx} missedEx={missedEx} loggedDay={loggedDays.has(d)}
+          {ss.map((s, i) => moved.doneOn[`${s.id}|${d}`] ? (
+            <div key={s.id + d} className="cw-session" data-done-elsewhere={s.day_label} style={{ borderColor: 'var(--line)' }}>
+              <strong style={{ color: 'var(--green)', overflowWrap: 'anywhere' }}>{s.day_label}</strong>
+              <span style={{ display: 'flex', alignItems: 'center', gap: 5 }}><Check size={13} strokeWidth={3} color="var(--green)" /> Done {md(moved.doneOn[`${s.id}|${d}`], { weekday: 'long' })}</span>
+              {i === 0 && data.talk?.[`workout|${d}`] > 0 && comments('workout', d, s.day_label || 'Workout')}
+            </div>
+          ) : <SessionCard key={s.id + d} s={s} d={d} today={today} exs={exByDay[s.id]} loggedEx={loggedEx} missedEx={missedEx} loggedDay={loggedDays.has(d)}
             copied={clip?.s.id === s.id} onCopy={() => { setClip({ s }); say(`Copied “${s.day_label}”. Open Add New on any day and Paste.`) }} foot={i === 0 && comments('workout', d, s.day_label || 'Workout')} />)}
+          {extra.map(({ s, planned }, i) => <SessionCard key={'extra' + s.id + d} s={{ ...s, movedFrom: null }} d={d} today={today} exs={exByDay[s.id]} loggedEx={loggedEx} missedEx={missedEx} loggedDay
+            note={planned ? `Planned for ${md(planned, { weekday: 'long' })}` : 'Not on the schedule'}
+            copied={clip?.s.id === s.id} onCopy={() => { setClip({ s }); say(`Copied “${s.day_label}”. Open Add New on any day and Paste.`) }} foot={i === 0 && !ss.length && comments('workout', d, s.day_label || 'Workout')} />)}
           {skipped.map(s => (
             <div key={'skip' + s.id} className="cw-session" data-skipped={s.day_label} style={{ borderColor: 'var(--line)' }}>
               <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}><strong style={{ flex: 1, color: 'var(--green)' }}>Rest Day</strong>
@@ -289,7 +305,7 @@ function MonthView({ clientId, client, me }) {
               <span className="muted" style={{ fontSize: 11.5 }}>{s.day_label} skipped</span>
             </div>
           ))}
-          {!ss.length && !skipped.length && (loggedDays.has(d)
+          {!ss.length && !extra.length && !skipped.length && (loggedDays.has(d)
             ? <div className="cw-session" style={{ borderColor: 'var(--green)' }}><strong style={{ color: 'var(--green)' }}>Trained ✓</strong><span className="muted" style={{ fontSize: 11.5 }}>Not on the schedule</span>{comments('workout', d, 'Workout')}</div>
             : Object.values(byDate).some(l => l.length) && <span className="cw-rest">Rest Day</span>)}
         </> : <LifestyleCell sessions={ss} log={data.daily[d]} client={client} plan={data.plan} food={data.meals.filter(m => m.logged_on === d)}
@@ -388,7 +404,7 @@ function EmptyReason({ data, weeks, byDate, onJump }) {
   return bar('var(--gold)', <>Nothing scheduled between {md(first, { month: 'short', day: 'numeric' })} and {md(last, { month: 'short', day: 'numeric' })}. Check their training days (Training Schedule panel) and that the program has workouts.</>)
 }
 
-function SessionCard({ s, d, today, exs, loggedEx, missedEx, loggedDay, onCopy, copied, foot }) {
+function SessionCard({ s, d, today, exs, loggedEx, missedEx, loggedDay, onCopy, copied, foot, note }) {
   const cond = s.track === 'conditioning'
   const anyLogged = (exs || []).some(x => loggedEx.has(`${x.id}|${d}`)) || (!exs?.length && loggedDay)
   const state = sessionState(d, today, anyLogged)
@@ -402,6 +418,7 @@ function SessionCard({ s, d, today, exs, loggedEx, missedEx, loggedDay, onCopy, 
         {onCopy && <button type="button" onClick={onCopy} aria-label={`Copy ${s.day_label}`} title={copied ? 'Copied: open + on any day and Paste' : 'Copy this session'}
           style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', color: copied ? 'var(--orange-hot)' : 'var(--muted)', display: 'flex' }}><Copy size={12.5} /></button>}
       </strong>
+      {note && <span className="muted" style={{ fontSize: 11.5 }}>{note}</span>}
       {s.warmup && <div className="cw-ex"><span><span className="nm">Warmup</span><span className="rx">{s.warmup.split('\n')[0].slice(0, 60)}</span></span></div>}
       {exs === undefined ? <span className="muted" style={{ fontSize: 11.5 }}>Loading…</span> : rxGroups(exs).map((grp, gi) => {
         const bar = grp.grouped ? GROUP_COLORS[g++ % GROUP_COLORS.length] : 'transparent'

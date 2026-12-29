@@ -24,6 +24,28 @@ export function sessionState(d, today, logged) {
   return d === today ? 'today' : 'planned'
 }
 
+// Workouts done on a different day than planned (Update 241). Within one
+// Monday-Sunday week, a session logged on a date it wasn't scheduled for is
+// matched to the earliest day it was scheduled and not done.
+//   week: 7 dates; sessionsOn: ymd -> sessions; loggedEx: Set of 'exerciseId|ymd';
+//   exByDay: session id -> its exercises
+// -> { doneOn: { 'sessionId|planned date': date done },
+//      extra: { date done: [{ s, planned }] } }   planned null = done again, nothing to match
+export function doneAnotherDay(week, sessionsOn, loggedEx, exByDay) {
+  const doneOn = {}, extra = {}
+  const plan = week.flatMap(d => sessionsOn(d).filter(s => (s.track || 'exercise') !== 'lifestyle').map(s => ({ s, d })))
+  const wasLogged = (id, d) => (exByDay[id] || []).some(x => loggedEx.has(`${x.id}|${d}`))
+  const ids = [...new Set(plan.map(p => p.s.id))]
+  for (const d of week) for (const id of ids) {
+    if (!wasLogged(id, d) || plan.some(p => p.s.id === id && p.d === d)) continue
+    const mine = plan.filter(p => p.s.id === id)
+    const open = mine.find(p => !wasLogged(id, p.d) && !doneOn[`${id}|${p.d}`])
+    if (open) doneOn[`${id}|${open.d}`] = d
+    ;(extra[d] ||= []).push({ s: (open || mine[0]).s, planned: open ? open.d : null })
+  }
+  return { doneOn, extra }
+}
+
 // The CoachRx goal list, plus anything custom the coach typed
 export const GOAL_OPTIONS = [
   'Build muscle', 'Lose body fat', 'Get stronger', 'Improve conditioning / cardio',
