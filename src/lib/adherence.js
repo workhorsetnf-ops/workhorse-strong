@@ -2,7 +2,8 @@
 // automatic 100-point weekly scorecard. Pure functions (no Supabase) so the
 // rules can be tested and so the coach page, client Home and the push job all
 // use exactly the same logic. All dates are local 'YYYY-MM-DD' strings.
-import { addDays, daysBetween, mondayIndex, splitForWeek, restDatesOf, checkinDueDate } from './dashboard.js'
+import { addDays, daysBetween, mondayIndex, splitForWeek, checkinDueDate } from './dashboard.js'
+import { restDates } from './conditioning.js'
 import { resolveBlockWeek, dayShowsInWeek, isPausedOn, pausedWeeksBefore } from './weeks.js'
 
 // ---------------------------------------------------------------- tiers
@@ -59,8 +60,9 @@ export function expectedSessions(prog, weekStart) {
   const n = (weekSplit(prog, weekStart) || []).filter(r => r.sessions.length > 0 && (!a.start_date || r.date >= a.start_date) && !isPausedOn(a, r.date)).length
   return n || null
 }
-// The dates that week the program has as a rest day (Update 239).
-export const restDatesIn = (prog, weekStart) => restDatesOf(weekSplit(prog, weekStart))
+// The dates that week with no lifting session due (Updates 239, 245).
+// prog may also carry the client's oneOffs and moves.
+export const restDatesIn = (prog, weekStart) => restDates(weekDays(weekStart), prog, prog?.moves || [])
 
 function weekSplit(prog, weekStart) {
   const a = prog?.assignment
@@ -110,7 +112,7 @@ export const bandOf = score => (score === null ? null : score >= 85 ? 'green' : 
 //   days: 7 dates, tier,
 //   daily: { date: daily_logs row }, mealDates: Set, workoutDates: Set,
 //   habitIds: [active habit ids], habitTicks: { date: Set(habit ids) },
-//   expected: scheduled sessions or null, restDates: Set of the program's rest days,
+//   expected: scheduled sessions or null, restDates: Set of days with no lifting due,
 //   weeklyCheckin: { required: 0|1, done: 0|1 }   // used when tier is off
 // }
 export function scoreWeek(d) {

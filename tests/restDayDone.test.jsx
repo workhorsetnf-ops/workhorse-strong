@@ -6,7 +6,7 @@ import { createRoot } from 'react-dom/client'
 import { act } from 'react'
 import { MemoryRouter } from 'react-router-dom'
 import { makeSb } from './helpers/fakeSupabase.js'
-import { sessionsOnDate } from '../src/lib/conditioning'
+import { sessionsOnDate, restDates } from '../src/lib/conditioning'
 import { sessionsOn } from '../src/lib/dashboard'
 
 let sb
@@ -120,13 +120,14 @@ test('ticking Trained on a rest day does not add a session to the check-in', asy
   const box = [...el.querySelectorAll('div')].find(d => d.firstElementChild?.textContent === 'Workouts')
   expect(box.children[1].textContent.replace(/\s/g, '')).toBe('2/2')
 })
-test('scorecard: the tick is ignored on a rest day, still counts on any other day', () => {
+test('scorecard: the tick only counts on a day with a lifting session due', () => {
   const prog = { assignment: { week_mode: 'auto', start_date: MON }, blocks: [block], daysByBlock: { b1: days }, rotationsByBlock: {} }
   const score = (date, rest = restDatesIn(prog, MON)) => scoreWeek({ days: weekDays(MON), daily: { [date]: { trained: true } }, workoutDates: new Set([MON]), expected: expectedSessions(prog, MON), restDates: rest })
     .parts.find(p => p.key === 'training').detail
-  expect([...restDatesIn(prog, MON)]).toEqual([WED])
+  expect([...restDatesIn(prog, MON)]).toEqual([WED, '2026-12-03', '2026-12-04', '2026-12-05', '2026-12-06'])
   expect(score(WED)).toBe('1 of 2 sessions logged')
-  expect(score('2026-12-03')).toBe('2 of 2 sessions logged')   // ring work on an open day
+  expect(score('2026-12-03')).toBe('1 of 2 sessions logged')   // Update 245: ring work on an open day
+  expect(score(TUE)).toBe('2 of 2 sessions logged')            // a lifting day they didn't log sets for
 })
 test('Daily Log: a rest day has nothing to mark, a training day still asks', async () => {
   sb = world([]); sb.db.daily_logs = [...ticked]
@@ -136,4 +137,34 @@ test('Daily Log: a rest day has nothing to mark, a training day still asks', asy
   vi.setSystemTime(new Date(TUE + 'T12:00:00')); document.body.innerHTML = ''
   el = await mount(<ClientProgress />)
   expect(el.querySelector('[data-rest-day]')).toBe(null)
+})
+
+// ---------- Update 245: blank days and cardio-only days are not sessions either ----------
+const workoutsBox = async () => {
+  const c = { id: 'k1', client_id: 'me', period_start: MON, period_end: '2026-12-06', submitted_at: '2026-12-06T18:00:00Z' }
+  const el = await mount(<WeekNumbers c={c} profile={{ id: 'me' }} />)
+  const box = [...el.querySelectorAll('div')].find(d => d.firstElementChild?.textContent === 'Workouts')
+  return box.children[1].textContent.replace(/\s/g, '')
+}
+const tickOn = date => ({ client_id: 'me', log_date: date, trained: true })
+const cardio = { id: 'dc', block_id: 'b1', day_number: 4, day_label: 'Engine Day', position: 3, track: 'conditioning' }
+test('ticks on a cardio-only day and a blank day leave the check-in at 2 / 2', async () => {
+  sb = world([log('lift', MON, 'exercise'), log('lift', TUE, 'exercise')])
+  sb.db.program_days = [...days, cardio]
+  sb.db.daily_logs = [tickOn('2026-12-03'), tickOn('2026-12-06')]
+  expect(await workoutsBox()).toBe('2/2')
+})
+test('a tick still counts on a missed lifting day, and on the day it was moved to', async () => {
+  sb = world([log('lift', MON, 'exercise')]); sb.db.daily_logs = [tickOn(TUE)]
+  expect(await workoutsBox()).toBe('2/2')
+  document.body.innerHTML = ''
+  sb = world([log('lift', MON, 'exercise')]); sb.db.daily_logs = [tickOn('2026-12-04')]
+  sb.db.session_moves = [{ id: 'mv', client_id: 'me', day_id: 'd2', from_date: TUE, to_date: '2026-12-04', skipped: false }]
+  expect(await workoutsBox()).toBe('2/2')
+})
+test('sets logged on a blank day still count, and no program means every tick counts', async () => {
+  sb = world([log('lift', MON, 'exercise'), log('lift', '2026-12-05', 'exercise')])
+  expect(await workoutsBox()).toBe('2/2')
+  expect(restDates(weekDays(MON), null).size).toBe(0)
+  expect(restDates(weekDays(MON), { assignment: null, blocks: [], oneOffs: [] }).size).toBe(0)
 })

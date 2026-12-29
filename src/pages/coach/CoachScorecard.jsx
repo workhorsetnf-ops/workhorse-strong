@@ -43,7 +43,7 @@ export default function CoachScorecard() {
       .eq('role', 'client').eq('status', 'active').neq('plan', 'group').order('full_name')
     const ids = (cl || []).map(c => c.id)
     if (!ids.length) { setClients([]); setData({}); return }
-    const [daily, meals, workouts, habits, ticks, checkins, { data: asg }] = await Promise.all([
+    const [daily, meals, workouts, habits, ticks, checkins, { data: asg }, moves, oneOffs] = await Promise.all([
       fetchAll(() => supabase.from('daily_logs').select('client_id, log_date, weight, sleep_hours, readiness, trained, nutrition_hit, quick_checkin_at, note').in('client_id', ids).gte('log_date', since).order('log_date').order('id')),
       fetchAll(() => supabase.from('meal_logs').select('client_id, logged_on').in('client_id', ids).gte('logged_on', since).order('logged_on').order('id')),
       fetchAll(() => supabase.from('workout_logs').select('client_id, logged_at, logged_date').in('client_id', ids).eq('session_track', 'exercise').gte('logged_at', new Date(since + 'T00:00:00').toISOString()).order('logged_at').order('id')),
@@ -51,6 +51,8 @@ export default function CoachScorecard() {
       fetchAll(() => supabase.from('habit_logs').select('client_id, habit_id, log_date').in('client_id', ids).gte('log_date', since).order('log_date').order('id')),
       fetchAll(() => supabase.from('checkins').select('client_id, submitted_at').in('client_id', ids).gte('submitted_at', new Date(addDays(since, -70) + 'T00:00:00').toISOString()).order('submitted_at').order('id')),
       supabase.from('program_assignments').select('*').in('client_id', ids),
+      fetchAll(() => supabase.from('session_moves').select('*').in('client_id', ids).order('id')),
+      fetchAll(() => supabase.from('program_days').select('*').in('client_id', ids).gte('on_date', since).order('id')),
     ])
     // programs: blocks, days, rotations for every assigned program
     const progIds = [...new Set((asg || []).map(a => a.program_id).filter(Boolean))]
@@ -72,7 +74,7 @@ export default function CoachScorecard() {
     for (const r of habits) by[r.client_id].habits.push(r)
     for (const r of ticks) (by[r.client_id].ticks[r.log_date] ||= new Set()).add(r.habit_id)
     for (const r of checkins) by[r.client_id].checkins.push(localDateStr(new Date(r.submitted_at)))
-    for (const a of asg || []) if (by[a.client_id]) by[a.client_id].prog = { assignment: a, blocks: blocksByProg[a.program_id] || [], daysByBlock, rotationsByBlock }
+    for (const a of asg || []) if (by[a.client_id]) by[a.client_id].prog = { assignment: a, blocks: blocksByProg[a.program_id] || [], daysByBlock, rotationsByBlock, moves: moves.filter(m => m.client_id === a.client_id), oneOffs: oneOffs.filter(o => o.client_id === a.client_id) }
     setClients(cl || []); setData(by)
   }
   useEffect(() => { load() /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [])

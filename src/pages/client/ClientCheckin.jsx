@@ -12,7 +12,7 @@ import { localDateStr, lastNDays, summarizeWeek } from '../../lib/weeks'
 import { WeekTable } from './ClientProgress'
 import QuickCheckin from './QuickCheckin'
 import { checkinDueDate, dropRestTicks } from '../../lib/dashboard'
-import { isRestDate, loadProgramSchedule } from '../../lib/conditioning'
+import { restDates, loadProgramSchedule } from '../../lib/conditioning'
 
 export default function ClientCheckin() {
   const { profile } = useAuth()
@@ -56,7 +56,7 @@ export default function ClientCheckin() {
       loadProgramSchedule(supabase, profile.id).catch(() => null),
       supabase.from('session_moves').select('*').eq('client_id', profile.id),
     ])
-    setDailyRows(dropRestTicks(dl, new Set(days.filter(d => isRestDate(d, schedule, mv || [])))))
+    setDailyRows(dropRestTicks(dl, restDates(days, schedule, mv || [])))
     setWorkoutDates(new Set((wl || []).map(w => localDateStr(new Date(w.logged_at)))))
   }
   useEffect(() => {

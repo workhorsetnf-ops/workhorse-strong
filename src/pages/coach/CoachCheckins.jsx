@@ -17,7 +17,8 @@ const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Satur
 import { freqLabel } from '../../lib/dashboard'
 import { paymentSummary } from '../../lib/payments'
 import { localDateStr, logDate, resolveAssignment, dayShowsInWeek } from '../../lib/weeks'
-import { splitForWeek, dropRestTicks, restDatesOf, addDays, checkinOutlook, shortDate } from '../../lib/dashboard'
+import { splitForWeek, dropRestTicks, addDays, checkinOutlook, shortDate } from '../../lib/dashboard'
+import { loadProgramSchedule, restDates } from '../../lib/conditioning'
 import { targetsFrom } from '../../lib/mealplan'
 import { calorieOk } from '../../lib/foodlog'
 import { checkinDays, checkinWeekStats, closeness } from '../../lib/checkinWeek'
@@ -131,7 +132,7 @@ export function WeekNumbers({ c, profile }) {
     ;(async () => {
       const days = checkinDays(c)
       const q = (t, sel = '*') => supabase.from(t).select(sel).eq('client_id', c.client_id)
-      const [meals, wl, daily, plan, asg] = await Promise.all([
+      const [meals, wl, daily, plan, asg, schedule, moves] = await Promise.all([
         q('meal_logs').gte('logged_on', days[0]).lte('logged_on', days[days.length - 1]),
         // a day of slack each side: a set's logged_date can differ from its logged_at
         q('workout_logs', '*').gte('logged_at', new Date(addDays(days[0], -1) + 'T00:00:00').toISOString())
@@ -139,11 +140,13 @@ export function WeekNumbers({ c, profile }) {
         q('daily_logs', 'log_date, steps, trained').gte('log_date', days[0]).lte('log_date', days[days.length - 1]),
         supabase.from('meal_plans').select('*').eq('client_id', c.client_id).maybeSingle(),
         supabase.from('program_assignments').select('*').eq('client_id', c.client_id).maybeSingle(),
+        loadProgramSchedule(supabase, c.client_id).catch(() => null),
+        q('session_moves'),
       ])
       const firstErr = [meals, wl, daily].find(r => r.error)
       if (firstErr) { if (live) setErr(firstErr.error.message); return }
       // Planned workouts: the client's current block, same as their Train page.
-      let planned = null, restDates = new Set()
+      let planned = null
       if (asg.data) {
         const { data: blocks } = await supabase.from('program_blocks').select('*').eq('program_id', asg.data.program_id).order('position')
         const pos = resolveAssignment(asg.data, blocks || [])
@@ -154,13 +157,12 @@ export function WeekNumbers({ c, profile }) {
           ])
           const split = splitForWeek(days, { startDate: asg.data.start_date, blockDays: bd || [], rotations: rots || [], weekInBlock: pos.weekInBlock, showsInWeek: dayShowsInWeek, dayMap: asg.data.day_map })
           planned = split.filter(x => x.sessions.length).length
-          restDates = restDatesOf(split)
         }
       }
       const workoutDates = new Set((wl.data || []).filter(r => (r.session_track || 'exercise') === 'exercise').map(logDate).filter(x => days.includes(x)))
       const stats = checkinWeekStats({
         days, today: localDateStr(), mealLogs: meals.data || [], targets: targetsFrom(profile, plan.data),
-        workoutDates, daily: dropRestTicks(daily.data, restDates), planned, stepsTarget: profile.steps_target,
+        workoutDates, daily: dropRestTicks(daily.data, restDates(days, schedule, moves.data || [])), planned, stepsTarget: profile.steps_target,
       })
       if (live) setSt(stats)
     })()
