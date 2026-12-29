@@ -2,6 +2,7 @@
 // Every count is independent: one failing (e.g. before a migration is run)
 // just leaves that tab unlit.
 import { supabase } from './supabase'
+import { formChecksWaiting } from './formChecks'
 
 const DAY = 864e5
 const safe = async (fn) => { try { return await fn() } catch { return 0 } }
@@ -40,13 +41,7 @@ export async function loadCoachBadges(me, self = me) {
       ])
       return (p.count || 0) + (c.count || 0)
     }),
-    safe(async () => {
-      const [{ count: fresh }, { count: replies }] = await Promise.all([
-        supabase.from('form_checks').select('id', { count: 'exact', head: true }).eq('reviewed', false),
-        supabase.from('form_check_comments').select('id', { count: 'exact', head: true }).neq('sender_id', me).is('read_at', null),
-      ])
-      return (fresh || 0) + (replies || 0)
-    }),
+    safe(async () => (await formChecksWaiting(supabase, me)).count),
   ])
   return { messages, checkins, community, formChecks }
 }

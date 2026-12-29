@@ -7,7 +7,7 @@ import ReplyRecorder from '../../lib/ReplyRecorder'
 import CommentBody from '../CommentBody'
 import { uploadRecording, dropRecording, mediaLabel } from '../../lib/checkinMedia'
 import { loomIds } from '../../lib/loom'
-import { checkName, checkDay, tagText, loadSetNumbers } from '../../lib/formChecks'
+import { checkName, checkDay, tagText, loadSetNumbers, formChecksWaiting } from '../../lib/formChecks'
 
 export default function CoachFormChecks() {
   const { inboxId: me } = useAuth()   // the coach's account, also for an assistant
@@ -19,9 +19,13 @@ export default function CoachFormChecks() {
   const [cantPlay, setCantPlay] = useState({})
   const [comments, setComments] = useState({})
   const [reply, setReply] = useState('')
+  const [replies, setReplies] = useState(new Set())   // videos with a client reply you haven't seen
   const bottomRef = useRef(null)
 
+  const loadReplies = async () => { try { setReplies((await formChecksWaiting(supabase, me)).replies) } catch { /* keep what we had */ } }
+
   async function load() {
+    loadReplies()
     const [{ data: items }, { data: clients }] = await Promise.all([
       supabase.from('form_checks').select('*').order('created_at', { ascending: false }),
       supabase.from('profiles').select('id, full_name').eq('role', 'client').neq('status', 'exited'),
@@ -33,9 +37,10 @@ export default function CoachFormChecks() {
     // weight, reps and RIR as logged for the filmed set (Update 215)
     setItems(await loadSetNumbers(supabase, shown))
   }
-  useEffect(() => { load() }, [])
+  useEffect(() => { load() }, [me])
 
   async function openItem(item) {
+    if (open) loadReplies()          // the one just closed has been read
     if (open === item.id) { setOpen(null); return }
     setOpen(item.id)
     if (!videoUrl[item.id]) {
@@ -44,7 +49,7 @@ export default function CoachFormChecks() {
     }
     const { data: c } = await supabase.from('form_check_comments').select('*').eq('form_check_id', item.id).order('created_at')
     setComments(cm => ({ ...cm, [item.id]: c || [] }))
-    setTimeout(() => bottomRef.current?.scrollIntoView(), 100)
+    setTimeout(() => bottomRef.current?.scrollIntoView?.(), 100)
     // client replies on this one now count as seen (lights the Form Checks tab until then)
     if ((c || []).some(x => x.sender_id !== me && !x.read_at)) {
       await supabase.from('form_check_comments').update({ read_at: new Date().toISOString() })
@@ -81,7 +86,7 @@ export default function CoachFormChecks() {
     const { data: c } = await supabase.from('form_check_comments').select('*').eq('form_check_id', itemId).order('created_at')
     setComments(cm => ({ ...cm, [itemId]: c || [] }))
     load()
-    setTimeout(() => bottomRef.current?.scrollIntoView(), 100)
+    setTimeout(() => bottomRef.current?.scrollIntoView?.(), 100)
   }
 
   async function markReviewed(itemId, val) {
@@ -90,7 +95,7 @@ export default function CoachFormChecks() {
     load()
   }
 
-  const filtered = items.filter(i => filter === 'all' ? true : filter === 'pending' ? !i.reviewed : i.reviewed)
+  const filtered = items.filter(i => filter === 'all' ? true : filter === 'pending' ? !i.reviewed || replies.has(i.id) : i.reviewed)
 
   return (
     <div>
@@ -112,8 +117,8 @@ export default function CoachFormChecks() {
                 <span style={{ marginLeft: 8 }}>{checkName(item)}</span>
                 <div className="muted" style={{ fontSize: 13, marginTop: 2 }}>{[tagText(item), checkDay(item)].filter(Boolean).join(' · ')}</div>
               </div>
-              <span style={{ fontSize: 11, fontWeight: 800, textTransform: 'uppercase', color: item.reviewed ? 'var(--green)' : 'var(--orange-hot)' }}>
-                {item.reviewed ? 'Reviewed' : 'Needs review'}
+              <span style={{ fontSize: 11, fontWeight: 800, textTransform: 'uppercase', color: item.reviewed && !replies.has(item.id) ? 'var(--green)' : 'var(--orange-hot)' }}>
+                {!item.reviewed ? 'Needs review' : replies.has(item.id) ? 'New reply' : 'Reviewed'}
               </span>
             </div>
 

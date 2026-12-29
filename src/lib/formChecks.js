@@ -88,5 +88,31 @@ export function latestFeedback(checks, clientId) {
 
 export const hasUnread = (check, clientId) => (check?.comments || []).some(c => c.sender_id !== clientId && !c.read_at)
 
+// Videos waiting on the coach: not reviewed yet, or the client wrote back and the
+// coach hasn't opened it or answered since. The menu badge and the Pending list
+// both use this, so they can't disagree (Update 244). Archived clients don't count.
+export async function formChecksWaiting(sb, me) {
+  const [{ data: fresh }, { data: unread }, { data: clients }] = await Promise.all([
+    sb.from('form_checks').select('id, client_id').eq('reviewed', false),
+    sb.from('form_check_comments').select('form_check_id, created_at').neq('sender_id', me).is('read_at', null),
+    sb.from('profiles').select('id').eq('role', 'client').neq('status', 'exited'),
+  ])
+  const active = new Set((clients || []).map(c => c.id))
+  const replies = new Set(), ids = [...new Set((unread || []).map(c => c.form_check_id))]
+  for (let i = 0; i < ids.length; i += 100) {
+    const some = ids.slice(i, i + 100)
+    const [{ data: checks }, { data: mine }] = await Promise.all([
+      sb.from('form_checks').select('id, client_id').in('id', some),
+      sb.from('form_check_comments').select('form_check_id, created_at').eq('sender_id', me).in('form_check_id', some),
+    ])
+    const known = new Set((checks || []).filter(c => active.has(c.client_id)).map(c => c.id))
+    for (const c of unread) {
+      if (known.has(c.form_check_id) && !(mine || []).some(m => m.form_check_id === c.form_check_id && m.created_at > c.created_at)) replies.add(c.form_check_id)
+    }
+  }
+  const all = new Set([...(fresh || []).filter(c => active.has(c.client_id)).map(c => c.id), ...replies])
+  return { replies, count: all.size }
+}
+
 // Has the "film this" request been met for this session? Clips still on the phone count.
 export const filmedToday = (rows, exerciseId, date) => (rows || []).some(r => r.exercise_id === exerciseId && r.logged_date === date)
