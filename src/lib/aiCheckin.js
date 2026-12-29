@@ -2,6 +2,7 @@
 // Shared by the review page (builds the facts) and /api/checkin-ai (sends them).
 
 import { answerText } from './checkinForms.js'
+import { COACH_RULES } from './coachRules.js'
 const r1 = v => (v === null || v === undefined || Number.isNaN(Number(v)) ? null : Math.round(Number(v) * 10) / 10)
 const pctOf = v => (v === null || v === undefined ? null : Math.round(v * 100))
 
@@ -10,15 +11,20 @@ const pctOf = v => (v === null || v === undefined ? null : Math.round(v * 100))
 export function checkinFacts({ profile, review: R, checkin, weekStart }) {
   const first = String(profile?.full_name || '').trim().split(/\s+/)[0] || 'the client'
   const t = R?.nutrition?.targets || {}
+  const bw = R?.body?.weight || null
   const f = {
     client: first, phase: profile?.phase || null, week_of: weekStart,
     event: profile?.event_date ? { name: profile.event_name || 'event', date: profile.event_date } : null,
-    training: R ? { sessions_done: R.training.done, sessions_planned: R.training.planned } : null,
+    training: R ? { sessions_done: R.training.done, sessions_done_last_week: R.training.donePrev ?? null, sessions_planned: R.training.planned } : null,
     nutrition: R ? {
       days_logged: R.nutrition.loggedDays, days_on_target: R.nutrition.onTarget, days_judged: R.nutrition.judged,
       avg_kcal: r1(R.nutrition.avgKcal), avg_protein_g: r1(R.nutrition.avgP),
+      // his floor: 0.8 g per lb of bodyweight (Update 243)
+      protein_g_per_lb: bw && R.nutrition.avgP ? Math.round(R.nutrition.avgP / bw * 100) / 100 : null, protein_floor_g: bw ? Math.round(bw * 0.8) : null,
       target_kcal: t.kcal || null, target_protein_g: t.p || null, target_carbs_g: t.c || null, target_fat_g: t.f || null,
     } : null,
+    // main lifts, each week against the last time they were done (Update 243)
+    strength: R?.strength ? { weeks_down_in_a_row: R.strength.downInARow, weeks: R.strength.weeks } : null,
     habits: R?.habits ? { pct: pctOf(R.habits.pct), weakest: R.habits.worst ? `${R.habits.worst.name} (${pctOf(R.habits.worst.pct)}%)` : null } : null,
     supplements_pct: R?.supplements ? pctOf(R.supplements.pct) : null,
     cardio: R?.cardio ? { minutes: R.cardio.minutes, planned: R.cardio.planned } : null,
@@ -97,8 +103,9 @@ export function buildPrompt(facts, examples = [], painNotes = [], voiceGuide = '
   const guide = String(voiceGuide || '').trim().slice(0, 4000)
   const system = [
     'You help Anthony Henry, a pro wrestler and online coach for professional wrestlers, review a client\'s weekly check-in.',
-    'Write like Anthony: direct, warm, locker-room plain. Short sentences. Specific numbers from the data. No fluff, no hype words, no hashtags, at most one emoji.',
-    ...(guide ? ['Anthony\'s own voice guide is in <voice_guide>. Follow it closely; where it disagrees with the line above, the guide wins.'] : []),
+    'Write like Anthony. His rules are in <coach_rules>: pick the kind of week that fits the data, then build the reply his way.',
+    `<coach_rules>\n${COACH_RULES}\n</coach_rules>`,
+    ...(guide ? ['Anthony\'s own voice guide is in <voice_guide>. Follow it closely; where it disagrees with <coach_rules>, the guide wins.'] : []),
     ...(ex.edits.length ? ['<edits> shows drafts written for Anthony and what he actually sent instead. Study what he changes, adds and cuts, and write the way he rewrote them.'] : []),
     ...(ex.recent.length ? ['<recent_to_client> is what Anthony told this client in the last weeks. Follow up on any action he gave them, and do not reuse the same openers or phrases.'] : []),
     'Past replies are for voice only. Do not copy their content or numbers.',
@@ -106,7 +113,7 @@ export function buildPrompt(facts, examples = [], painNotes = [], voiceGuide = '
     'Return ONLY a JSON object with keys:',
     '"summary": 3-5 short bullet strings for Anthony (what happened this week, most important first),',
     '"watch": 0-3 short strings for Anthony about risks or things to ask (pain, low energy, missed sessions, under-eating),',
-    '"reply": the message to the client in Anthony\'s voice, 60-140 words, addressed by first name: acknowledge one real win, name the one thing to fix, give one clear action for next week. No sign-off name.',
+    '"reply": the message to the client in Anthony\'s voice, 80-180 words, addressed by first name, built in the order <coach_rules> gives. No sign-off name.',
   ].join('\n')
   let user = `Week data (JSON):\n${JSON.stringify(facts)}`
   if (painNotes.length) user += `\n\nOpen pain/injury flags on exercises: ${JSON.stringify(painNotes)}`
@@ -140,7 +147,7 @@ export const SUMMARY_TOOL = {
     properties: {
       summary: { type: 'array', items: { type: 'string' }, description: '3-5 short bullets for the coach, most important first' },
       watch: { type: 'array', items: { type: 'string' }, description: '0-3 short risks or things to ask about' },
-      reply: { type: 'string', description: "60-140 word message to the client in the coach's voice" },
+      reply: { type: 'string', description: "80-180 word message to the client in the coach's voice" },
     },
     required: ['summary', 'watch', 'reply'],
     additionalProperties: false,
