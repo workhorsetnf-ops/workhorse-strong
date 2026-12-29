@@ -4,6 +4,8 @@ import { useEffect, useState } from 'react'
 import { supabase } from '../../lib/supabase'
 import { badgesChanged } from '../../lib/push'
 import { FORM_BUCKET } from '../../lib/formChecks'
+import CommentBody from '../CommentBody'
+import { loomIds } from '../../lib/loom'
 
 export default function FormCheckClip({ item, me, onChanged }) {
   const [url, setUrl] = useState('')
@@ -49,8 +51,8 @@ export default function FormCheckClip({ item, me, onChanged }) {
         : <p className="muted" style={{ fontSize: 13 }}>{urlErr ? 'Couldn’t load the video. Check your signal and reopen it.' : 'Loading video…'}</p>}
       {item.notes && <p style={{ fontSize: 13.5 }}><span className="muted">Your note: </span>{item.notes}</p>}
       {comments.length > 0 && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 6, maxHeight: 240, overflowY: 'auto' }}>
-          {comments.map(c => <div key={c.id} className={`bubble ${c.sender_id === me ? 'me' : 'them'}`}>{c.body}</div>)}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 6, maxHeight: comments.some(c => c.media?.length || loomIds(c.body).length) ? 460 : 240, overflowY: 'auto' }}>
+          {comments.map(c => <div key={c.id} className={`bubble ${c.sender_id === me ? 'me' : 'them'}`}><CommentBody text={c.body} media={c.media} /></div>)}
         </div>
       )}
       <div style={{ display: 'flex', gap: 8 }}>

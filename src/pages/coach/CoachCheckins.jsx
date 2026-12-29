@@ -4,8 +4,8 @@ import { Link } from 'react-router-dom'
 import { coachBadgesChanged } from '../../lib/coachBadges'
 import { notifyEvent } from '../../lib/push'
 import ReplyRecorder from '../../lib/ReplyRecorder'
-import ReplyMedia from '../../lib/ReplyMedia'
-import { sendReplyMedia, asList, isMediaLabel } from '../../lib/checkinMedia'
+import CommentBody from '../CommentBody'
+import { sendReplyMedia } from '../../lib/checkinMedia'
 import { supabase } from '../../lib/supabase'
 import { answerText } from '../../lib/checkinForms'
 import { WeekTable } from '../client/ClientProgress'
@@ -458,7 +458,9 @@ export default function CoachCheckins() {
 
   async function sendFeedback(id) {
     if (!feedback[id]?.trim()) return
-    await supabase.from('checkins').update({ coach_feedback: feedback[id].trim() }).eq('id', id)
+    const { error } = await supabase.from('checkins').update({ coach_feedback: feedback[id].trim(), status: 'done' }).eq('id', id)
+    if (error) { alert('That didn’t send: ' + error.message); return }
+    notifyEvent('checkin_reply', { to: checkins.find(c => c.id === id)?.client_id, checkin: id })
     coachBadgesChanged()
     setFeedback(f => ({ ...f, [id]: '' }))
     load()
@@ -776,8 +778,8 @@ export default function CoachCheckins() {
 
                         {c.coach_feedback && (
                           <div style={{ marginTop: 10, borderLeft: '3px solid var(--green)', paddingLeft: 10, fontSize: 13.5 }} className="muted">
-                            {!(isMediaLabel(c.coach_feedback) && asList(c.feedback_media).length) && <>Feedback sent: {c.coach_feedback}</>}
-                            <ReplyMedia items={c.feedback_media} />
+                            Feedback sent:
+                            <CommentBody text={c.coach_feedback} media={c.feedback_media} />
                           </div>
                         )}
                         <div style={{ display: 'flex', gap: 8, marginTop: 12, flexWrap: 'wrap', alignItems: 'flex-start' }}>

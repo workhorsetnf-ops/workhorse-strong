@@ -5,9 +5,9 @@ import { Link } from 'react-router-dom'
 import { MessageCircle, LineChart, ClipboardCheck, StickyNote, ListChecks, Gauge, Target, CalendarClock, Dumbbell, UserCog, Check, Trash2, Pencil, ExternalLink, Plus, ChevronDown, CheckCircle2 } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
 import { answerText } from '../../lib/checkinForms'
-import ReplyMedia from '../../lib/ReplyMedia'
+import CommentBody from '../CommentBody'
 import ReplyRecorder from '../../lib/ReplyRecorder'
-import { asList, isMediaLabel, sendReplyMedia } from '../../lib/checkinMedia'
+import { sendReplyMedia } from '../../lib/checkinMedia'
 import { notifyEvent } from '../../lib/push'
 import { coachBadgesChanged } from '../../lib/coachBadges'
 import { useAuth } from '../../context/AuthContext'
@@ -269,8 +269,7 @@ function CheckinRow({ c, due, open, onOpen, onChange }) {
               ))}
               {c.notes && <div><span className="muted">Notes</span><div style={{ whiteSpace: 'pre-wrap' }}>{c.notes}</div></div>}
               {c.coach_feedback && <div><span className="muted">Your reply</span>
-                {!(isMediaLabel(c.coach_feedback) && asList(c.feedback_media).length) && <div style={{ whiteSpace: 'pre-wrap' }}>{c.coach_feedback}</div>}
-                <ReplyMedia items={c.feedback_media} /></div>}
+                <CommentBody text={c.coach_feedback} media={c.feedback_media} /></div>}
               {/* reply with a recording right here (Update 202) */}
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'flex-start', marginTop: 4 }}>
                 <ReplyRecorder kind="audio" onSend={sendMedia} />

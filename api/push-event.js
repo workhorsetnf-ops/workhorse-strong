@@ -54,7 +54,7 @@ export default async function handler(req, res) {
       const prefs = await prefsFor(sb, [to])
       if (prefs[to] && prefs[to].messages === false) return res.json({ skipped: 'muted' })
       return res.json(await sendToUsers(sb, [to], {
-        title: `${first} replied to your check-in`, body: String(ck.coach_feedback).slice(0, 120), url: '/app/checkin', tag: `checkin-reply-${ck.id}`,
+        title: `${first} replied to your check-in`, body: String(ck.coach_feedback).slice(0, 120), url: `/app/checkin?open=${ck.id}`, tag: `checkin-reply-${ck.id}`,
       }))
     }
 

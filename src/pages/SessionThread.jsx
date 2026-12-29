@@ -3,6 +3,10 @@
 // Home and Train screens.
 import { useEffect, useState } from 'react'
 import { loadThread, postComment } from '../lib/sessionComments'
+import { supabase } from '../lib/supabase'
+import { uploadRecording, dropRecording } from '../lib/checkinMedia'
+import ReplyRecorder from '../lib/ReplyRecorder'
+import CommentBody from './CommentBody'
 
 export default function SessionThread({ me, clientId, recipientId, kind, refDate, title, side = 'coach', clientName = '', hideIfEmpty = false, accent = 'var(--orange)', initial, onPosted }) {
   const [rows, setRows] = useState(initial)   // undefined = loading, null = migration not run
@@ -35,18 +39,36 @@ export default function SessionThread({ me, clientId, recipientId, kind, refDate
     onPosted?.(r)
   }
 
+  // voice, video or screen reply; anything already typed goes with it (Update 240)
+  async function sendMedia(rec) {
+    setNote(null)
+    const up = await uploadRecording(supabase, clientId, `${kind}-${refDate}`, rec)
+    if (up.error) return up
+    const r = await postComment({ me, clientId, recipientId, kind, refDate, title, body: text, alsoChat, media: up.item })
+    if (r.error) { dropRecording(supabase, up.item); return r }
+    setRows(x => [...(x || []), r.row])
+    setText('')
+    onPosted?.(r)
+    return r
+  }
+
   const who = c => c.author_id === me ? 'You' : side === 'coach' ? first : 'Coach'
   return (
     <div data-thread={kind} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
       {(rows || []).map(c => (
-        <div key={c.id || c.created_at} data-comment style={{ background: c.author_id === me ? 'var(--steel)' : 'rgba(255,255,255,.05)', borderLeft: c.author_id === me ? 'none' : `3px solid ${accent}`, borderRadius: 10, padding: '9px 12px', fontSize: 14, whiteSpace: 'pre-wrap' }}>
+        <div key={c.id || c.created_at} data-comment style={{ background: c.author_id === me ? 'var(--steel)' : 'rgba(255,255,255,.05)', borderLeft: c.author_id === me ? 'none' : `3px solid ${accent}`, borderRadius: 10, padding: '9px 12px', fontSize: 14 }}>
           <div className="muted" style={{ fontSize: 11.5, marginBottom: 3 }}>
             {who(c)} · {new Date(c.created_at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}
           </div>
-          {c.body}
+          <CommentBody text={c.body} media={c.media} />
         </div>
       ))}
-      <textarea rows={2} aria-label="Write a comment" placeholder={side === 'coach' ? 'Write a comment…' : 'Reply to your coach…'} value={text} maxLength={2000} onChange={e => setText(e.target.value)} />
+      <textarea rows={2} aria-label="Write a comment" placeholder={side === 'coach' ? 'Write a comment or paste a Loom link…' : 'Reply to your coach…'} value={text} maxLength={2000} onChange={e => setText(e.target.value)} />
+      {side === 'coach' && rows !== null && (
+        <div data-record-reply style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'flex-start' }}>
+          {['audio', 'video', 'screen'].map(k => <ReplyRecorder key={k} kind={k} onSend={sendMedia} disabled={busy} />)}
+        </div>
+      )}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
         {side === 'coach' && rows !== null
           ? <label className="muted" style={{ fontSize: 12.5, display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer' }}>
