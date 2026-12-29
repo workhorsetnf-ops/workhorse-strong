@@ -5,6 +5,7 @@ import { supabase } from '../../lib/supabase'
 import { localDateStr, mondayOf, weekDaysFrom, logDate, summarizeWeek, resolveAssignment, dayShowsInWeek } from '../../lib/weeks'
 import { addDays, splitForWeek, dropRestTicks } from '../../lib/dashboard'
 import { loadProgramSchedule, restDates } from '../../lib/conditioning'
+import { countSessions, dayOfExercises } from '../../lib/sessionsDone'
 import { targetsFrom } from '../../lib/mealplan'
 import { weekTable } from '../../lib/foodlog'
 import { monthStats } from '../../lib/habits'
@@ -71,7 +72,7 @@ export default function CoachReview() {
       const [me, daily, wl, asg, meals, plan, habits, hlogs, supps, slogs, cplan, ms, cks, schedule, moves] = await Promise.all([
         supabase.from('profiles').select('*').eq('id', clientId).single(),
         q('daily_logs').gte('log_date', addDays(days[0], -14)).lte('log_date', days[6]),
-        q('workout_logs', 'logged_at, logged_date').eq('session_track', 'exercise').gte('logged_at', new Date(prevDays[0] + 'T00:00:00').toISOString()),
+        q('workout_logs', 'exercise_id, logged_at, logged_date').eq('session_track', 'exercise').gte('logged_at', new Date(prevDays[0] + 'T00:00:00').toISOString()),
         supabase.from('program_assignments').select('*').eq('client_id', clientId).maybeSingle(),
         q('meal_logs').gte('logged_on', days[0]).lte('logged_on', days[6]),
         supabase.from('meal_plans').select('*').eq('client_id', clientId).maybeSingle(),
@@ -100,9 +101,12 @@ export default function CoachReview() {
       }
       const profile = me.data || {}
       const noLift = new Set([days, prevDays].flatMap(w => [...restDates(w, schedule, moves.data || [])]))
+      const dailyRows = dropRestTicks(daily.data, noLift)
+      const done = { logs: wl.data || [], dayOf: await dayOfExercises(supabase, wl.data), daily: dailyRows, schedule, moves: moves.data || [] }
       const d = {
+        sessionsDone: countSessions(days, done), sessionsDonePrev: countSessions(prevDays, done),
         days, prevDays, today, phase: profile.phase,
-        daily: dropRestTicks(daily.data, noLift), workoutDates: new Set((wl.data || []).map(logDate)), split,
+        daily: dailyRows, workoutDates: new Set((wl.data || []).map(logDate)), split,
         mealLogs: meals.data || [], targets: targetsFrom(profile, plan.data),
         habits: habits.data || [], habitLogs: hlogs.data || [], supps: supps.data || [], suppLogs: slogs.data || [],
         cardioPlan: cplan.data || [], measurements: ms.data || [],

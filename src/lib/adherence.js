@@ -113,6 +113,7 @@ export const bandOf = score => (score === null ? null : score >= 85 ? 'green' : 
 //   daily: { date: daily_logs row }, mealDates: Set, workoutDates: Set,
 //   habitIds: [active habit ids], habitTicks: { date: Set(habit ids) },
 //   expected: scheduled sessions or null, restDates: Set of days with no lifting due,
+//   sessionsDone: workouts from countSessions (Update 246), instead of days trained,
 //   weeklyCheckin: { required: 0|1, done: 0|1 }   // used when tier is off
 // }
 export function scoreWeek(d) {
@@ -133,7 +134,7 @@ export function scoreWeek(d) {
   } else add('checkins', 'Check-ins', 20, 0, 'No check-in due this week', true)
 
   // Training (25)
-  const trained = count(x => d.workoutDates?.has(x) || (daily[x]?.trained === true && !d.restDates?.has(x)))
+  const trained = d.sessionsDone ?? count(x => d.workoutDates?.has(x) || (daily[x]?.trained === true && !d.restDates?.has(x)))
   if (d.expected) add('training', 'Training', 25, trained / d.expected, `${trained} of ${d.expected} sessions logged`)
   else add('training', 'Training', 25, 0, 'No program assigned', true)
 

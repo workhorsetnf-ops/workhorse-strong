@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabase'
 import { localDateStr, logDate } from '../../lib/weeks'
-import { addDays } from '../../lib/dashboard'
+import { addDays, dropRestTicks } from '../../lib/dashboard'
+import { countSessions, dayOfExercises } from '../../lib/sessionsDone'
 import { TIERS, tierLabel, lastWeeks, weekDays, weekStartOf, restDatesIn, expectedSessions, scoreWeek, suggestTier, weeklyCheckinFor, quickDone } from '../../lib/adherence'
 import Avatar from '../Avatar'
 
@@ -46,7 +47,7 @@ export default function CoachScorecard() {
     const [daily, meals, workouts, habits, ticks, checkins, { data: asg }, moves, oneOffs] = await Promise.all([
       fetchAll(() => supabase.from('daily_logs').select('client_id, log_date, weight, sleep_hours, readiness, trained, nutrition_hit, quick_checkin_at, note').in('client_id', ids).gte('log_date', since).order('log_date').order('id')),
       fetchAll(() => supabase.from('meal_logs').select('client_id, logged_on').in('client_id', ids).gte('logged_on', since).order('logged_on').order('id')),
-      fetchAll(() => supabase.from('workout_logs').select('client_id, logged_at, logged_date').in('client_id', ids).eq('session_track', 'exercise').gte('logged_at', new Date(since + 'T00:00:00').toISOString()).order('logged_at').order('id')),
+      fetchAll(() => supabase.from('workout_logs').select('client_id, exercise_id, logged_at, logged_date').in('client_id', ids).eq('session_track', 'exercise').gte('logged_at', new Date(since + 'T00:00:00').toISOString()).order('logged_at').order('id')),
       fetchAll(() => supabase.from('client_habits').select('id, client_id, created_at').in('client_id', ids).eq('active', true).order('created_at').order('id')),
       fetchAll(() => supabase.from('habit_logs').select('client_id, habit_id, log_date').in('client_id', ids).gte('log_date', since).order('log_date').order('id')),
       fetchAll(() => supabase.from('checkins').select('client_id, submitted_at').in('client_id', ids).gte('submitted_at', new Date(addDays(since, -70) + 'T00:00:00').toISOString()).order('submitted_at').order('id')),
@@ -66,11 +67,12 @@ export default function CoachScorecard() {
     const daysByBlock = group(days, 'block_id'), rotationsByBlock = group(rots, 'block_id')
     const blocksByProg = group(blocks || [], 'program_id')
 
+    const dayOf = await dayOfExercises(supabase, workouts)
     const by = {}
-    for (const id of ids) by[id] = { daily: {}, meal: new Set(), work: new Set(), habits: [], ticks: {}, checkins: [], prog: null }
+    for (const id of ids) by[id] = { daily: {}, meal: new Set(), work: new Set(), logs: [], dayOf, habits: [], ticks: {}, checkins: [], prog: null }
     for (const r of daily) by[r.client_id].daily[r.log_date] = r
     for (const r of meals) by[r.client_id].meal.add(r.logged_on)
-    for (const r of workouts) by[r.client_id].work.add(logDate(r))
+    for (const r of workouts) { by[r.client_id].work.add(logDate(r)); by[r.client_id].logs.push(r) }
     for (const r of habits) by[r.client_id].habits.push(r)
     for (const r of ticks) (by[r.client_id].ticks[r.log_date] ||= new Set()).add(r.habit_id)
     for (const r of checkins) by[r.client_id].checkins.push(localDateStr(new Date(r.submitted_at)))
@@ -89,11 +91,13 @@ export default function CoachScorecard() {
         // Update 194: weeks that began before their compliance start aren't scored
         if (c.compliance_start && String(c.compliance_start).slice(0, 10) > ws) return { weekStart: ws, total: null, band: null, parts: [] }
         const habitIds = d.habits.filter(h => String(h.created_at).slice(0, 10) <= ws).map(h => h.id)
+        const restDates = restDatesIn(d.prog, ws)
+        const sessionsDone = countSessions(days, { logs: d.logs, dayOf: d.dayOf, daily: dropRestTicks(Object.values(d.daily), restDates), schedule: d.prog, moves: d.prog?.moves })
         return {
           weekStart: ws,
           ...scoreWeek({
             days, tier: c.adherence_tier, daily: d.daily, mealDates: d.meal, workoutDates: d.work,
-            habitIds, habitTicks: d.ticks, expected: expectedSessions(d.prog, ws), restDates: restDatesIn(d.prog, ws),
+            habitIds, habitTicks: d.ticks, expected: expectedSessions(d.prog, ws), restDates, sessionsDone,
             weeklyCheckin: weeklyCheckinFor({ checkinDay: c.checkin_day, frequency: c.checkin_frequency, startDate: c.start_date }, d.checkins, ws),
           }),
         }

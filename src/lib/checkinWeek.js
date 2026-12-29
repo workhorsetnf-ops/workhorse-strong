@@ -19,7 +19,8 @@ export function checkinDays(c) {
 const avg = xs => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null)
 const num = v => (v === null || v === undefined || v === '' ? null : Number(v))
 
-// d: { days, today, mealLogs, targets, workoutDates:Set, daily:[{log_date, steps, trained}], planned:number|null, stepsTarget }
+// d: { days, today, mealLogs, targets, workoutDates:Set, daily:[{log_date, steps, trained}], planned:number|null, stepsTarget,
+//      sessionsDone: workouts from countSessions (Update 246); days trained without it }
 export function checkinWeekStats(d) {
   const wt = weekTable(d.mealLogs || [], d.days, d.targets, d.today)
   const a = wt.average
@@ -38,7 +39,7 @@ export function checkinWeekStats(d) {
   const steps = { avg: avg(stepVals), daysLogged: stepVals.length, target: num(d.stepsTarget) || null }
 
   const trained = d.days.filter(x => d.workoutDates.has(x) || inWeek.find(r => r.log_date === x)?.trained === true)
-  const workouts = { done: trained.length, planned: d.planned ?? null, dates: trained }
+  const workouts = { done: d.sessionsDone ?? trained.length, planned: d.planned ?? null, dates: trained }
 
   return { nutrition, steps, workouts }
 }

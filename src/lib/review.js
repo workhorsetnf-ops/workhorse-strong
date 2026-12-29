@@ -20,8 +20,9 @@ export function buildReview(d) {
   // d.split: this week from splitForWeek (same block/week as the Train page); d.program: older date-only form
   const planned = d.split ? d.split.filter(x => x.sessions.length).length
     : d.program ? days.filter(x => sessionsOn(x, d.program.start, d.program.blocks, d.program.daysByBlock, d.program.dayMap).some(s => (s.track || 'exercise') === 'exercise')).length : null
-  const done = days.filter(x => d.workoutDates.has(x) || d.daily.find(r => r.log_date === x)?.trained === true).length
-  const donePrev = (d.prevDays || []).filter(x => d.workoutDates.has(x) || d.daily.find(r => r.log_date === x)?.trained === true).length
+  // sessionsDone / sessionsDonePrev: workouts from countSessions (Update 246); days trained without them
+  const done = d.sessionsDone ?? days.filter(x => d.workoutDates.has(x) || d.daily.find(r => r.log_date === x)?.trained === true).length
+  const donePrev = d.sessionsDonePrev ?? (d.prevDays || []).filter(x => d.workoutDates.has(x) || d.daily.find(r => r.log_date === x)?.trained === true).length
   out.training = { done, donePrev, planned, ratio: planned ? Math.min(1, done / planned) : null }
   out.training.grade = grade(out.training.ratio)
 
