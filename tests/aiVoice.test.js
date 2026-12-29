@@ -25,3 +25,8 @@ test('prompt carries guide, edits and recent; nothing empty when there is no voi
   const empty = buildPrompt({ client: 'E' }, { edits: [], written: [], recent: [] }, [], '')
   expect(empty.user).not.toContain('<edits>'); expect(empty.user).not.toContain('Past replies')
 })
+test('every draft carries his check-in rules, and his own guide beats them (Update 243)', () => {
+  const { system } = buildPrompt({ client: 'E' })
+  expect(system).toContain('Systems beat willpower'); expect(system).toContain('MATCH THE WEEK'); expect(system).not.toContain('<voice_guide>')
+  expect(buildPrompt({ client: 'E' }, [], [], 'Say brother.').system).toContain('disagrees with <coach_rules>, the guide wins')
+})

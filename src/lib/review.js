@@ -21,7 +21,8 @@ export function buildReview(d) {
   const planned = d.split ? d.split.filter(x => x.sessions.length).length
     : d.program ? days.filter(x => sessionsOn(x, d.program.start, d.program.blocks, d.program.daysByBlock, d.program.dayMap).some(s => (s.track || 'exercise') === 'exercise')).length : null
   const done = days.filter(x => d.workoutDates.has(x) || d.daily.find(r => r.log_date === x)?.trained === true).length
-  out.training = { done, planned, ratio: planned ? Math.min(1, done / planned) : null }
+  const donePrev = (d.prevDays || []).filter(x => d.workoutDates.has(x) || d.daily.find(r => r.log_date === x)?.trained === true).length
+  out.training = { done, donePrev, planned, ratio: planned ? Math.min(1, done / planned) : null }
   out.training.grade = grade(out.training.ratio)
 
   // Nutrition: food log against targets

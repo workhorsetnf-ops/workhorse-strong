@@ -9,6 +9,8 @@ import { weekTable } from '../../lib/foodlog'
 import { monthStats } from '../../lib/habits'
 import { photoRows } from '../../lib/measurements'
 import { buildReview } from '../../lib/review'
+import { strengthTrend, STRENGTH_WEEKS } from '../../lib/strength'
+import { fetchAll } from '../../lib/fetchAll'
 import { WeekTotals } from './FoodLogViews'
 import { HabitGrid } from './CoachHabits'
 import { WeekTable } from '../client/ClientProgress'
@@ -105,6 +107,10 @@ export default function CoachReview() {
       // "How did that feel?" answers this week (Update 169); empty before its migration
       const { data: feel, error: feelErr } = await q('session_feedback').gte('session_date', days[0]).lte('session_date', days[6]).order('session_date')
       review.feel = feelErr ? [] : feel || []
+      // main lifts over the last few weeks, so drafts know if performance is holding (Update 243)
+      const { data: lifts } = await fetchAll(() => q('workout_logs', 'id, exercise_name, weight, reps, rir, logged_date, logged_at')
+        .eq('session_track', 'exercise').gte('logged_at', new Date(addDays(days[0], -7 * STRENGTH_WEEKS) + 'T00:00:00').toISOString()).order('logged_at').order('id'))
+      review.strength = strengthTrend(lifts || [], days[0])
       const photos = photoRows(cks.data || [], profile.start_date || null, localDateStr).filter(r => r.date <= days[6] && r.date >= addDays(days[0], -35))
       const shownPhotos = photos.slice(-2)
       const weekCheckin = (cks.data || []).filter(c => { const ld = localDateStr(new Date(c.submitted_at)); return ld >= days[0] && ld <= addDays(days[6], 2) }).pop() || null

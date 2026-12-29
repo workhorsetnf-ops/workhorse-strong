@@ -25,7 +25,7 @@ export default function MacroAdjustCard({ profile, daily, days, review, onApplie
   if (lastChange === undefined) return null
   const macros = { p: profile.protein_g, c: profile.carbs_g, f: profile.fat_g }
   const trend = weightTrend(daily, days, addDays)
-  const s = suggestAdjustment({ phase: profile.phase || 'cut', macros, trend, adherence: review.nutrition, lastChangeDays: lastChange })
+  const s = suggestAdjustment({ phase: profile.phase || 'cut', macros, trend, adherence: review.nutrition, lastChangeDays: lastChange, strength: review.strength })
   const to = edit || s.to
   const kcal = x => x.p * 4 + x.c * 4 + x.f * 9
   const changed = to.p !== s.from.p || to.c !== s.from.c || to.f !== s.from.f
@@ -62,7 +62,7 @@ export default function MacroAdjustCard({ profile, daily, days, review, onApplie
       ) : (
         <>
           <p style={{ fontSize: 14, margin: 0 }}>
-            <strong>{s.kind === 'down' ? `Suggest −${Math.abs(s.deltaKcal)} kcal` : s.kind === 'up' ? `Suggest +${s.deltaKcal} kcal` : s.kind === 'adherence' ? 'Hold: adherence first' : 'Hold'}</strong>
+            <strong>{s.title ? s.title : s.kind === 'down' ? `Suggest −${Math.abs(s.deltaKcal)} kcal` : s.kind === 'up' ? `Suggest +${s.deltaKcal} kcal` : s.kind === 'adherence' ? 'Hold: adherence first' : 'Hold'}</strong>
             <span className="muted"> · {s.why}</span>
           </p>
           {s.kind !== 'nodata' && (
