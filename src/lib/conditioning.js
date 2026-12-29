@@ -95,6 +95,16 @@ export function isRestDate(ymd, schedule, moves = []) {
   return on.some(isRestDay) && !on.some(s => (s.track || 'exercise') !== 'lifestyle')
 }
 
+// The dates in one week with no lifting session due: rest cards, cardio-only days
+// and days with nothing scheduled (Update 245). "Trained today? Yes" on one of
+// these isn't one of the planned sessions, so it never adds to "4 / 4".
+// Empty when nothing is scheduled all week: then there's nothing to measure against.
+export function restDates(days, schedule, moves = []) {
+  if (!schedule) return new Set()
+  const rest = days.filter(d => !sessionsOnDate(d, schedule, moves).some(s => (s.track || 'exercise') === 'exercise'))
+  return new Set(rest.length === days.length ? [] : rest)
+}
+
 // Sessions on a date once moves are applied.
 //   scheduled: the sessions the program puts on `date` (program_days rows)
 //   sessionsOn: (ymd) => the sessions the program puts on any other date
