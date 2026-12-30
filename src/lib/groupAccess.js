@@ -20,6 +20,9 @@ export const memberState = (m, now = new Date()) => {
   const s = m.group_status || 'pending'
   return ['active', 'past_due'].includes(s) && !groupAccess({ ...m, plan: 'group' }, now) ? 'expired' : s
 }
+// A paying group member whose last charge didn't go through: still has access
+// while Stripe retries the card, so they stay on the lists with a flag.
+export const paymentFailed = (p, now = new Date()) => p?.plan === 'group' && p.group_status === 'past_due' && groupAccess(p, now)
 export const offerLabel = m => m.group_tier === 'w90' ? (m.group_option === 'split' ? 'W90 · 2 payments' : m.group_option === 'full' ? 'W90 · paid in full' : 'Workhorse 90') : '$50/month'
 
 // counts + monthly revenue from the member list. Monthly revenue counts the

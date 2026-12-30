@@ -33,6 +33,7 @@
 //
 // Priority each day (still one message max): check-in reminder, then a nudge,
 // then a shout-out, then a touchpoint.
+import { groupAccess } from './groupAccess.js'
 import { addDays, checkinDueDate, daysBetween } from './dashboard.js'
 import { complianceStart, daysSinceCounted, dueSince, onPause, lifestyleDays, latestDay } from './compliance.js'
 import { localDateStr, logDate } from './weeks.js'
@@ -218,7 +219,7 @@ export async function gatherFacts(sb, today = localDateStr(), now = Date.now()) 
     sb.from('program_assignments').select('*'),
     sb.from('profiles').select('id').eq('role', 'coach').order('created_at').limit(1).maybeSingle(),
   ])
-  const clients = people || []
+  const clients = (people || []).filter(c => groupAccess(c, new Date(now)))   // no nudges to group members who cancelled or never paid (Update 247)
   if (!clients.length) return { coachId: coach?.id || null, facts: [] }
   const ids = clients.map(c => c.id)
   const [workouts, daily, meals, habits, checkins, msgs, moves, log, events] = await Promise.all([

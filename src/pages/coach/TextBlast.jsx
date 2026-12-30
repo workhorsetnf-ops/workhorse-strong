@@ -11,6 +11,7 @@ import { smsHref } from '../../lib/checkinNag'
 import { blastText, firstName, splitRecipients, recipientRows, queueRows, nextUp, blastProgress, textParts } from '../../lib/textBlast'
 import RecipientPicker from './RecipientPicker'
 import Avatar from '../Avatar'
+import { groupAccess } from '../../lib/groupAccess'
 
 const fmtWhen = iso => new Date(iso).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
 const newId = () => (globalThis.crypto?.randomUUID ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx'.replace(/x/g, () => Math.floor(Math.random() * 16).toString(16)))
@@ -28,7 +29,7 @@ export default function TextBlast() {
 
   async function load() {
     const [{ data: cl }, bl] = await Promise.all([
-      supabase.from('profiles').select('id, full_name, phone, status, avatar_url, plan').eq('role', 'client').order('full_name'),
+      supabase.from('profiles').select('id, full_name, phone, status, avatar_url, plan, group_status, group_access_until').eq('role', 'client').order('full_name'),
       supabase.from('text_blasts').select('*').order('created_at', { ascending: false }).limit(20),
     ])
     setClients(cl || [])
@@ -108,7 +109,7 @@ export default function TextBlast() {
       ) : (
         <>
           <OpenBlasts blasts={blasts.filter(b => !b.finished_at)} rowsFor={rowsFor} onOpen={setActiveId} />
-          <Compose clients={clients} body={body} setBody={setBody} selected={selected} setSelected={setSelected} busy={busy} onStart={start} />
+          <Compose clients={clients.filter(c => groupAccess(c))} body={body} setBody={setBody} selected={selected} setSelected={setSelected} busy={busy} onStart={start} />
           <RecentBlasts blasts={blasts.filter(b => b.finished_at)} rowsFor={rowsFor} onOpen={setActiveId} />
         </>
       )}

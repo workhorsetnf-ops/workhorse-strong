@@ -46,6 +46,19 @@ export default function CoachGroup() {
     if (error) { alert('Could not save: ' + error.message); load() }
   }
 
+  // Update 247: remove a member for good (test accounts, or on request). Same
+  // typed-name check as the Clients page; the server checks it again.
+  async function removeMember(m) {
+    const who = m.full_name || m.email || ''
+    const typed = window.prompt(`Permanently delete ${who}?\n${m.email || ''}\n\nThis removes their login and ALL their data, and cancels their Stripe subscription if they have one (no refund). It can't be undone.\n\nPeople who cancel come off the list on their own, so this is only for test accounts and anyone you want gone completely.\n\nType ${m.full_name ? 'their name' : 'their email'} to confirm:\n${who}`, '')
+    if (typed === null) return
+    try {
+      const r = await callApi('/api/delete-client', { id: m.id, confirm: typed })
+      setMembers(ms => ms.filter(x => x.id !== m.id))
+      alert(`${who} (${m.email}) has been deleted.${r?.subscriptionCancelled ? ' Their Stripe subscription is cancelled.' : ''}`)
+    } catch (e) { alert(e.message) }
+  }
+
   const link = `${window.location.origin}/start`
   const onSale = tracks.filter(t => t.group_offer)
   const stats = groupStats(members, status?.price?.amount)
@@ -57,7 +70,8 @@ export default function CoachGroup() {
     ['Every track on sale has a program', onSale.length > 0 && onSale.every(t => t.program_id)],
   ]
   const ready = checks.every(c => c[1])
-  const shown = members.filter(m => { const st = memberState(m); return filter === 'all' ? true : filter === 'paying' ? ['active', 'past_due'].includes(st) : filter === 'w90' ? m.group_tier === 'w90' : filter === 'canceled' ? ['canceled', 'expired'].includes(st) : st === filter })
+  const inFilter = (m, f) => { const st = memberState(m), current = ['active', 'past_due'].includes(st); return f === 'all' ? true : f === 'paying' ? current : f === 'w90' ? m.group_tier === 'w90' && current : f === 'canceled' ? ['canceled', 'expired'].includes(st) : st === f }
+  const shown = members.filter(m => inFilter(m, filter))
   const trackName = id => tracks.find(t => t.id === id)?.name || '—'
 
   return (
@@ -126,12 +140,14 @@ export default function CoachGroup() {
 
       <div className="card">
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 10 }}>
-          {[['paying', 'Paying'], ['w90', 'Workhorse 90'], ['past_due', 'Payment failed'], ['pending', 'Not paid'], ['canceled', 'Ended'], ['all', 'All']].map(([k, l]) => (
-            <button key={k} className={filter === k ? 'btn' : 'btn-ghost'} style={{ padding: '5px 12px', fontSize: 12.5 }} onClick={() => setFilter(k)}>{l}</button>
+          {[['paying', 'Current members'], ['w90', 'Workhorse 90'], ['past_due', 'Payment failed'], ['pending', 'Not paid'], ['canceled', 'Ended'], ['all', 'All']].map(([k, l]) => (
+            <button key={k} className={filter === k ? 'btn' : 'btn-ghost'} style={{ padding: '5px 12px', fontSize: 12.5 }} onClick={() => setFilter(k)}>{l} ({members.filter(m => inFilter(m, k)).length})</button>
           ))}
         </div>
+        <p className="muted" style={{ fontSize: 12.5, margin: '0 0 10px' }}>Anyone who cancels, never pays or finishes their 90 days comes off Current members on their own, and off Home, Clients and Text Blast too. Payment failed means Stripe is still retrying their card: they keep access until it goes through or Stripe gives up.</p>
+        <div style={{ overflowX: 'auto' }}>
         <table className="data">
-          <thead><tr><th>Member</th><th>Offer</th><th>Program</th><th>Status</th><th>Joined</th><th>Renews / ends</th></tr></thead>
+          <thead><tr><th>Member</th><th>Offer</th><th>Program</th><th>Status</th><th>Joined</th><th>Renews / ends</th><th></th></tr></thead>
           <tbody>
             {shown.map(m => {
               const [label, color] = STATUS_STYLE[memberState(m)]
@@ -143,12 +159,14 @@ export default function CoachGroup() {
                   <td><span style={{ fontWeight: 800, color }}>{label}</span>{m.group_cancel_at_period_end && m.group_status === 'active' && <div className="muted" style={{ fontSize: 11.5 }}>cancelling</div>}</td>
                   <td className="muted">{fmtDate(m.group_joined_at || m.created_at)}</td>
                   <td className="muted">{fmtDate(m.group_tier === 'w90' ? m.group_access_until : m.group_period_end)}</td>
+                  <td><button className="btn-ghost" aria-label={`Delete ${m.full_name || m.email} (${m.email})`} style={{ padding: '3px 10px', fontSize: 12, color: 'var(--red)' }} onClick={() => removeMember(m)}>Delete</button></td>
                 </tr>
               )
             })}
-            {shown.length === 0 && <tr><td colSpan="6" className="muted">Nobody here yet.</td></tr>}
+            {shown.length === 0 && <tr><td colSpan="7" className="muted">Nobody here yet.</td></tr>}
           </tbody>
         </table>
+        </div>
       </div>
     </div>
   )
