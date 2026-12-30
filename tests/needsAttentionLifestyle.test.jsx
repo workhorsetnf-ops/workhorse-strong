@@ -32,7 +32,7 @@ test('food counts, a steps-only sync does not, group clients show up', async () 
       { id: 'coach1', role: 'coach', full_name: 'Coach' },
       { ...base, id: 'paul', full_name: 'Paul Sync', plan: 'coaching' },
       { ...base, id: 'eli', full_name: 'Eli Food', plan: 'coaching' },
-      { ...base, id: 'ism', full_name: 'Ismael Group', plan: 'group' },
+      { ...base, id: 'ism', full_name: 'Ismael Group', plan: 'group', group_status: 'active' },
     ],
     daily_logs: [{ id: 1, client_id: 'paul', log_date: yday, steps: 8737, steps_source: 'shortcut' }],
     meal_logs: [{ id: 2, client_id: 'eli', logged_on: yday, protein_g: 40 }],

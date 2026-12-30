@@ -29,7 +29,7 @@ const clients = [
   { id: 'c1', role: 'client', full_name: 'Brett Johnson', phone: '(555) 123-4567', status: 'active', plan: 'coaching' },
   { id: 'c2', role: 'client', full_name: 'Cody Britt', phone: '555.987.6543', status: 'active', plan: 'coaching' },
   { id: 'c3', role: 'client', full_name: 'Izzy', phone: '', status: 'active', plan: 'coaching' },
-  { id: 'c4', role: 'client', full_name: 'Paul Group', phone: '+15550001111', status: 'active', plan: 'group' },
+  { id: 'c4', role: 'client', full_name: 'Paul Group', phone: '+15550001111', status: 'active', plan: 'group', group_status: 'active' },
 ]
 beforeEach(() => { document.body.innerHTML = ''; sb = makeSb({ profiles: clients.map(c => ({ ...c })), text_blasts: [], text_blast_recipients: [] }) })
 

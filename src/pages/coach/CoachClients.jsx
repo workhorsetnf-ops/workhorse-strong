@@ -11,6 +11,12 @@ import { onPause } from '../../lib/compliance'
 import Avatar, { AvatarPicker } from '../Avatar'
 import InviteClients from './InviteClients'
 import { callApi } from '../../lib/push'
+import { groupAccess, memberState, paymentFailed } from '../../lib/groupAccess'
+import { STATUS_STYLE } from './CoachGroup'
+
+// Update 247: a group member who cancelled, never paid or ran out their 90 days
+// counts as archived here, so they drop off the current list on their own.
+const listStatus = c => (groupAccess(c) ? c.status || 'active' : 'exited')
 
 
 export default function CoachClients() {
@@ -106,7 +112,7 @@ export default function CoachClients() {
   async function deleteClient(c) {
     const who = c.full_name || c.email || ''
     const typed = window.prompt(
-      `Permanently delete ${who || 'this client'}?\n\nThis removes their login and ALL their data: logs, check-ins, photos, messages and program history. It can't be undone.\n\nIf they're just finished, use Archive instead.\n\nType ${c.full_name ? 'their name' : 'their email'} to confirm:\n${who}`, '')
+      `Permanently delete ${who || 'this client'}?\n\nThis removes their login and ALL their data: logs, check-ins, photos, messages and program history. It can't be undone.${c.plan === 'group' ? ' If they have a Stripe subscription, it is cancelled right away (no refund).' : ''}\n\nIf they're just finished, use Archive instead.\n\nType ${c.full_name ? 'their name' : 'their email'} to confirm:\n${who}`, '')
     if (typed === null) return
     if (typed.trim().toLowerCase().replace(/\s+/g, ' ') !== who.trim().toLowerCase().replace(/\s+/g, ' ')) { alert('That doesn’t match, so nothing was deleted.'); return }
     try {
@@ -275,7 +281,7 @@ export default function CoachClients() {
 
   const filteredClients = clients
     .filter(c => planFilter === 'all' ? true : (c.plan || 'coaching') === planFilter)
-    .filter(c => statusFilter === 'all' ? true : statusFilter === 'current' ? (c.status || 'active') !== 'exited' : (c.status || 'active') === statusFilter)
+    .filter(c => statusFilter === 'all' ? true : statusFilter === 'current' ? listStatus(c) !== 'exited' : listStatus(c) === statusFilter)
     .filter(c => ((c.full_name || '') + ' ' + (c.email || '')).toLowerCase().includes(search.toLowerCase()))
     .sort((a, b) => (a.full_name ? 1 : 0) - (b.full_name ? 1 : 0))
 
@@ -315,7 +321,7 @@ export default function CoachClients() {
           { key: 'exited', label: 'Archived' },
           { key: 'all', label: 'All' },
         ].map(f => {
-          const n = f.key === 'all' ? clients.length : f.key === 'current' ? clients.filter(c => (c.status || 'active') !== 'exited').length : clients.filter(c => (c.status || 'active') === f.key).length
+          const n = f.key === 'all' ? clients.length : f.key === 'current' ? clients.filter(c => listStatus(c) !== 'exited').length : clients.filter(c => listStatus(c) === f.key).length
           return (
             <button key={f.key} className={statusFilter === f.key ? 'btn' : 'btn-ghost'}
               style={{ padding: '7px 14px', fontSize: 13 }} onClick={() => setStatusFilter(f.key)}>
@@ -329,7 +335,7 @@ export default function CoachClients() {
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
           {[['coaching', '1:1 coaching'], ['group', 'Group members'], ['all', 'Everyone']].map(([k, l]) => (
             <button key={k} className={planFilter === k ? 'btn' : 'btn-ghost'} style={{ padding: '6px 12px', fontSize: 12.5 }} onClick={() => setPlanFilter(k)}>
-              {l} ({k === 'all' ? clients.length : clients.filter(c => (c.plan || 'coaching') === k).length})
+              {l} ({(k === 'all' ? clients : clients.filter(c => (c.plan || 'coaching') === k)).filter(c => k !== 'group' || groupAccess(c)).length})
             </button>
           ))}
         </div>
@@ -609,6 +615,7 @@ export default function CoachClients() {
                     }}>{c.status === 'exited' ? 'archived' : c.status}</span>
                   )}
                   {c.plan === 'group' && <span style={{ fontSize: 10.5, fontWeight: 700, textTransform: 'uppercase', letterSpacing: .5, marginLeft: 8, padding: '2px 8px', borderRadius: 20, background: 'rgba(74,155,209,.18)', color: '#4A9BD1' }}>group</span>}
+                  {c.plan === 'group' && (paymentFailed(c) || !groupAccess(c)) && <span style={{ fontSize: 12, fontWeight: 800, marginLeft: 8, color: STATUS_STYLE[memberState(c)][1] }}>{STATUS_STYLE[memberState(c)][0]}</span>}
                   {c.email && <div className="muted" style={{ fontSize: 12.5, marginTop: 1 }}>{c.email}</div>}
                   <div className="muted" style={{ fontSize: 13, marginTop: 3, textTransform: 'capitalize' }}>
                     {c.phase} · P {c.protein_g} / C {c.carbs_g} / F {c.fat_g} · {c.calories} kcal

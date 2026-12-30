@@ -10,7 +10,7 @@ import { clientOverview, laterOf } from '../../lib/clientOverview'
 
 const TAG = {
   pain: ['var(--red)', TriangleAlert], late: ['var(--red)', CalendarCheck], checkin: ['var(--gold)', CalendarCheck],
-  exercise: ['var(--blue)', Dumbbell], lifestyle: ['var(--green)', Leaf], consult: ['var(--purple)', Users],
+  exercise: ['var(--blue)', Dumbbell], lifestyle: ['var(--green)', Leaf], consult: ['var(--purple)', Users], payment: ['var(--red)', TriangleAlert],
 }
 const WORD = { done: 'trained', missed: 'missed workout', life: 'no lifestyle logged', rest: 'rest day', today: 'today', none: '' }
 

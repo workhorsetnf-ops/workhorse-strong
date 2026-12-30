@@ -25,6 +25,7 @@ import ProgramsEndingCard from './ProgramsEndingCard'
 import CheckinTexts from './CheckinTexts'
 import { loadEnding } from '../../lib/programEnd'
 import { fetchAll } from '../../lib/fetchAll'
+import { groupAccess, paymentFailed } from '../../lib/groupAccess'
 
 // One color per kind of thing that needs attention, used on the filter chips,
 // the row badges and the touchpoint pop-up so a color always means the same thing.
@@ -153,7 +154,8 @@ export default function CoachHome() {
     // 1:1 clients drive every panel on Home; group clients (Update 208) only
     // appear in Needs Attention, so they're no longer invisible there
     const cl = (everyone || []).filter(c => c.plan !== 'group')
-    const grp = (everyone || []).filter(c => c.plan === 'group')
+    // cancelled, never paid or 90 days up: off the list (Update 247)
+    const grp = (everyone || []).filter(c => c.plan === 'group' && groupAccess(c))
     setGroupClients(grp)
     const lifeSrc = { daily: dailyLogs || [], meals: mealLogs || [], habits: habitLogs || [], checkins: checkins || [] }
     setClients(cl || [])
@@ -553,6 +555,7 @@ export default function CoachHome() {
                 </button>
                 <div className="cs-tags">
                   {c.plan === 'group' && <span className="rx-att-group">Group</span>}
+                  {paymentFailed(c) && <StatusTag kind="payment" onClick={() => navigate('/coach/group')}>Payment failed</StatusTag>}
                   {(allTags === c.id ? [...top, ...rest] : top).map(t => <StatusTag key={t.text} kind={t.kind} onClick={() => t.panel ? go(t.panel) : feedOf(t.tab)}>{t.text}</StatusTag>)}
                   {rest.length > 0 && <button type="button" className="rx-att-more" aria-expanded={allTags === c.id} aria-label={allTags === c.id ? `Show fewer tags for ${c.full_name}` : `Show ${rest.length} more tag${rest.length === 1 ? '' : 's'} for ${c.full_name}`} onClick={() => setAllTags(v => v === c.id ? null : c.id)}>{allTags === c.id ? 'Less' : `+${rest.length}`}</button>}
                 </div>
