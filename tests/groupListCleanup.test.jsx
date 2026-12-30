@@ -12,7 +12,7 @@ const calls = []
 vi.mock('../src/lib/supabase', () => ({ get supabase() { return sb } }))
 vi.mock('../src/lib/push', () => ({ callApi: async (p, b) => { calls.push([p, b]); return p.includes('delete') ? { ok: true, subscriptionCancelled: true } : {} }, notifyEvent: () => {} }))
 vi.mock('../src/context/AuthContext', () => ({ useAuth: () => ({ profile: { id: 'coach', role: 'coach', full_name: 'Coach' } }) }))
-import CoachGroup from '../src/pages/coach/CoachGroup'
+import CoachGroup, { activityLabel } from '../src/pages/coach/CoachGroup'
 import CoachClients from '../src/pages/coach/CoachClients'
 import CoachHome from '../src/pages/coach/CoachHome'
 import TextBlast from '../src/pages/coach/TextBlast'
@@ -86,4 +86,16 @@ test('Stripe down, wrong name or not the coach: nothing deleted', async () => {
     const s = setup(), r = res(); await runDeleteClient(s, who, b, r, { fetchFn: fetcher([], { error: { message: 'down' } }, 500) })
     expect(r.code).toBe(code); expect(s.deleted).toEqual([]); expect(s.db.profiles.length).toBe(1)
   }
+})
+
+test('Group page shows last opened and last workout, red when quiet', async () => {
+  const ago = n => new Date(Date.now() - n * DAY).toISOString()
+  sb.db.profiles[0].last_seen_at = ago(0); sb.db.profiles[1].last_seen_at = ago(9)
+  sb.db.workout_logs = [{ client_id: 'a', logged_at: ago(3) }]
+  const el = await mount(<CoachGroup />)
+  const cells = n => [...[...el.querySelectorAll('tr')].find(r => r.textContent.includes(n)).querySelectorAll('td')].slice(4, 6)
+  expect(cells('Active Al').map(c => c.textContent)).toEqual(['Today', '3d ago'])
+  expect(cells('Failed Fred').map(c => c.textContent)).toEqual(['9d ago', 'Never'])
+  expect(cells('Failed Fred').every(c => c.style.color)).toBe(true); expect(cells('Active Al').some(c => c.style.color)).toBe(false)
+  expect(activityLabel(undefined).quiet).toBe(false)
 })
