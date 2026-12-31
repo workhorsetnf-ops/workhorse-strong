@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../../lib/supabase'
 import { useAuth } from '../../context/AuthContext'
-import { sumMacros, targetsFrom } from '../../lib/mealplan'
+import { sumMacros, targetsFrom, weighNote } from '../../lib/mealplan'
 import { PlanTargets, PlanCards, DailyTotalBar } from '../coach/MealPlanView'
 import NutritionTabs from './NutritionTabs'
 
@@ -33,7 +33,7 @@ export default function ClientMealPlan() {
         {data.meals.length > 0 && <>
           <PlanCards meals={data.meals} items={data.items} />
           <DailyTotalBar totals={sumMacros(data.items)} />
-          <p className="muted" style={{ fontSize: 11.5 }}>Weigh foods as listed (meats and rice are cooked weights). Swap lines are close macro matches if you need a change.</p>
+          <p className="muted" style={{ fontSize: 12.5 }}>{weighNote(data.items)} Swap lines are close macro matches if you need a change.</p>
         </>}
       </>}
     </div>

@@ -62,7 +62,7 @@ export default function FoodLibrary() {
       <p className="muted" style={{ fontSize: 13 }}>Macros per 100 g. These are the foods you can pick in a client's meal plan. Check labels for branded foods.</p>
       {error && <p style={{ color: 'var(--red)', fontSize: 13 }}>{error}</p>}
       <div className="card" style={{ display: 'grid', gridTemplateColumns: '2fr 1.2fr repeat(4, 1fr) auto', gap: 6, alignItems: 'end' }}>
-        <div><label className="muted" style={{ fontSize: 11 }}>Food</label><input value={form.name} placeholder="e.g. Jasmine Rice (cooked)" onChange={e => setForm({ ...form, name: e.target.value })} /></div>
+        <div><label className="muted" style={{ fontSize: 11 }}>Food</label><input value={form.name} placeholder="e.g. Jasmine Rice (dry)" onChange={e => setForm({ ...form, name: e.target.value })} /></div>
         <div><label className="muted" style={{ fontSize: 11 }}>Category</label>
           <select value={form.category} onChange={e => setForm({ ...form, category: e.target.value })}>{FOOD_CATEGORIES.map(c => <option key={c}>{c}</option>)}</select></div>
         {['protein', 'carbs', 'fat', 'fiber'].map(k => (

@@ -225,6 +225,9 @@ export function matchFood(name, library) {
   const twin = same.filter(r => r.w.state.join() === q.state.join())
   if (twin.length === 1) return { food: twin[0].f, sure: true, options: [] }
   if (same.length === 1) return { food: same[0].f, sure: false, options: [] }
+  // Plans are weighed uncooked, so an unlabeled "chicken breast" means the raw one.
+  const raw = q.state.length ? [] : same.filter(r => r.w.state.join() === 'raw')
+  if (raw.length === 1) return { food: raw[0].f, sure: false, options: [] }
   const options = rows.sort((a, b) => b.score - a.score || a.f.name.localeCompare(b.f.name)).filter(r => r.score >= 0.3).slice(0, 4).map(r => r.f)
   return { food: null, sure: false, options }
 }
