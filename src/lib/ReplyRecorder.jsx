@@ -211,11 +211,11 @@ export default function ReplyRecorder({ kind = 'audio', onSend, disabled }) {
       <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
         {state === 'setup' && <>
           {canPip() && !bubble && <button type="button" className="btn-ghost" onClick={popBubble} style={{ padding: '7px 12px' }}>Pop out face bubble</button>}
-          <button type="button" className="btn" onClick={start} style={{ padding: '7px 14px', background: 'var(--red)' }}>● Choose screen & record</button>
+          <button type="button" className="btn" onClick={start} style={{ padding: '7px 14px', background: 'var(--red)', color: '#fff' }}>● Choose screen & record</button>
         </>}
         {state === 'starting' && <span className="muted" style={{ fontSize: 13 }}>Starting {visual ? 'camera' : 'mic'}…</span>}
         {state === 'recording' && <>
-          <button type="button" className="btn" onClick={stop} style={{ padding: '7px 14px', background: 'var(--red)' }}>● {fmtSeconds(seconds)} · Stop</button>
+          <button type="button" className="btn" onClick={stop} style={{ padding: '7px 14px', background: 'var(--red)', color: '#fff' }}>● {fmtSeconds(seconds)} · Stop</button>
           <span className="muted" style={{ fontSize: 12 }}>Stops on its own at {fmtSeconds(max)}</span>
         </>}
         {state === 'review' && <>

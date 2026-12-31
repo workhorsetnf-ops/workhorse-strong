@@ -8,7 +8,7 @@ export default function Avatar({ url, name, size = 36, ring, style }) {
   const [broken, setBroken] = useState(false)
   const base = { width: size, height: size, borderRadius: '50%', flexShrink: 0, border: ring || '1.5px solid var(--line)', ...style }
   if (url && !broken) return <img src={url} alt={name || ''} onError={() => setBroken(true)} style={{ ...base, objectFit: 'cover', background: 'var(--steel)' }} />
-  return <div aria-label={name || ''} style={{ ...base, background: 'var(--steel)', display: 'grid', placeItems: 'center', fontSize: Math.round(size * 0.36), fontWeight: 800, color: '#fff' }}>{initials(name)}</div>
+  return <div aria-label={name || ''} style={{ ...base, background: 'var(--steel)', display: 'grid', placeItems: 'center', fontSize: Math.round(size * 0.36), fontWeight: 800, color: 'var(--white)' }}>{initials(name)}</div>
 }
 
 export function AvatarPicker({ userId, url, name, onChange, size = 96 }) {
@@ -33,7 +33,7 @@ export function AvatarPicker({ userId, url, name, onChange, size = 96 }) {
         style={{ position: 'relative', padding: 0, border: 'none', background: 'none', cursor: 'pointer', borderRadius: '50%' }}>
         <Avatar url={url} name={name} size={size} ring="2px solid var(--orange)" style={{ opacity: busy ? 0.5 : 1 }} />
         <span style={{ position: 'absolute', right: 0, bottom: 0, width: 30, height: 30, borderRadius: '50%', background: 'var(--orange)', display: 'grid', placeItems: 'center', border: '2px solid var(--coal, #111)' }}>
-          <Camera size={15} color="#fff" />
+          <Camera size={15} color="#140A02" />
         </span>
       </button>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 6, alignItems: 'flex-start' }}>

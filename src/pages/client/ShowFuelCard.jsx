@@ -32,7 +32,7 @@ export default function ShowFuelCard({ profile }) {
       <div className="card" style={{ borderLeft: '3px solid var(--orange)' }}>
         <strong style={{ fontSize: 15 }}>🎤 {name} tomorrow</strong>
         <p style={{ fontSize: 14, margin: '6px 0 0', lineHeight: 1.5 }}>{tomorrowTip}</p>
-        {!show.event.start_time && <Link to="/app/calendar" style={{ fontSize: 12.5, color: 'var(--orange)' }}>Add your bell time and tomorrow’s fuel plan gets exact times →</Link>}
+        {!show.event.start_time && <Link to="/app/calendar" style={{ fontSize: 12.5, color: 'var(--orange-hot)' }}>Add your bell time and tomorrow’s fuel plan gets exact times →</Link>}
       </div>
     )
   }
@@ -46,7 +46,7 @@ export default function ShowFuelCard({ profile }) {
       </button>
       {open && (
         <>
-          {!plan.timed && <p className="muted" style={{ fontSize: 12.5, margin: '6px 0 0' }}>No bell time set, so times are relative. <Link to="/app/calendar" style={{ color: 'var(--orange)' }}>Add it on your Calendar</Link> for exact times.</p>}
+          {!plan.timed && <p className="muted" style={{ fontSize: 12.5, margin: '6px 0 0' }}>No bell time set, so times are relative. <Link to="/app/calendar" style={{ color: 'var(--orange-hot)' }}>Add it on your Calendar</Link> for exact times.</p>}
           <div style={{ display: 'flex', flexDirection: 'column', marginTop: 10 }}>
             {plan.steps.map((s, i) => (
               <div key={i} style={{ display: 'grid', gridTemplateColumns: '92px 1fr', gap: 10, padding: '8px 0', borderTop: i ? '1px solid var(--line)' : 'none' }}>

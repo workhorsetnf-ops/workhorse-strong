@@ -80,7 +80,7 @@ export default function PhotoFoodLog({ profile, slot, onLogged }) {
       ) : (
         <div style={{ position: 'relative' }}>
           <img src={img} alt="Your meal" style={{ width: '100%', maxHeight: 260, objectFit: 'cover', borderRadius: 10 }} />
-          {!res && <button className="btn-ghost" onClick={() => fileRef.current?.click()} style={{ position: 'absolute', right: 8, bottom: 8, padding: '5px 10px', fontSize: 12, background: 'rgba(0,0,0,.6)' }}>Change</button>}
+          {!res && <button className="btn-ghost" onClick={() => fileRef.current?.click()} style={{ position: 'absolute', right: 8, bottom: 8, padding: '5px 10px', fontSize: 12, color: '#fff', background: 'rgba(0,0,0,.6)' }}>Change</button>}
         </div>
       )}
 

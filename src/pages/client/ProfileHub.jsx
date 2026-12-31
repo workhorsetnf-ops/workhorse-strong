@@ -6,7 +6,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Settings, Gauge, Pencil, ChevronRight, Zap, Flame, ClipboardCheck, Video, Dumbbell, Calendar, HeartPulse, BarChart3, Camera, Ruler,
   Medal, Award, Trophy, CalendarCheck, Pill, Droplet, FileText, MapPin, HelpCircle, Users2, List, Clock, Bookmark,
-  PhoneCall, Bell, LogOut, Activity, ClipboardList, Bike, Link2, NotebookPen } from 'lucide-react'
+  PhoneCall, Bell, LogOut, Activity, ClipboardList, Bike, Link2, NotebookPen, Palette } from 'lucide-react'
 import { bookingLink } from '../../lib/agenda'
 import { supabase } from '../../lib/supabase'
 import { useAuth } from '../../context/AuthContext'
@@ -189,6 +189,7 @@ export default function ProfileHub({ badges = {} }) {
 
       <Section title="Account">
         <Row to="/app/reminders" icon={Bell} label="Reminders" />
+        <Row to="/app/colors" icon={Palette} label="App colors" />
         <Row onClick={signOut} label="Log Out" trailing={<LogOut size={26} />} />
       </Section>
     </div>

@@ -250,7 +250,7 @@ function Letter({ l, color = 'var(--orange-hot)' }) {
   return <span style={{ width: 40, height: 40, flexShrink: 0, borderRadius: '50%', border: `2px solid ${color}`, background: 'var(--black)', display: 'grid', placeItems: 'center', fontWeight: 800, fontSize: 14 }}>{l || '•'}</span>
 }
 
-const blockCard = { background: '#3D1800', borderRadius: 12, padding: '16px 16px' }   // same as RX_BROWN in ClientTraining
+const blockCard = { background: 'var(--rx-block)', borderRadius: 12, padding: '16px 16px' }   // same as RX_BROWN in ClientTraining
 
 function SessionRx({ s, exercises, done, canStart, onStart, onOpen, time }) {
   const cond = s.track === 'conditioning'

@@ -24,8 +24,8 @@ function Section({ title, right, children }) {
 }
 
 function Photo({ url, label, tall }) {
-  const box = { width: '100%', aspectRatio: tall ? '3 / 4' : '3 / 4', borderRadius: 8, overflow: 'hidden', background: '#141414', border: url ? '1px solid var(--line)' : '1.5px dashed var(--orange)', display: 'flex', alignItems: 'center', justifyContent: 'center' }
-  if (!url) return <div style={box}><span style={{ color: '#5a5a5a', fontWeight: 800, fontSize: 11 }}>+ {label.toUpperCase()}</span></div>
+  const box = { width: '100%', aspectRatio: tall ? '3 / 4' : '3 / 4', borderRadius: 8, overflow: 'hidden', background: 'var(--steel)', border: url ? '1px solid var(--line)' : '1.5px dashed var(--orange)', display: 'flex', alignItems: 'center', justifyContent: 'center' }
+  if (!url) return <div style={box}><span style={{ color: 'var(--muted)', fontWeight: 800, fontSize: 11 }}>+ {label.toUpperCase()}</span></div>
   return (
     <a href={url} target="_blank" rel="noreferrer" style={box} aria-label={`Open ${label} photo`}>
       <img src={url} alt={label} loading="lazy" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />

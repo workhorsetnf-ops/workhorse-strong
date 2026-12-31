@@ -39,7 +39,7 @@ const isNumbered = l => /^[A-Z]+\d+$/.test(l || '')
 const GROUP_COLORS = ['#FF5500', '#7C5CBF', '#3E8E7E', '#B0533E', '#4A6FA5', '#8E6E3E']
 
 // CoachRx-style blocks (Update 189)
-export const RX_BROWN = '#3D1800'   // Workhorse orange, turned right down
+export const RX_BROWN = 'var(--rx-block)'   // Workhorse orange, turned right down
 const RX_BLOCK = { background: RX_BROWN, border: 'none', borderRadius: 12, padding: '16px 16px' }
 const RX_LINK = { display: 'inline-flex', alignItems: 'center', gap: 5, background: 'none', border: 'none', padding: 0, color: 'var(--orange-hot)', fontSize: 15, fontWeight: 600, cursor: 'pointer' }
 const RX_PILL = { minHeight: 46, padding: '0 14px', borderRadius: 8, border: 'none', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, fontSize: 15, fontWeight: 700, letterSpacing: '.03em', cursor: 'pointer' }
@@ -709,7 +709,7 @@ export default function ClientTraining() {
     if (!uniq.length) return null
     const label = uniq.length === 1 ? effortText(type, uniq[0]) : `${type === 'rpe' ? 'RPE' : type === 'percent' ? '%' : 'RIR'} ${uniq.map(dash).join(' / ')} (see each set)`
     return (
-      <div style={{ margin: '6px 0 8px', border: '1px solid var(--orange)', borderRadius: 10, padding: '8px 10px', background: 'rgba(255,85,0,0.08)' }}>
+      <div style={{ margin: '6px 0 8px', border: '1px solid var(--orange)', borderRadius: 10, padding: '8px 10px', background: 'rgb(var(--accent-rgb) / 0.08)' }}>
         <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, flexWrap: 'wrap' }}>
           <span style={{ fontSize: 11, fontWeight: 900, letterSpacing: '.08em', color: 'var(--orange-hot)' }}>TARGET</span>
           <strong style={{ fontSize: 16 }}>{label}</strong>
@@ -1314,7 +1314,7 @@ export default function ClientTraining() {
                 aria-label={`${isDone ? 'Unmark' : 'Mark'} ${label} done`} aria-pressed={isDone}
                 style={{ width: big ? 46 : 42, height: big ? 46 : 42, padding: 0, borderRadius: 23, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 18, fontWeight: 900, cursor: 'pointer',
                   background: isDone ? CONDITIONING_COLOR : 'transparent', color: isDone ? '#06121B' : 'var(--muted)',
-                  border: isDone ? `1px solid ${CONDITIONING_COLOR}` : '1.5px solid #3A3A40' }}>
+                  border: isDone ? `1px solid ${CONDITIONING_COLOR}` : '1.5px solid var(--ring)' }}>
                 ✓
               </button>
             </div>
@@ -1374,7 +1374,7 @@ export default function ClientTraining() {
                   style: cStyle,
                 })
                 return (
-                  <div key={i} style={{ display: 'grid', gridTemplateColumns: cols, gap: 6, alignItems: 'center', padding: '5px 2px', borderRadius: 10, background: isDone ? 'rgba(255,85,0,0.10)' : 'transparent', transition: 'background 0.2s' }}>
+                  <div key={i} style={{ display: 'grid', gridTemplateColumns: cols, gap: 6, alignItems: 'center', padding: '5px 2px', borderRadius: 10, background: isDone ? 'rgb(var(--accent-rgb) / 0.10)' : 'transparent', transition: 'background 0.2s' }}>
                     <div style={{ display: 'flex', flexDirection: 'column', lineHeight: 1.15 }}>
                       <span style={{ fontSize: big ? 17 : 15, fontWeight: 800, display: 'flex', alignItems: 'center', gap: 2 }}>
                         {i + 1}
@@ -1396,7 +1396,7 @@ export default function ClientTraining() {
                       aria-label={`${isDone ? 'Unmark' : 'Mark'} ${label} done`} aria-pressed={isDone}
                       style={{ width: 42, height: 42, padding: 0, borderRadius: 23, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 18, fontWeight: 900, cursor: 'pointer',
                         background: isDone ? 'var(--orange)' : 'transparent', color: isDone ? '#140A02' : 'var(--muted)',
-                        border: isDone ? '1px solid var(--orange)' : '1.5px solid #3A3A40' }}>
+                        border: isDone ? '1px solid var(--orange)' : '1.5px solid var(--ring)' }}>
                       ✓
                     </button>
                   </div>
@@ -1555,7 +1555,7 @@ export default function ClientTraining() {
                       <span style={{ fontSize: 14.5, whiteSpace: ex.kind === 'conditioning' ? 'pre-wrap' : undefined }}>{ex.kind === 'conditioning' ? (ex.description || 'Conditioning') : targetText(ex)}</span>
                     </span>
                     <span style={{ flexShrink: 0, minWidth: 44, height: 28, padding: '0 9px', borderRadius: 14, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 12, fontWeight: 800,
-                      background: full ? 'var(--orange)' : skip ? 'rgba(214,69,69,0.16)' : c.done ? 'rgba(255,85,0,0.14)' : 'var(--steel)', color: full ? '#140A02' : skip ? 'var(--red)' : c.done ? 'var(--orange-hot)' : 'var(--muted)' }}>
+                      background: full ? 'var(--orange)' : skip ? 'rgba(214,69,69,0.16)' : c.done ? 'rgb(var(--accent-rgb) / 0.14)' : 'var(--steel)', color: full ? '#140A02' : skip ? 'var(--red)' : c.done ? 'var(--orange-hot)' : 'var(--muted)' }}>
                       {full ? 'Done' : skip ? 'Missed' : ex.kind === 'conditioning' ? '—' : `${c.done}/${c.total}`}
                     </span>
                   </span>
@@ -1680,7 +1680,7 @@ export default function ClientTraining() {
         }}
         style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
 
-        <div style={{ position: 'sticky', top: 0, zIndex: 5, background: 'rgba(24,9,0,0.95)', backdropFilter: 'blur(6px)', margin: '-8px -17px 0', padding: '8px 17px', display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <div style={{ position: 'sticky', top: 0, zIndex: 5, background: 'var(--bar)', backdropFilter: 'blur(6px)', margin: '-8px -17px 0', padding: '8px 17px', display: 'flex', flexDirection: 'column', gap: 10 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
             <div aria-hidden="true" style={{ flex: 1, display: 'flex', gap: 6 }}>
               {steps.map((_, i) => (
@@ -1699,7 +1699,7 @@ export default function ClientTraining() {
               }}
               aria-label={resting ? 'Resting — tap to skip' : 'Start rest timer'}
               style={{ height: 40, padding: '0 16px', borderRadius: 20, fontSize: 15, fontWeight: 800, fontVariantNumeric: 'tabular-nums', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 8,
-                background: resting ? 'var(--orange)' : rest ? 'rgba(255,85,0,0.14)' : 'var(--steel)',
+                background: resting ? 'var(--orange)' : rest ? 'rgb(var(--accent-rgb) / 0.14)' : 'var(--steel)',
                 color: resting ? '#140A02' : rest ? 'var(--orange-hot)' : 'inherit',
                 border: resting || rest ? '1px solid var(--orange)' : '1px solid var(--line)' }}>
               ⏱ {resting ? fmtClock(left) : rest ? 'Rest over · go' : defaultRest ? `Rest ${fmtClock(defaultRest)}` : 'Rest timer'}
@@ -1888,12 +1888,12 @@ export default function ClientTraining() {
               {swapScope === 'block' && !onRoad && <p className="muted" style={{ fontSize: 12.5, margin: '-4px 0 10px' }}>Every session of this exercise uses the swap until this block ends.</p>}
               {swapReason === 'hurts' && <p style={{ fontSize: 13, color: 'var(--orange-hot)', margin: '0 0 10px' }}>Pick a swap below, then tap ⚠️ on the exercise to tell your coach what hurts.</p>}
               {options.length === 0 ? (
-                <div className="muted" style={{ fontSize: 14 }}>Your coach hasn’t set swaps for this one yet. <Link to="/app/messages" style={{ color: 'var(--orange)' }}>Message your coach</Link> and they’ll tell you what to do instead.</div>
+                <div className="muted" style={{ fontSize: 14 }}>Your coach hasn’t set swaps for this one yet. <Link to="/app/messages" style={{ color: 'var(--orange-hot)' }}>Message your coach</Link> and they’ll tell you what to do instead.</div>
               ) : (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                   {options.map(o => (
                     <button key={o.id || o.name} onClick={() => doSwap(swapFor, o)} className="btn-ghost" style={{ display: 'flex', alignItems: 'center', gap: 10, textAlign: 'left', padding: '10px 12px', fontSize: 15, fontWeight: 700, borderColor: activeSwap(swaps[swapFor.id], blockSwaps[swapFor.id])?.alt_name === o.name ? 'var(--orange)' : undefined }}>
-                      {o.icon_url ? <img src={o.icon_url} alt="" style={{ width: 36, height: 36, borderRadius: 8, objectFit: 'cover' }} /> : <span style={{ width: 36, height: 36, borderRadius: 8, background: 'rgba(255,85,0,.14)', display: 'grid', placeItems: 'center' }}>⇄</span>}
+                      {o.icon_url ? <img src={o.icon_url} alt="" style={{ width: 36, height: 36, borderRadius: 8, objectFit: 'cover' }} /> : <span style={{ width: 36, height: 36, borderRadius: 8, background: 'rgb(var(--accent-rgb) / .14)', display: 'grid', placeItems: 'center' }}>⇄</span>}
                       <span style={{ flex: 1 }}>{o.name}</span>{o.video_url && <span className="muted" style={{ fontSize: 11 }}>▶ demo</span>}
                     </button>
                   ))}

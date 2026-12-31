@@ -23,7 +23,7 @@ export default function GroupCallCard({ profile }) {
   if (!call) {
     return (
       <div className="card" style={{ padding: 14, display: 'flex', gap: 12, alignItems: 'center' }}>
-        <Users2 size={22} color="var(--orange)" style={{ flexShrink: 0 }} />
+        <Users2 size={22} color="var(--orange-hot)" style={{ flexShrink: 0 }} />
         <div style={{ fontSize: 14 }}><b>Monthly group call</b><br /><span className="muted" style={{ fontSize: 13 }}>The next date goes up here as soon as it’s set.</span></div>
       </div>
     )
@@ -35,13 +35,13 @@ export default function GroupCallCard({ profile }) {
 
   return (
     <div className="card" style={{ padding: 14, display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap', borderColor: hot ? 'var(--orange)' : undefined }}>
-      <Users2 size={22} color="var(--orange)" style={{ flexShrink: 0 }} />
+      <Users2 size={22} color="var(--orange-hot)" style={{ flexShrink: 0 }} />
       <div style={{ flex: 1, fontSize: 14, minWidth: 180 }}>
         <b>{call.title}</b>
         <br />
         <span className="muted" style={{ fontSize: 13 }}>
           {when}
-          {hot && <span style={{ color: phase === 'live' ? 'var(--green)' : 'var(--orange)' }}> · {phase === 'live' ? 'Happening now' : startsInText(start, now)}</span>}
+          {hot && <span style={{ color: phase === 'live' ? 'var(--green)' : 'var(--orange-hot)' }}> · {phase === 'live' ? 'Happening now' : startsInText(start, now)}</span>}
         </span>
         {call.notes && <div className="muted" style={{ fontSize: 12.5, marginTop: 4, whiteSpace: 'pre-wrap' }}>{call.notes}</div>}
       </div>

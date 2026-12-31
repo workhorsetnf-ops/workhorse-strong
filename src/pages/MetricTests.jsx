@@ -101,7 +101,7 @@ export default function MetricTests({ clientId, coach = false }) {
                   return (
                     <div key={t.id} style={{ borderTop: '1px solid var(--line)' }}>
                       <div role="button" tabIndex={0} onClick={() => setOpenTest(isOpenT ? null : t.id)} onKeyDown={e => e.key === 'Enter' && setOpenTest(isOpenT ? null : t.id)}
-                        style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '11px 14px', cursor: 'pointer', background: isOpenT ? 'rgba(255,255,255,.03)' : 'transparent' }}>
+                        style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '11px 14px', cursor: 'pointer', background: isOpenT ? 'rgb(var(--wash-rgb) / .03)' : 'transparent' }}>
                         <span style={{ flex: 1, fontSize: 14 }}>{t.name}</span>
                         {t.video_url && <a href={t.video_url} target="_blank" rel="noreferrer" onClick={e => e.stopPropagation()} aria-label={`Video for ${t.name}`} style={{ color: 'var(--muted)', display: 'flex' }}><Video size={16} /></a>}
                         <span style={{ minWidth: 86, textAlign: 'right', fontWeight: 800, fontSize: 14, display: 'inline-flex', alignItems: 'center', justifyContent: 'flex-end', gap: 5,
@@ -216,7 +216,7 @@ function TestEditor({ test, groupId, position = 0, onDone }) {
     onDone()
   }
   return (
-    <div style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 8, background: 'rgba(255,255,255,.03)', borderTop: '1px solid var(--line)' }}>
+    <div style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 8, background: 'rgb(var(--wash-rgb) / .03)', borderTop: '1px solid var(--line)' }}>
       <input placeholder="Test name (e.g. 2k Row)" aria-label="Test name" value={f.name} onChange={e => set('name', e.target.value)} />
       <div style={{ display: 'flex', gap: 6 }}>
         <select aria-label="Unit" value={f.unit} onChange={e => set('unit', e.target.value)} style={{ flex: 1 }}>

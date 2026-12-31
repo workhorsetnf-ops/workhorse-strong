@@ -159,7 +159,7 @@ export default function ClientCalendar() {
             ))}
             {sel.length === 0 && <p className="muted" style={{ fontSize: 13 }}>Nothing scheduled.</p>}
             {isCheckinDue(selected) && (
-              <div style={{ background: 'rgba(124,92,191,0.15)', borderRadius: 6, padding: '8px 10px', fontSize: 13, color: '#9B7FE0', fontWeight: 700 }}>Check-in due today</div>
+              <div style={{ background: 'rgba(124,92,191,0.15)', borderRadius: 6, padding: '8px 10px', fontSize: 13, color: 'var(--purple)', fontWeight: 700 }}>Check-in due today</div>
             )}
             {loggedThatDay(selected) && (
               <div className="muted" style={{ fontSize: 12 }}>✓ Weight/steps logged this day</div>

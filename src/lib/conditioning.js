@@ -8,8 +8,8 @@
 import { localDateStr, mondayOf, weekDaysFrom, weekdayNumber, resolveAssignment, dayShowsInWeek, dayWeekday, isPausedOn } from './weeks.js'
 import { logTrackOf, isRestDay } from './dashboard.js'
 
-export const CONDITIONING_COLOR = '#4A9BD1'
-export const LIFESTYLE_COLOR = '#3E8E7E'
+export const CONDITIONING_COLOR = 'var(--conditioning)'
+export const LIFESTYLE_COLOR = 'var(--lifestyle)'
 export const trackColor = track =>
   track === 'conditioning' ? CONDITIONING_COLOR : track === 'lifestyle' ? LIFESTYLE_COLOR : 'var(--orange-hot)'
 

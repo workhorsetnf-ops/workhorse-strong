@@ -21,7 +21,7 @@ export function CheckinBanner({ status, locked }) {
   return (
     <button onClick={() => navigate('/app/checkin')} style={{
       position: 'sticky', top: 0, zIndex: 40, width: '100%', display: 'flex', alignItems: 'center', gap: 10,
-      background: bg, color: '#fff', border: 'none', padding: 'calc(10px + env(safe-area-inset-top)) 16px 10px', cursor: 'pointer',
+      background: bg, color: t.tone === 'red' ? '#fff' : '#140A02', border: 'none', padding: 'calc(10px + env(safe-area-inset-top)) 16px 10px', cursor: 'pointer',
       fontFamily: 'inherit', fontSize: 15, fontWeight: 700, textAlign: 'left', boxShadow: '0 4px 14px rgba(0,0,0,0.35)',
     }}>
       <ClipboardCheck size={20} />
@@ -51,13 +51,13 @@ export function CheckinTakeover({ status, onCheckinPage, locked }) {
 
   return (
     <div role="dialog" aria-modal="true" style={{
-      position: 'fixed', inset: 0, zIndex: 1000, background: 'rgba(10,10,10,0.96)', display: 'flex',
+      position: 'fixed', inset: 0, zIndex: 1000, background: 'var(--cover)', display: 'flex',
       alignItems: 'center', justifyContent: 'center', padding: 24,
     }}>
       <div style={{ maxWidth: 380, width: '100%', textAlign: 'center' }}>
         <div style={{ width: 84, height: 84, borderRadius: '50%', margin: '0 auto 18px', display: 'grid', placeItems: 'center',
-          background: red ? 'rgba(214,69,69,0.15)' : 'rgba(255,85,0,0.15)', border: `2px solid ${red ? 'var(--red)' : 'var(--orange)'}` }}>
-          <ClipboardCheck size={40} color={red ? 'var(--red)' : 'var(--orange)'} />
+          background: red ? 'rgba(214,69,69,0.15)' : 'rgb(var(--accent-rgb) / 0.15)', border: `2px solid ${red ? 'var(--red)' : 'var(--orange)'}` }}>
+          <ClipboardCheck size={40} color={red ? 'var(--red)' : 'var(--orange-hot)'} />
         </div>
         <div style={{ fontFamily: "'Bebas Neue', sans-serif", fontSize: 38, letterSpacing: 1, lineHeight: 1.05, color: red ? 'var(--red)' : 'var(--white)' }}>
           {t.title}

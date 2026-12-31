@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useState } from 'react'
+import { Suspense, useEffect, useLayoutEffect, useState } from 'react'
 import { lazyPage } from '../../lib/lazyPage'
 import { isOffline, onOfflineChange } from '../../lib/offline'
 import { warmWorkouts } from '../../lib/trainingQueries'
@@ -23,6 +23,7 @@ import { startQueue } from '../../lib/formCheckQueue'
 import ProfileHub from './ProfileHub'
 import { ClientEquipment, ClientGoals, ClientSchedule, ClientConsultations } from './ProfilePages'
 import { tabFor } from '../../lib/clientRx'
+import { applyTheme } from '../../lib/themes'
 import { isGroup, groupHasAccess, hiddenForGroup, GroupPaywall, GroupPaymentBanner } from './GroupMembership'
 
 const ClientNutrition = lazyPage(() => import('./ClientNutrition'))
@@ -53,6 +54,7 @@ const StepsSync = lazyPage(() => import('./StepsSync'))
 const ClientRecords = lazyPage(() => import('./ClientRecords'))
 const ClientTests = lazyPage(() => import('./ClientTests'))
 const ClientCommunity = lazyPage(() => import('../ClientCommunity'))
+const ClientColors = lazyPage(() => import('./ClientColors'))
 const ReminderSettings = lazyPage(() => import('../ReminderSettings'))
 
 function Dot() {
@@ -64,6 +66,9 @@ export default function ClientApp() {
   const location = useLocation()
   const [badges, setBadges] = useState({ messages: false, checkin: false, filmChecks: false })
   const [weekly, setWeekly] = useState(null)   // weekly check-in status, for the banner and full-screen card
+
+  // the client's own app colors, day or night (Update 249); back to the original on signing out
+  useLayoutEffect(() => { applyTheme(profile?.theme, profile?.theme_mode); return () => applyTheme(null) }, [profile?.theme, profile?.theme_mode])
 
   async function refreshBadges() {
     if (!profile) return
@@ -204,6 +209,7 @@ export default function ClientApp() {
           <Route path="cardio" element={<ClientCardio />} />
           <Route path="habits" element={<ClientHabits />} />
           <Route path="reminders" element={<ReminderSettings />} />
+          <Route path="colors" element={<ClientColors />} />
           <Route path="profile" element={<ProfileHub badges={badges} />} />
           <Route path="profile/edit" element={<ClientProfile />} />
           <Route path="equipment" element={<ClientEquipment />} />

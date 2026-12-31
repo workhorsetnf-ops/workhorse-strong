@@ -12,7 +12,7 @@ import { shiftDate, dayLabel, recentFoods, toLogRows, savedItems, macroSum, matc
 const r0 = n => Math.round(Number(n) || 0)
 const macros = l => `P ${r0(l.protein_g ?? l.p)} · C ${r0(l.carbs_g ?? l.c)} · F ${r0(l.fat_g ?? l.f)}`
 const tabBtn = on => ({ flex: 1, padding: '7px 0', fontSize: 12.5, fontWeight: 800, borderRadius: 8, cursor: 'pointer', font: 'inherit',
-  border: '1px solid ' + (on ? 'var(--orange)' : 'var(--line)'), background: on ? 'rgba(255,85,0,0.14)' : 'transparent', color: on ? 'var(--orange-hot)' : 'inherit' })
+  border: '1px solid ' + (on ? 'var(--orange)' : 'var(--line)'), background: on ? 'rgb(var(--accent-rgb) / 0.14)' : 'transparent', color: on ? 'var(--orange-hot)' : 'inherit' })
 const addBtn = { background: 'none', border: '1px solid var(--line)', borderRadius: 8, color: 'var(--orange-hot)', fontWeight: 900,
   fontSize: 16, width: 34, height: 30, cursor: 'pointer', flexShrink: 0 }
 

@@ -53,7 +53,7 @@ export default function WinsCard({ profile }) {
   }
 
   return (
-    <div className="card" style={{ background: 'linear-gradient(135deg, rgba(255,85,0,.18), rgba(255,85,0,.04))', borderColor: 'var(--orange)' }}>
+    <div className="card" style={{ background: 'linear-gradient(135deg, rgb(var(--accent-rgb) / .18), rgb(var(--accent-rgb) / .04))', borderColor: 'var(--orange)' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
         <strong style={{ fontSize: 16 }}>💪 {st.label}’s wins</strong>
         <button className="btn-ghost" onClick={share} disabled={busy} style={{ padding: '5px 11px', fontSize: 12, display: 'flex', gap: 5, alignItems: 'center' }}><Share2 size={13} /> {busy ? '…' : 'Share'}</button>

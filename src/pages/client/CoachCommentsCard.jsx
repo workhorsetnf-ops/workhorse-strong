@@ -37,7 +37,7 @@ export default function CoachCommentsCard({ profile }) {
   return (
     <div className="card" data-coach-comments style={{ display: 'flex', flexDirection: 'column', gap: 14, borderLeft: '3px solid var(--orange)' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-        <MessageSquare size={18} color="var(--orange)" />
+        <MessageSquare size={18} color="var(--orange-hot)" />
         <strong style={{ fontSize: 17, flex: 1 }}>Coach comments</strong>
         {unread > 0 && <span style={{ background: 'var(--orange)', color: '#140A02', borderRadius: 999, padding: '1px 9px', fontSize: 12, fontWeight: 800 }}>{unread} new</span>}
       </div>

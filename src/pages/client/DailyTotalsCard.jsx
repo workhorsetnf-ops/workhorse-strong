@@ -64,7 +64,7 @@ export default function DailyTotalsCard({ clientId, onSaved, openDay, onClose })
         <span style={{ fontWeight: 800, fontSize: 13.5 }}>Rather just log your totals? <span style={{ color: 'var(--orange-hot)' }}>Enter the day's macros →</span></span>
         <span className="muted" style={{ fontSize: 12 }}>Type in your protein, carbs and fat for the day (e.g. from another tracking app) instead of every meal. You can also tap any day in the Daily Totals table below.</span>
       </button>
-      <Link to="/app/steps-sync" style={{ fontSize: 12.5, color: 'var(--orange)', fontWeight: 700, textDecoration: 'none', padding: '0 4px' }}>Use MyFitnessPal on iPhone? Sync it automatically →</Link>
+      <Link to="/app/steps-sync" style={{ fontSize: 12.5, color: 'var(--orange-hot)', fontWeight: 700, textDecoration: 'none', padding: '0 4px' }}>Use MyFitnessPal on iPhone? Sync it automatically →</Link>
       </>
     )
   }
