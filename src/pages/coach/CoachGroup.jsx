@@ -17,12 +17,22 @@ export const STATUS_STYLE = {
 }
 const fmtDate = d => (d ? new Date(d).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : '—')
 
+// "today", "3d ago", "Never": red once a paying member has been gone a week (Update 248)
+export function activityLabel(at, now = new Date()) {
+  if (at === undefined) return { text: '…', quiet: false }
+  if (!at) return { text: 'Never', quiet: true }
+  const midnight = d => new Date(d.getFullYear(), d.getMonth(), d.getDate())
+  const days = Math.max(0, Math.round((midnight(now) - midnight(new Date(at))) / 864e5))
+  return { text: days === 0 ? 'Today' : days === 1 ? 'Yesterday' : `${days}d ago`, quiet: days >= 7 }
+}
+
 export default function CoachGroup() {
   const [status, setStatus] = useState(null)
   const [tracks, setTracks] = useState([])
   const [chats, setChats] = useState([])
   const [members, setMembers] = useState([])
   const [filter, setFilter] = useState('paying')
+  const [lastWorkout, setLastWorkout] = useState({})   // member id -> date of their latest logged workout (Update 248)
   const [copied, setCopied] = useState(false)
   const [err, setErr] = useState('')
 
@@ -30,10 +40,12 @@ export default function CoachGroup() {
     const [t, c, m] = await Promise.all([
       supabase.from('tracks').select('id, name, description, program_id, meal_template_id, group_offer, group_position, chat_group_id').order('group_position').order('name'),
       supabase.from('message_groups').select('id, name').eq('archived', false).order('name'),
-      supabase.from('profiles').select('id, full_name, email, group_status, group_tier, group_option, group_access_until, group_track_id, group_joined_at, group_period_end, group_cancel_at_period_end, created_at').eq('plan', 'group').order('created_at', { ascending: false }),
+      supabase.from('profiles').select('id, full_name, email, group_status, group_tier, group_option, group_access_until, group_track_id, group_joined_at, group_period_end, group_cancel_at_period_end, created_at, last_seen_at').eq('plan', 'group').order('created_at', { ascending: false }),
     ])
     if (m.error) setErr(/plan|group_/.test(m.error.message) ? 'Run migration_update166_group_offer.sql in Supabase first.' : m.error.message)
     setTracks(t.data || []); setChats(c.data || []); setMembers(m.data || [])
+    const rows = await Promise.all((m.data || []).map(x => supabase.from('workout_logs').select('logged_at').eq('client_id', x.id).order('logged_at', { ascending: false }).limit(1)))
+    setLastWorkout(Object.fromEntries((m.data || []).map((x, i) => [x.id, rows[i].error ? undefined : rows[i].data?.[0]?.logged_at || null])))
   }
   useEffect(() => {
     load()
@@ -147,7 +159,7 @@ export default function CoachGroup() {
         <p className="muted" style={{ fontSize: 12.5, margin: '0 0 10px' }}>Anyone who cancels, never pays or finishes their 90 days comes off Current members on their own, and off Home, Clients and Text Blast too. Payment failed means Stripe is still retrying their card: they keep access until it goes through or Stripe gives up.</p>
         <div style={{ overflowX: 'auto' }}>
         <table className="data">
-          <thead><tr><th>Member</th><th>Offer</th><th>Program</th><th>Status</th><th>Joined</th><th>Renews / ends</th><th></th></tr></thead>
+          <thead><tr><th>Member</th><th>Offer</th><th>Program</th><th>Status</th><th>Last opened</th><th>Last workout</th><th>Joined</th><th>Renews / ends</th><th></th></tr></thead>
           <tbody>
             {shown.map(m => {
               const [label, color] = STATUS_STYLE[memberState(m)]
@@ -157,13 +169,17 @@ export default function CoachGroup() {
                   <td className="muted" style={{ whiteSpace: 'nowrap' }}>{offerLabel(m)}</td>
                   <td className="muted">{trackName(m.group_track_id)}</td>
                   <td><span style={{ fontWeight: 800, color }}>{label}</span>{m.group_cancel_at_period_end && m.group_status === 'active' && <div className="muted" style={{ fontSize: 11.5 }}>cancelling</div>}</td>
+                  {[m.last_seen_at || null, lastWorkout[m.id]].map((at, i) => {
+                    const a = activityLabel(at), hot = a.quiet && ['active', 'past_due'].includes(memberState(m))
+                    return <td key={i} className={hot ? undefined : 'muted'} style={{ whiteSpace: 'nowrap', ...(hot ? { color: 'var(--red)', fontWeight: 700 } : {}) }}>{a.text}</td>
+                  })}
                   <td className="muted">{fmtDate(m.group_joined_at || m.created_at)}</td>
                   <td className="muted">{fmtDate(m.group_tier === 'w90' ? m.group_access_until : m.group_period_end)}</td>
                   <td><button className="btn-ghost" aria-label={`Delete ${m.full_name || m.email} (${m.email})`} style={{ padding: '3px 10px', fontSize: 12, color: 'var(--red)' }} onClick={() => removeMember(m)}>Delete</button></td>
                 </tr>
               )
             })}
-            {shown.length === 0 && <tr><td colSpan="7" className="muted">Nobody here yet.</td></tr>}
+            {shown.length === 0 && <tr><td colSpan="9" className="muted">Nobody here yet.</td></tr>}
           </tbody>
         </table>
         </div>
