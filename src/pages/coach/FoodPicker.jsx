@@ -24,7 +24,7 @@ const n1 = v => { const x = Number(v) || 0; return Math.round(x * 10) / 10 }
 // Search-as-you-type food box. Replaces the browser's <datalist>, which iPhones
 // barely show (a few words above the keyboard, or nothing in the home-screen app).
 // The list renders inline, not floating, so the table's horizontal scroll can't clip it.
-export default function FoodPicker({ foods, value, onChange, onPick, onAddUnknown, onFocus, placeholder, ariaLabel }) {
+export default function FoodPicker({ foods, value, onChange, onPick, onAddUnknown, onFocus, placeholder, ariaLabel, unknownLabel }) {
   const [open, setOpen] = useState(false)
   const [hi, setHi] = useState(0)
   const text = value || ''
@@ -72,7 +72,7 @@ export default function FoodPicker({ foods, value, onChange, onPick, onAddUnknow
             <button type="button" onMouseDown={e => e.preventDefault()} onClick={() => { setOpen(false); onAddUnknown(text.trim()) }}
               style={{ display: 'block', width: '100%', textAlign: 'left', padding: '10px 12px', border: 'none', borderTop: matches.length ? '1px solid var(--line, #2a2a2a)' : 'none',
                 background: 'transparent', color: 'var(--muted)', fontSize: 13, cursor: 'pointer' }}>
-              {matches.length ? `Not listed? Add "${text.trim()}" with no macros` : `No library match. Add "${text.trim()}" with no macros`}
+              {unknownLabel ? unknownLabel(text.trim()) : matches.length ? `Not listed? Add "${text.trim()}" with no macros` : `No library match. Add "${text.trim()}" with no macros`}
             </button>
           )}
         </div>

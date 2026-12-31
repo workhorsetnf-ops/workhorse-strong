@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react'
 import { useParams, Link } from 'react-router-dom'
-import { ChevronLeft, Utensils, ShoppingCart, Trash2, Plus, NotebookPen, Calculator } from 'lucide-react'
+import { ChevronLeft, Utensils, ShoppingCart, Trash2, Plus, NotebookPen, Calculator, ClipboardPaste } from 'lucide-react'
 import { CoachFoodLog, MacroCalculator } from './CoachFoodLog'
 import { supabase } from '../../lib/supabase'
 import { itemMacros, sumMacros, targetsFrom, STARTER_PLAN, fromFood, shoppingList, fmt0, fmt1, scaleToTargets } from '../../lib/mealplan'
 import { PlanTargets, ShoppingTable } from './MealPlanView'
 import FoodPicker from './FoodPicker'
+import MealPaste from './MealPaste'
 
 const DISPLAY_FONT = "'Oswald','Barlow',system-ui,sans-serif"
 
@@ -22,6 +23,7 @@ export default function CoachNutrition() {
   const [adding, setAdding] = useState({})   // mealId -> food text being typed
   const [busy, setBusy] = useState(0)
   const [missing, setMissing] = useState(false)
+  const [pasting, setPasting] = useState(false)
   const [tg, setTg] = useState(null)          // targets being edited
 
   async function load() {
@@ -209,6 +211,7 @@ export default function CoachNutrition() {
             </div>
           ) : (
             <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+              {!pasting && <button className="btn" onClick={() => { refreshLibrary(); setPasting(true) }} style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '7px 14px', fontSize: 13 }}><ClipboardPaste size={14} /> Paste meal plan</button>}
               <button className="btn-ghost" onClick={() => setTg({ p: targets.p, c: targets.c, f: targets.f, fi: targets.fi })} style={{ padding: '6px 12px', fontSize: 12.5 }}>Edit targets</button>
               {items.length > 0 && targets.p > 0 && targets.c > 0 && targets.f > 0 && (
                 <button className="btn-ghost" onClick={refitPlan} style={{ padding: '6px 12px', fontSize: 12.5 }}>Re-fit grams to targets</button>
@@ -216,6 +219,9 @@ export default function CoachNutrition() {
               <span className="muted" style={{ fontSize: 12 }}>Targets are the client's macros (same as on the Clients page). On target = within 5%; fiber just needs 90%.</span>
             </div>
           )}
+
+          {pasting && <MealPaste clientId={clientId} clientName={client.full_name?.split(' ')[0]} targets={targets} library={library} meals={meals}
+            onLibraryChange={refreshLibrary} onSaved={load} onClose={() => setPasting(false)} />}
 
           <div className="card" style={{ padding: 0, overflowX: 'auto' }}>
             <table style={{ borderCollapse: 'collapse', width: '100%', minWidth: 1080 }}>
@@ -253,7 +259,9 @@ export default function CoachNutrition() {
                           )}
                           <td style={{ ...td, textAlign: 'left', minWidth: 220, borderTop: k === 0 ? '2px solid var(--orange)' : td.borderTop }}>
                             {field(`fn|${it.id}`, it.food_name, v => patchItem(it, 'food_name', v), { list: 'food-lib', label: `Food ${it.food_name}`, style: { fontWeight: 700, color: unknown ? '#ff8a80' : undefined } })}
-                            {unknown && <div style={{ fontSize: 10.5, color: '#ff8a80', paddingLeft: 7 }}>Not in the food library: macros are 0</div>}
+                            {unknown && (x.kcal > 0
+                              ? <div style={{ fontSize: 10.5, color: 'var(--muted)', paddingLeft: 7 }}>Not in the food library: using its pasted macros</div>
+                              : <div style={{ fontSize: 10.5, color: '#ff8a80', paddingLeft: 7 }}>Not in the food library: macros are 0</div>)}
                           </td>
                           <td style={{ ...td, width: 96, borderTop: k === 0 ? '2px solid var(--orange)' : td.borderTop, borderRight: '1px solid var(--orange)' }}>
                             {field(`g|${it.id}`, String(it.grams), v => patchItem(it, 'grams', v), { mode: 'decimal', label: `${it.food_name} grams`, style: { textAlign: 'center', fontWeight: 800 } })}
