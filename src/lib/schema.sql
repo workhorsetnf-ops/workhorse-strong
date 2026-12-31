@@ -1538,6 +1538,15 @@ create policy "signed-in users read food library" on food_library for select usi
 
 -- Starter foods from the coaching sheet (skips any you already have).
 insert into food_library (name, category, protein, carbs, fat, fiber) values
+  ('Chicken Breast (raw)', 'Protein', 22.5, 0, 2.6, 0),
+  ('93/7 Ground Beef (raw)', 'Protein', 20.9, 0, 7, 0),
+  ('Salmon (raw)', 'Protein', 20.4, 0, 13.4, 0),
+  ('White Rice (dry)', 'Carb', 7.1, 80, 0.7, 1.3),
+  ('Pasta (dry)', 'Carb', 13, 75, 1.5, 3.2),
+  ('Potato (raw)', 'Carb', 2.1, 17.5, 0.1, 2.1),
+  ('Sweet Potato (raw)', 'Carb', 1.6, 20.1, 0.1, 3),
+  ('Broccoli (raw)', 'Veg', 2.8, 6.6, 0.4, 2.6),
+  ('Green Beans (raw)', 'Veg', 1.8, 7, 0.2, 2.7),
   ('Chicken Breast (cooked)', 'Protein', 31, 0, 3.6, 0),
   ('93/7 Ground Beef (cooked)', 'Protein', 26, 0, 8, 0),
   ('Salmon (cooked)', 'Protein', 22, 0, 12, 0),

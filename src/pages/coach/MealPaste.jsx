@@ -13,8 +13,8 @@ Whole Eggs 100g
 Swap: whole wheat bread 100g + egg whites 200g
 
 Lunch
-Chicken Breast (cooked) 210g
-White Rice (cooked) 200g`
+Chicken Breast (raw) 290g
+White Rice (dry) 70g`
 
 // Paste a whole meal plan onto a client: preview, fix what's flagged, fit the
 // grams to their macros, save. Nothing is written until Save.
@@ -75,7 +75,7 @@ export default function MealPaste({ clientId, clientName, targets, library, meal
         <strong style={{ fontSize: 16 }}>Paste a meal plan</strong>
         <button className="btn-ghost" aria-label="Close paste" onClick={onClose} style={{ padding: '4px 8px', display: 'flex' }}><X size={16} /></button>
       </div>
-      <p className="muted" style={{ ...small, margin: 0 }}>Meal name on its own line, then one food per line with its weight (g, oz or lb). Cooking steps, totals and shopping lists are left out, so you can paste a full plan as it is.</p>
+      <p className="muted" style={{ ...small, margin: 0 }}>Meal name on its own line, then one food per line with its uncooked weight (g, oz or lb). Cooking steps, totals and shopping lists are left out, so you can paste a full plan as it is.</p>
       <textarea aria-label="Meal plan text" rows={10} value={text} placeholder={EXAMPLE} onChange={e => setText(e.target.value)} style={{ width: '100%', fontSize: 14, lineHeight: 1.5, boxSizing: 'border-box' }} />
 
       {text.trim() && !parsed.meals.length && <div style={{ ...small, color: amber }}>No foods found yet. Put each food on its own line with a weight, like "Oats (dry) 80g".</div>}

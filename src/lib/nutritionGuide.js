@@ -21,7 +21,7 @@ Your targets are on Home and in the Eat tab. You don't have to be perfect. You h
 1. **Hit your protein.** Within 10 g either way, every day.
 2. **Land your calories.** Within about 100 either way. Carbs and fat can move around inside that.
 3. **Log everything, the same day.** Bites, sauces, drinks. If you didn't log it, you can't learn from it.
-4. **Weigh your food cooked.** Meat, rice and potatoes are listed as cooked weights. A $10 food scale is the best money you'll spend this year.
+4. **Weigh your food uncooked.** Meat and potatoes raw, rice, oats and pasta dry, before you cook them. A $10 food scale is the best money you'll spend this year.
 5. **Get your steps.** Movement outside the gym is the easiest lever you have.
 
 ## How to use your meal plan
@@ -110,9 +110,9 @@ export const STARTER_GROUP_PLAN = {
     { label: 'Lunch', position: 1,
       swap: 'Swap: chicken for steak, shrimp, tuna or 93/7 beef (same weight). On the road: Chipotle bowl, double chicken, white rice, black beans, fajita veggies, salsa, light guac.',
       items: [
-        food('Chicken Breast (cooked)', 'Protein', 160, 31, 0, 3.6, 0, 'Weigh after cooking'),
-        food('White Rice (cooked)', 'Carb', 220, 2.7, 28.2, 0.3, 0.4),
-        food('Black Beans (cooked)', 'Carb', 80, 8.9, 23.7, 0.5, 8.7),
+        food('Chicken Breast (raw)', 'Protein', 220, 22.5, 0, 2.6, 0, 'Weigh raw, before cooking'),
+        food('White Rice (dry)', 'Carb', 78, 7.1, 80, 0.7, 1.3, 'Weigh dry, before cooking'),
+        food('Black Beans (canned, drained)', 'Carb', 80, 8.9, 23.7, 0.5, 8.7),
         food('Salsa', 'Veg', 60, 1.5, 6.6, 0.2, 1.8),
         food('Avocado', 'Fat', 70, 2, 8.5, 14.7, 6.7),
       ] },
@@ -124,10 +124,10 @@ export const STARTER_GROUP_PLAN = {
         food('Blueberries', 'Fruit', 100, 0.7, 14.5, 0.3, 2.4, 'Fresh or frozen'),
       ] },
     { label: 'Dinner', position: 3,
-      swap: 'Swap: beef for chicken thighs, sirloin or salmon (use a little less salmon). Potatoes for rice (3/4 of the weight) or pasta (2/3 of the weight). On the road: grilled chicken or steak plate with a baked potato and vegetables.',
+      swap: 'Swap: beef for chicken thighs, sirloin or salmon (use a little less salmon). Potatoes for rice or pasta, weighed dry (1/4 of the weight). On the road: grilled chicken or steak plate with a baked potato and vegetables.',
       items: [
-        food('93/7 Ground Beef (cooked)', 'Protein', 170, 27, 0, 8.6, 0, 'Weigh after cooking'),
-        food('Potato (baked)', 'Carb', 270, 2.5, 21.2, 0.1, 2.2),
+        food('93/7 Ground Beef (raw)', 'Protein', 220, 20.9, 0, 7, 0, 'Weigh raw, before cooking'),
+        food('Potato (raw)', 'Carb', 325, 2.1, 17.5, 0.1, 2.1, 'Weigh raw, before cooking'),
         food('Mixed Vegetables', 'Veg', 150, 2.6, 13, 0.2, 4.4),
         food('Olive Oil', 'Fat', 15, 0, 0, 100, 0, 'For cooking'),
       ] },

@@ -70,13 +70,26 @@ export function shoppingList(items, days = 7) {
 export const STARTER_PLAN = [
   { label: 'Breakfast', swap: 'Swap: whole wheat bread 100 g + egg whites 200 g + whole eggs 100 g + banana 100 g',
     items: [['Oats (dry)', 80, ''], ['Whey Protein', 35, 'Mix into oats after cooking'], ['Whole Eggs', 100, 'About 2 large eggs'], ['Blueberries', 80, '']] },
-  { label: 'Lunch', swap: 'Swap: 93/7 ground beef 230 g + pasta 180 g + mixed vegetables 150 g',
-    items: [['Chicken Breast (cooked)', 210, 'Weigh after cooking'], ['White Rice (cooked)', 200, ''], ['Broccoli', 150, ''], ['Olive Oil', 10, 'For cooking']] },
+  { label: 'Lunch', swap: 'Swap: 93/7 ground beef (raw) 285 g + pasta (dry) 75 g + mixed vegetables 150 g',
+    items: [['Chicken Breast (raw)', 290, 'Weigh raw, before cooking'], ['White Rice (dry)', 70, 'Weigh dry, before cooking'], ['Broccoli', 150, ''], ['Olive Oil', 10, 'For cooking']] },
   { label: 'Snack', swap: 'Swap: cottage cheese 250 g + rice cakes 30 g + peanut butter 10 g',
     items: [['Greek Yogurt (nonfat)', 250, ''], ['Banana', 100, ''], ['Almonds', 20, 'About 15 almonds']] },
-  { label: 'Dinner', swap: 'Swap: chicken breast 180 g + sweet potato 270 g + broccoli 150 g + olive oil 15 g',
-    items: [['93/7 Ground Beef (cooked)', 180, ''], ['Potato (baked)', 250, ''], ['Mixed Vegetables', 150, ''], ['Avocado', 50, '']] },
+  { label: 'Dinner', swap: 'Swap: chicken breast (raw) 250 g + sweet potato (raw) 280 g + broccoli 150 g + olive oil 15 g',
+    items: [['93/7 Ground Beef (raw)', 225, 'Weigh raw, before cooking'], ['Potato (raw)', 300, ''], ['Mixed Vegetables', 150, ''], ['Avocado', 50, '']] },
 ]
+
+// Everyone weighs uncooked (Update 251). A food still marked cooked in an
+// older plan keeps its own rule, so its macros stay right.
+export const isCookedFood = name => /\b(cooked|baked|grilled|roasted|boiled|steamed)\b/i.test(String(name || ''))
+export function weighNote(items) {
+  return 'Weigh everything uncooked: meat, potatoes and veggies raw; rice, oats and pasta dry.'
+    + (items.some(i => isCookedFood(i.food_name)) ? ' Foods marked cooked or baked are the exception: weigh those after cooking.' : '')
+}
+export function shopNote(items) {
+  return items.some(i => isCookedFood(i.food_name))
+    ? 'Totals are uncooked weights, except foods marked cooked or baked. Buy extra of those meats, since they shrink as they cook.'
+    : 'Totals are uncooked weights, so buy what’s listed.'
+}
 
 // Copy a library food's per-100 g macros onto a plan line.
 export const fromFood = food => ({

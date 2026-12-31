@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { supabase } from '../../lib/supabase'
 import { useAuth } from '../../context/AuthContext'
-import { shoppingList } from '../../lib/mealplan'
+import { shopNote, shoppingList } from '../../lib/mealplan'
 import { ShoppingTable } from '../coach/MealPlanView'
 import NutritionTabs from './NutritionTabs'
 
@@ -94,7 +94,7 @@ export default function ClientShopping() {
       {(gotCount > 0) && (
         <button className="btn-ghost" onClick={() => update({ ...list, checked: [], extras: list.extras.map(x => ({ ...x, got: false })) })} style={{ alignSelf: 'flex-start', fontSize: 12.5 }}>Start a new shop (clear ticks)</button>
       )}
-      <p className="muted" style={{ fontSize: 11 }}>Totals are cooked or as-listed weights. Buy a little extra for raw-to-cooked loss on meats and rice.</p>
+      <p className="muted" style={{ fontSize: 11 }}>{shopNote(items || [])}</p>
     </div>
   )
 }
