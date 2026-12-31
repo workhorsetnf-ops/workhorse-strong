@@ -103,7 +103,7 @@ export default function ExerciseFormCheck({ profile, ex, sets = [], lastDone = 0
 
       {feedback && !open && (
         <button type="button" onClick={() => { setOpen(true); setOpenId(feedback.check.id) }}
-          style={{ textAlign: 'left', background: 'rgba(255,85,0,0.08)', border: '1px solid rgba(255,85,0,0.3)', borderRadius: 10, padding: '9px 12px', cursor: 'pointer', color: 'inherit', font: 'inherit' }}>
+          style={{ textAlign: 'left', background: 'rgb(var(--accent-rgb) / 0.08)', border: '1px solid rgb(var(--accent-rgb) / 0.3)', borderRadius: 10, padding: '9px 12px', cursor: 'pointer', color: 'inherit', font: 'inherit' }}>
           <span style={{ display: 'block', fontSize: 12, fontWeight: 800, color: 'var(--orange-hot)' }}>Coach on your {checkDay(feedback.check)} form check{unread ? ' · NEW' : ''}</span>
           <span style={{ fontSize: 14.5, lineHeight: 1.4, display: '-webkit-box', WebkitLineClamp: 3, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{feedback.comment.body}</span>
         </button>

@@ -709,7 +709,7 @@ export default function ClientTraining() {
     if (!uniq.length) return null
     const label = uniq.length === 1 ? effortText(type, uniq[0]) : `${type === 'rpe' ? 'RPE' : type === 'percent' ? '%' : 'RIR'} ${uniq.map(dash).join(' / ')} (see each set)`
     return (
-      <div style={{ margin: '6px 0 8px', border: '1px solid var(--orange)', borderRadius: 10, padding: '8px 10px', background: 'rgba(255,85,0,0.08)' }}>
+      <div style={{ margin: '6px 0 8px', border: '1px solid var(--orange)', borderRadius: 10, padding: '8px 10px', background: 'rgb(var(--accent-rgb) / 0.08)' }}>
         <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, flexWrap: 'wrap' }}>
           <span style={{ fontSize: 11, fontWeight: 900, letterSpacing: '.08em', color: 'var(--orange-hot)' }}>TARGET</span>
           <strong style={{ fontSize: 16 }}>{label}</strong>
@@ -1374,7 +1374,7 @@ export default function ClientTraining() {
                   style: cStyle,
                 })
                 return (
-                  <div key={i} style={{ display: 'grid', gridTemplateColumns: cols, gap: 6, alignItems: 'center', padding: '5px 2px', borderRadius: 10, background: isDone ? 'rgba(255,85,0,0.10)' : 'transparent', transition: 'background 0.2s' }}>
+                  <div key={i} style={{ display: 'grid', gridTemplateColumns: cols, gap: 6, alignItems: 'center', padding: '5px 2px', borderRadius: 10, background: isDone ? 'rgb(var(--accent-rgb) / 0.10)' : 'transparent', transition: 'background 0.2s' }}>
                     <div style={{ display: 'flex', flexDirection: 'column', lineHeight: 1.15 }}>
                       <span style={{ fontSize: big ? 17 : 15, fontWeight: 800, display: 'flex', alignItems: 'center', gap: 2 }}>
                         {i + 1}
@@ -1555,7 +1555,7 @@ export default function ClientTraining() {
                       <span style={{ fontSize: 14.5, whiteSpace: ex.kind === 'conditioning' ? 'pre-wrap' : undefined }}>{ex.kind === 'conditioning' ? (ex.description || 'Conditioning') : targetText(ex)}</span>
                     </span>
                     <span style={{ flexShrink: 0, minWidth: 44, height: 28, padding: '0 9px', borderRadius: 14, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 12, fontWeight: 800,
-                      background: full ? 'var(--orange)' : skip ? 'rgba(214,69,69,0.16)' : c.done ? 'rgba(255,85,0,0.14)' : 'var(--steel)', color: full ? '#140A02' : skip ? 'var(--red)' : c.done ? 'var(--orange-hot)' : 'var(--muted)' }}>
+                      background: full ? 'var(--orange)' : skip ? 'rgba(214,69,69,0.16)' : c.done ? 'rgb(var(--accent-rgb) / 0.14)' : 'var(--steel)', color: full ? '#140A02' : skip ? 'var(--red)' : c.done ? 'var(--orange-hot)' : 'var(--muted)' }}>
                       {full ? 'Done' : skip ? 'Missed' : ex.kind === 'conditioning' ? '—' : `${c.done}/${c.total}`}
                     </span>
                   </span>
@@ -1699,7 +1699,7 @@ export default function ClientTraining() {
               }}
               aria-label={resting ? 'Resting — tap to skip' : 'Start rest timer'}
               style={{ height: 40, padding: '0 16px', borderRadius: 20, fontSize: 15, fontWeight: 800, fontVariantNumeric: 'tabular-nums', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 8,
-                background: resting ? 'var(--orange)' : rest ? 'rgba(255,85,0,0.14)' : 'var(--steel)',
+                background: resting ? 'var(--orange)' : rest ? 'rgb(var(--accent-rgb) / 0.14)' : 'var(--steel)',
                 color: resting ? '#140A02' : rest ? 'var(--orange-hot)' : 'inherit',
                 border: resting || rest ? '1px solid var(--orange)' : '1px solid var(--line)' }}>
               ⏱ {resting ? fmtClock(left) : rest ? 'Rest over · go' : defaultRest ? `Rest ${fmtClock(defaultRest)}` : 'Rest timer'}
@@ -1893,7 +1893,7 @@ export default function ClientTraining() {
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                   {options.map(o => (
                     <button key={o.id || o.name} onClick={() => doSwap(swapFor, o)} className="btn-ghost" style={{ display: 'flex', alignItems: 'center', gap: 10, textAlign: 'left', padding: '10px 12px', fontSize: 15, fontWeight: 700, borderColor: activeSwap(swaps[swapFor.id], blockSwaps[swapFor.id])?.alt_name === o.name ? 'var(--orange)' : undefined }}>
-                      {o.icon_url ? <img src={o.icon_url} alt="" style={{ width: 36, height: 36, borderRadius: 8, objectFit: 'cover' }} /> : <span style={{ width: 36, height: 36, borderRadius: 8, background: 'rgba(255,85,0,.14)', display: 'grid', placeItems: 'center' }}>⇄</span>}
+                      {o.icon_url ? <img src={o.icon_url} alt="" style={{ width: 36, height: 36, borderRadius: 8, objectFit: 'cover' }} /> : <span style={{ width: 36, height: 36, borderRadius: 8, background: 'rgb(var(--accent-rgb) / .14)', display: 'grid', placeItems: 'center' }}>⇄</span>}
                       <span style={{ flex: 1 }}>{o.name}</span>{o.video_url && <span className="muted" style={{ fontSize: 11 }}>▶ demo</span>}
                     </button>
                   ))}

@@ -97,7 +97,7 @@ export default function QuickCheckin({ profile }) {
         <div style={{ display: 'flex', gap: 6, marginTop: 4 }}>
           {[1, 2, 3, 4, 5].map(v => (
             <button key={v} type="button" onClick={() => setF({ ...f, readiness: f.readiness === v ? null : v })}
-              style={{ flex: 1, padding: '9px 0', borderRadius: 8, fontSize: 15, fontWeight: 800, background: f.readiness === v ? 'var(--orange)' : 'var(--steel)', color: f.readiness === v ? '#fff' : 'var(--muted)' }}>{v}</button>
+              style={{ flex: 1, padding: '9px 0', borderRadius: 8, fontSize: 15, fontWeight: 800, background: f.readiness === v ? 'var(--orange)' : 'var(--steel)', color: f.readiness === v ? '#140A02' : 'var(--muted)' }}>{v}</button>
           ))}
         </div>
         <div className="muted" style={{ fontSize: 10.5, marginTop: 4, display: 'flex', justifyContent: 'space-between' }}><span>Beat up</span><span>Fresh</span></div>

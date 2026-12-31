@@ -49,12 +49,12 @@ test('Profile: card, coach, compliance, a short list, and everything else under 
   expect(el.querySelector('[aria-label="Settings"]')).not.toBe(null)
   for (const t of ['anthony@workhorse-training.com', 'Your Coach', 'SEE ALL', 'Workouts Completed', 'Current Streak']) expect(el.textContent).toContain(t)
   const short = ['Weekly check-in', 'My program', 'Roadmap', 'Progress Pictures', 'Personal records', 'Book a Call', 'Hub / FAQ']
-  expect(rowsOf(el)).toEqual([...short, 'Reminders', 'Log Out'])
+  expect(rowsOf(el)).toEqual([...short, 'Reminders', 'App color', 'Log Out'])
   await act(async () => btnWith(el, 'More').click())
   // nothing was lost: every screen the old list linked to is still here, once
   const links = [...el.querySelectorAll('section a')].map(a => a.getAttribute('href'))
   const all = ['steps-sync', 'trends', 'photos', 'intake-forms', 'equipment', 'schedule', 'goals', 'documents', 'consultations', 'checkin', 'form-checks', 'training', 'calendar', 'progress',
-    'measurements', 'records', 'tests', 'cardio', 'habits', 'supplements', 'bloodwork', 'challenges', 'faq', 'resources', 'roadmap', 'community', 'reminders', 'my-plan'].map(p => '/app/' + p)
+    'measurements', 'records', 'tests', 'cardio', 'habits', 'supplements', 'bloodwork', 'challenges', 'faq', 'resources', 'roadmap', 'community', 'reminders', 'colors', 'my-plan'].map(p => '/app/' + p)
   expect([...links].sort()).toEqual([...all, 'https://cal.example'].sort())
   await act(async () => btnWith(el, 'Log Out').click())
   expect(auth.signOut).toHaveBeenCalled()

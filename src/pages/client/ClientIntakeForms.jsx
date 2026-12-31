@@ -14,7 +14,7 @@ function QuestionInput({ q, value, onChange }) {
             style={{
               flex: 1, padding: '8px 0', borderRadius: 6, fontSize: 12.5, fontWeight: 800,
               background: value === n ? 'var(--orange)' : 'var(--steel)',
-              color: value === n ? '#fff' : 'var(--muted)',
+              color: value === n ? '#140A02' : 'var(--muted)',
             }}>{n}</button>
         ))}
       </div>
