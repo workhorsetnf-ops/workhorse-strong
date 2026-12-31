@@ -1,28 +1,33 @@
-// App color (Update 249): tap a color and the whole client side changes right
-// away. Saved to their account, so it follows them to any phone or computer.
+// App colors (Update 249): Night or Day, and an accent color. The whole client
+// side changes on the tap. Saved to their account, so it follows them to any
+// phone or computer.
 import { useEffect, useRef, useState } from 'react'
-import { Check } from 'lucide-react'
+import { Check, Moon, Sun } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
 import { useAuth } from '../../context/AuthContext'
-import { THEMES, applyTheme, themeOf } from '../../lib/themes'
+import { THEMES, applyTheme, modeOf, themeOf } from '../../lib/themes'
 import { SubHeader } from './ProfilePages'
+
+const MODES = [['night', 'Night', Moon], ['day', 'Day', Sun]]
 
 export default function ClientColors() {
   const { profile, refreshProfile } = useAuth()
-  const saved = themeOf(profile?.theme).id
-  const [pick, setPick] = useState(saved)
+  const theme = themeOf(profile?.theme).id, mode = modeOf(profile?.theme_mode)
+  const [pick, setPick] = useState({ theme, mode })
   const [busy, setBusy] = useState(false)
   const [note, setNote] = useState(null)
-  const savedRef = useRef(saved)
-  useEffect(() => { savedRef.current = saved; setPick(saved) }, [saved])
+  const saved = useRef({ theme, mode })
+  useEffect(() => { saved.current = { theme, mode }; setPick({ theme, mode }) }, [theme, mode])
 
-  async function choose(id) {
-    if (busy || id === pick) return
-    setPick(id); applyTheme(id); setNote(null); setBusy(true)
+  async function choose(change) {
+    const next = { ...pick, ...change }
+    if (busy || (next.theme === pick.theme && next.mode === pick.mode)) return
+    const show = p => { setPick(p); applyTheme(p.theme, p.mode) }
+    show(next); setNote(null); setBusy(true)
     let error
-    try { ({ error } = await supabase.rpc('set_my_theme', { p_theme: id })) } catch (e) { error = e }
+    try { ({ error } = await supabase.rpc('set_my_theme', { p_theme: next.theme, p_mode: next.mode })) } catch (e) { error = e }
     if (error) {
-      setPick(savedRef.current); applyTheme(savedRef.current); setBusy(false)
+      show(saved.current); setBusy(false)
       return setNote({ ok: false, text: /set_my_theme/.test(error.message || '') ? 'App colors aren’t switched on yet. Ask your coach.' : 'Couldn’t save that. Check your signal and try again.' })
     }
     await refreshProfile?.()
@@ -31,15 +36,25 @@ export default function ClientColors() {
 
   return (
     <div>
-      <SubHeader title="App color" />
-      <p className="muted" style={{ fontSize: 14.5, marginBottom: 16 }}>Pick the color you want to see when you clock in. Only your app changes.</p>
-      <div role="radiogroup" aria-label="App color" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-        {THEMES.map(t => {
-          const on = t.id === pick
+      <SubHeader title="App colors" />
+      <p className="muted" style={{ fontSize: 14.5, marginBottom: 16 }}>Pick how you want the app to look when you clock in. Only your app changes.</p>
+      <div role="radiogroup" aria-label="Night or day" style={{ display: 'flex', gap: 4, padding: 4, borderRadius: 12, background: 'var(--steel)', marginBottom: 18 }}>
+        {MODES.map(([k, label, Icon]) => {
+          const on = pick.mode === k
           return (
-            <button key={t.id} type="button" role="radio" aria-checked={on} disabled={busy} onClick={() => choose(t.id)}
+            <button key={k} type="button" role="radio" aria-checked={on} disabled={busy} onClick={() => choose({ mode: k })}
+              style={{ flex: 1, minHeight: 48, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, borderRadius: 9, fontSize: 16, fontWeight: 800,
+                background: on ? 'var(--orange)' : 'transparent', color: on ? '#140A02' : 'var(--muted)' }}><Icon size={19} />{label}</button>
+          )
+        })}
+      </div>
+      <div role="radiogroup" aria-label="Color" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+        {THEMES.map(t => {
+          const on = t.id === pick.theme
+          return (
+            <button key={t.id} type="button" role="radio" aria-checked={on} disabled={busy} onClick={() => choose({ theme: t.id })}
               style={{ display: 'flex', alignItems: 'center', gap: 12, minHeight: 68, padding: '12px 14px', borderRadius: 12, textAlign: 'left', fontSize: 15.5, fontWeight: 700, lineHeight: 1.2,
-                color: 'inherit', background: 'var(--coal)', border: '2px solid ' + (on ? t.accent : 'var(--line)') }}>
+                color: 'var(--white)', background: 'var(--coal)', border: '2px solid ' + (on ? 'var(--orange)' : 'var(--line)') }}>
               <span style={{ width: 36, height: 36, borderRadius: 18, flexShrink: 0, display: 'grid', placeItems: 'center', background: `linear-gradient(180deg, ${t.hot}, ${t.accent})` }}>
                 {on && <Check size={20} color="#140A02" strokeWidth={3} />}
               </span>

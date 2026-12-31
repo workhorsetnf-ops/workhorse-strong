@@ -58,7 +58,7 @@ export default function StepsSync() {
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16, maxWidth: 640 }}>
       <header>
         <div className="eyebrow">Progress</div>
-        <h1 style={{ fontSize: 28, margin: '6px 0 4px', display: 'flex', alignItems: 'center', gap: 10 }}><Footprints size={26} color="var(--orange)" /> Sync from Apple Health</h1>
+        <h1 style={{ fontSize: 28, margin: '6px 0 4px', display: 'flex', alignItems: 'center', gap: 10 }}><Footprints size={26} color="var(--orange-hot)" /> Sync from Apple Health</h1>
         <p className="muted" style={{ fontSize: 14 }}>Set this up once and your steps from Apple Health (iPhone or Apple Watch) land in the app every night. Track food in MyFitnessPal? Your daily totals can come over too.</p>
       </header>
 
@@ -93,7 +93,7 @@ export default function StepsSync() {
             {step(3, 'Run it once.', 'Open Shortcuts, tap the new shortcut, and tap Allow when it asks for Health access.')}
             {step(4, 'Make it automatic.', 'Shortcuts → Automation → + → Time of Day → 11:30 PM, Daily → Run Immediately → Next → pick the shortcut → Done.')}
           </ol>
-          <Link to="/guide/steps" style={{ fontSize: 13, color: 'var(--orange)', fontWeight: 700 }}>📖 Full picture guide →</Link>
+          <Link to="/guide/steps" style={{ fontSize: 13, color: 'var(--orange-hot)', fontWeight: 700 }}>📖 Full picture guide →</Link>
         </section>
       ) : (
         <section className="card" style={{ padding: 16, borderColor: 'var(--orange)' }}>
@@ -111,7 +111,7 @@ export default function StepsSync() {
           {step(2, 'Add the food fields to your Shortcut.', 'The picture guide shows exactly where (about 3 minutes).')}
           {step(3, 'Run it once.', 'Tap Allow when it asks to read your nutrition from Health.')}
         </ol>
-        <Link to="/guide/steps#food" style={{ fontSize: 13, color: 'var(--orange)', fontWeight: 700 }}>📖 Add food to my Shortcut →</Link>
+        <Link to="/guide/steps#food" style={{ fontSize: 13, color: 'var(--orange-hot)', fontWeight: 700 }}>📖 Add food to my Shortcut →</Link>
         <p className="muted" style={{ fontSize: 12, marginTop: 10 }}>Synced food counts as your whole day, like typing in daily totals, so don’t also log the same meals in this app. On a day with no food in Health, nothing is changed.</p>
       </section>
 

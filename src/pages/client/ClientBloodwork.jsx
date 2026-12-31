@@ -64,7 +64,7 @@ export default function ClientBloodwork() {
                       <strong style={{ fontSize: 14 }}>{r.name}</strong>
                       <span className="muted" style={{ display: 'block', fontSize: 11.5 }}>Range {fmtRange(r.range)} {r.unit}</span>
                     </span>
-                    <span style={{ fontSize: 17, fontWeight: 800, color: bad ? '#ff4d4d' : 'var(--white)' }}>{r.latest.value}</span>
+                    <span style={{ fontSize: 17, fontWeight: 800, color: bad ? 'var(--alert)' : 'var(--white)' }}>{r.latest.value}</span>
                     <span style={{ fontSize: 10, fontWeight: 800, padding: '3px 7px', borderRadius: 6, minWidth: 62, textAlign: 'center', background: bad ? '#7a1f1f' : 'rgb(var(--accent-rgb) / 0.14)', color: bad ? '#fff' : 'var(--orange-hot)' }}>{r.status}</span>
                   </button>
                   {open === r.name && history.length > 0 && (
@@ -75,7 +75,7 @@ export default function ClientBloodwork() {
                         return (
                           <div key={t.id} style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5 }}>
                             <span className="muted">{fmtD(t.test_date)}</span>
-                            <span style={{ fontWeight: 700, color: st === 'HIGH' || st === 'LOW' ? '#ff4d4d' : 'var(--white)' }}>{v} {r.unit}</span>
+                            <span style={{ fontWeight: 700, color: st === 'HIGH' || st === 'LOW' ? 'var(--alert)' : 'var(--white)' }}>{v} {r.unit}</span>
                           </div>
                         )
                       })}

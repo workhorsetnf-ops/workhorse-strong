@@ -84,7 +84,7 @@ export default function ReminderSettings() {
 
       <section className="card" style={{ padding: 18 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 12 }}>
-          {on ? <Bell size={22} color="var(--orange)" /> : <BellOff size={22} color="var(--muted)" />}
+          {on ? <Bell size={22} color="var(--orange-hot)" /> : <BellOff size={22} color="var(--muted)" />}
           <div style={{ flex: 1 }}>
             <div style={{ fontFamily: 'Oswald, sans-serif', fontSize: 18, textTransform: 'uppercase', letterSpacing: '.03em' }}>
               {on === null ? 'Checking…' : on ? 'On for this device' : 'Off on this device'}
@@ -94,7 +94,7 @@ export default function ReminderSettings() {
         </div>
 
         {st.needsHomeScreen ? (
-          <div style={{ background: 'var(--coal-2, rgba(255,255,255,.04))', border: '1px solid var(--line)', borderRadius: 10, padding: 14 }}>
+          <div style={{ background: 'var(--coal-2, rgb(var(--wash-rgb) / .04))', border: '1px solid var(--line)', borderRadius: 10, padding: 14 }}>
             <div style={{ fontWeight: 700, marginBottom: 8, display: 'flex', alignItems: 'center', gap: 8 }}><Smartphone size={16} /> On iPhone, add the app to your Home Screen first</div>
             <ol style={{ margin: 0, paddingLeft: 18, fontSize: 14, lineHeight: 1.7 }}>
               <li>Open this page in <b>Safari</b>.</li>
@@ -116,7 +116,7 @@ export default function ReminderSettings() {
           </div>
         )}
         {note && <p style={{ fontSize: 13, marginTop: 10, color: note.ok ? 'var(--green)' : 'var(--red)' }}>{note.text}</p>}
-        <Link to="/guide/notifications" style={{ display: 'inline-block', marginTop: 12, fontSize: 13.5, color: 'var(--orange)', fontWeight: 700 }}>📖 Step-by-step guide with pictures (iPhone &amp; Android) →</Link>
+        <Link to="/guide/notifications" style={{ display: 'inline-block', marginTop: 12, fontSize: 13.5, color: 'var(--orange-hot)', fontWeight: 700 }}>📖 Step-by-step guide with pictures (iPhone &amp; Android) →</Link>
       </section>
 
       <section className="card" style={{ padding: 18 }}>
@@ -157,7 +157,7 @@ export function RemindersPrompt() {
   const dismiss = () => { try { localStorage.setItem('ws-reminders-dismissed', '1') } catch { /* ignore */ } setShow(false) }
   return (
     <div className="card" style={{ padding: 14, display: 'flex', gap: 12, alignItems: 'center', borderColor: 'var(--orange)' }}>
-      <Bell size={22} color="var(--orange)" style={{ flexShrink: 0 }} />
+      <Bell size={22} color="var(--orange-hot)" style={{ flexShrink: 0 }} />
       <div style={{ flex: 1, fontSize: 14 }}><b>Turn on reminders</b><br /><span className="muted" style={{ fontSize: 13 }}>Get a nudge for training days, food, habits and check-ins.</span></div>
       <Link to="/app/reminders" className="btn" style={{ whiteSpace: 'nowrap' }}>Set up</Link>
       <button className="btn-ghost" onClick={dismiss} aria-label="Dismiss" style={{ padding: '4px 8px' }}>✕</button>

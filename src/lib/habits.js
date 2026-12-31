@@ -93,5 +93,5 @@ export function pctColor(p) {
   if (p === null || p === undefined) return 'var(--muted)'
   if (p >= 0.8) return 'var(--orange-hot)'
   if (p >= 0.5) return 'var(--white)'
-  return '#ff4d4d'
+  return 'var(--alert)'
 }

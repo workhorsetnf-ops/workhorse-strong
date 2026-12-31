@@ -16,6 +16,19 @@
   --bubble-from: #FF5500;     /* my chat bubbles, white text on top */
   --bubble-to: #D64F00;
   --shell-glow: #4A1B00;      /* top of the client app */
+  --btn-top: #FF7A33;         /* top of a client button */
+  --rx-block: #3D1800;        /* exercise blocks: the accent, turned right down */
+  --bar: rgba(24,9,0,0.95);   /* sticky bar in the workout logger */
+  /* things that flip between Night and Day on the client side */
+  --wash-rgb: 255 255 255;    /* faint overlays */
+  --card-shadow: 0 10px 26px rgba(0,0,0,0.35);
+  --nav-shadow: 0 -8px 24px rgba(0,0,0,0.4);
+  --cover: rgba(10,10,10,0.96);   /* full-screen check-in alert */
+  --ring: #3A3A40;            /* empty tick circles */
+  --alert: #FF4D4D;           /* red text */
+  --conditioning: #4A9BD1;
+  --lifestyle: #3E8E7E;
+  --vivid: 100%;              /* how much of a bright label color to keep */
   --green: #4CAF6D;
   --red: #D64545;
   /* accents (Update 195): used sparingly next to the orange, CoachRx-style */
@@ -103,7 +116,7 @@ a { color: var(--orange-hot); text-decoration: none; }
 .btn:active { transform: translateY(0); box-shadow: 0 1px 0 rgba(0,0,0,0.35); }
 .btn:disabled { opacity: 0.5; cursor: default; }
 .btn-ghost {
-  background: rgba(255,255,255,0.04);
+  background: rgb(var(--wash-rgb) / 0.04);
   border: 1px solid var(--line);
   color: var(--white);
   font-weight: 700;
@@ -119,7 +132,7 @@ a { color: var(--orange-hot); text-decoration: none; }
   border: 1px solid var(--line);
   border-radius: 12px;
   padding: 22px;
-  box-shadow: 0 1px 0 rgba(255,255,255,0.06) inset, 0 10px 26px rgba(0,0,0,0.35);
+  box-shadow: 0 1px 0 rgba(255,255,255,0.06) inset, var(--card-shadow);
 }
 
 .eyebrow {
@@ -165,7 +178,7 @@ a { color: var(--orange-hot); text-decoration: none; }
   background: linear-gradient(180deg, var(--shell-glow) 0, var(--black) 230px) no-repeat, var(--black);
 }
 /* client app buttons (Update 223): lit from the top, black text */
-.client-shell .btn { background: linear-gradient(180deg, var(--orange-hot), var(--accent-deep)); color: #140A02; }
+.client-shell .btn { background: linear-gradient(180deg, var(--btn-top), var(--accent-deep)); color: #140A02; }
 .client-main {
   flex: 1;
   padding: 22px 17px 98px;
@@ -178,7 +191,7 @@ a { color: var(--orange-hot); text-decoration: none; }
   display: flex;
   background: var(--coal);
   border-top: 2px solid var(--orange);
-  box-shadow: 0 -8px 24px rgba(0,0,0,0.4);
+  box-shadow: var(--nav-shadow);
   padding-bottom: env(safe-area-inset-bottom);
 }
 .bottom-nav a {
@@ -285,11 +298,11 @@ table.data th {
   border-bottom: 1px solid var(--line);
 }
 table.data td { padding: 12px 11px; border-bottom: 1px solid var(--line); }
-table.data tr:hover td { background: rgba(255,255,255,0.04); }
+table.data tr:hover td { background: rgb(var(--wash-rgb) / 0.04); }
 
 /* small thumbnails (exercise icons, avatars) get a defined edge to read
    clearly against the dark background — hero/banner images opt out via .no-border */
-.thumb { border: 1px solid rgba(255,255,255,0.14); }
+.thumb { border: 1px solid rgb(var(--wash-rgb) / 0.14); }
 
 @media (max-width: 760px) {
   .coach-shell { flex-direction: column; }
@@ -377,7 +390,7 @@ table.data tr:hover td { background: rgba(255,255,255,0.04); }
 .coach-menu a.has-new { color: var(--white); }
 .coach-menu .nav-count { margin-left: auto; min-width: 22px; height: 22px; padding: 0 7px; border-radius: 11px; background: var(--orange); color: #000; font-size: 12px; font-weight: 900; display: inline-grid; place-items: center; }
 /* CoachRx-style building blocks used on Dashboard / Clients / Business */
-.rx-panel { background: rgba(255,255,255,.035); border: 1px solid var(--line); border-radius: 14px; padding: 22px; }
+.rx-panel { background: rgb(var(--wash-rgb) / .035); border: 1px solid var(--line); border-radius: 14px; padding: 22px; }
 .rx-tabs { display: flex; gap: 22px; border-bottom: 1px solid var(--line); margin-bottom: 16px; flex-wrap: wrap; }
 .rx-tabs button { background: none; border: none; padding: 0 0 10px; font-size: 18px; font-weight: 700; color: var(--white); cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -1px; }
 .rx-tabs button[aria-selected="true"] { color: var(--orange-hot); border-bottom-color: var(--orange); }
@@ -391,7 +404,7 @@ table.data tr:hover td { background: rgba(255,255,255,0.04); }
 .rx-table { width: 100%; border-collapse: separate; border-spacing: 0; background: var(--coal); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
 .rx-table th { text-align: left; font-size: 13px; font-weight: 600; color: var(--muted); background: var(--steel); padding: 13px 14px; white-space: nowrap; }
 .rx-table td { padding: 14px; border-top: 1px solid var(--line); vertical-align: middle; font-size: 14px; }
-.rx-table tr:hover td { background: rgba(255,255,255,.02); }
+.rx-table tr:hover td { background: rgb(var(--wash-rgb) / .02); }
 .rx-due { display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px; border-radius: 999px; font-size: 13px; font-weight: 800; white-space: nowrap; }
 .rx-due.late { background: #D64545; color: #fff; }
 .rx-due.ok { background: #2FA866; color: #fff; }
@@ -693,8 +706,8 @@ table.data tr:hover td { background: rgba(255,255,255,0.04); }
 .rx-search svg { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
 .rx-search input { padding-left: 40px; }
 .rx-tools { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
-.rx-striped tbody tr:nth-child(odd) td { background: rgba(255,255,255,.025); }
-.rx-striped tbody tr:hover td { background: rgba(255,255,255,.05); }
+.rx-striped tbody tr:nth-child(odd) td { background: rgb(var(--wash-rgb) / .025); }
+.rx-striped tbody tr:hover td { background: rgb(var(--wash-rgb) / .05); }
 .rx-sort { background: none; color: inherit; font: inherit; padding: 0; }
 .rx-clip { font-size: 12.5px; max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rx-video { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
@@ -704,7 +717,7 @@ table.data tr:hover td { background: rgba(255,255,255,0.04); }
 .rx-rowmenu .dd-row:last-child { border-bottom: none; }
 .rx-rowmenu .dd-row:disabled { opacity: .5; }
 @media (min-width: 1101px) {
-  .rx-dash-side .rx-tasks { background: rgba(255,255,255,.035); border: 1px solid var(--line); border-radius: 14px; padding: 18px; margin: 0; }
+  .rx-dash-side .rx-tasks { background: rgb(var(--wash-rgb) / .035); border: 1px solid var(--line); border-radius: 14px; padding: 18px; margin: 0; }
   .rx-dash-side .rx-tasks-head { gap: 10px; }
   .rx-dash-side .rx-tasks-head h2 { font-size: 24px; }
   .rx-dash-side .rx-tasks .card { background: none; border: none; padding: 0; gap: 10px; }

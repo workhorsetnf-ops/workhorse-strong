@@ -49,7 +49,7 @@ test('Profile: card, coach, compliance, a short list, and everything else under 
   expect(el.querySelector('[aria-label="Settings"]')).not.toBe(null)
   for (const t of ['anthony@workhorse-training.com', 'Your Coach', 'SEE ALL', 'Workouts Completed', 'Current Streak']) expect(el.textContent).toContain(t)
   const short = ['Weekly check-in', 'My program', 'Roadmap', 'Progress Pictures', 'Personal records', 'Book a Call', 'Hub / FAQ']
-  expect(rowsOf(el)).toEqual([...short, 'Reminders', 'App color', 'Log Out'])
+  expect(rowsOf(el)).toEqual([...short, 'Reminders', 'App colors', 'Log Out'])
   await act(async () => btnWith(el, 'More').click())
   // nothing was lost: every screen the old list linked to is still here, once
   const links = [...el.querySelectorAll('section a')].map(a => a.getAttribute('href'))

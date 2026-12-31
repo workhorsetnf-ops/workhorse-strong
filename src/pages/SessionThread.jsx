@@ -56,7 +56,7 @@ export default function SessionThread({ me, clientId, recipientId, kind, refDate
   return (
     <div data-thread={kind} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
       {(rows || []).map(c => (
-        <div key={c.id || c.created_at} data-comment style={{ background: c.author_id === me ? 'var(--steel)' : 'rgba(255,255,255,.05)', borderLeft: c.author_id === me ? 'none' : `3px solid ${accent}`, borderRadius: 10, padding: '9px 12px', fontSize: 14 }}>
+        <div key={c.id || c.created_at} data-comment style={{ background: c.author_id === me ? 'var(--steel)' : 'rgb(var(--wash-rgb) / .05)', borderLeft: c.author_id === me ? 'none' : `3px solid ${accent}`, borderRadius: 10, padding: '9px 12px', fontSize: 14 }}>
           <div className="muted" style={{ fontSize: 11.5, marginBottom: 3 }}>
             {who(c)} · {new Date(c.created_at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}
           </div>

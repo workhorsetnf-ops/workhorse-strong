@@ -15,7 +15,7 @@ export function guideHtml(md) {
 export function NutritionGuideCard() {
   return (
     <Link to="/app/nutrition/guide" className="card" style={{ display: 'flex', gap: 12, alignItems: 'center', padding: 14, textDecoration: 'none', color: 'inherit' }}>
-      <BookOpen size={22} color="var(--orange)" style={{ flexShrink: 0 }} />
+      <BookOpen size={22} color="var(--orange-hot)" style={{ flexShrink: 0 }} />
       <div style={{ flex: 1, fontSize: 14 }}>
         <b>Nutrition guide</b><br />
         <span className="muted" style={{ fontSize: 13 }}>Your numbers, the daily standard, eating on the road, when to adjust.</span>

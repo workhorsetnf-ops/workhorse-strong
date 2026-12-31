@@ -31,13 +31,13 @@ export default function NextCallCard({ profile }) {
 
   return (
     <div className="card" style={{ padding: 14, display: 'flex', gap: 12, alignItems: 'center', borderColor: hot ? 'var(--orange)' : undefined }}>
-      <Video size={22} color="var(--orange)" style={{ flexShrink: 0 }} />
+      <Video size={22} color="var(--orange-hot)" style={{ flexShrink: 0 }} />
       <div style={{ flex: 1, fontSize: 14 }}>
         <b>{callName(call, 'Call with your coach')}</b>
         <br />
         <span className="muted" style={{ fontSize: 13 }}>
           {sameDay ? `Today at ${when}` : when}
-          {hot && <span style={{ color: phase === 'live' ? 'var(--green)' : 'var(--orange)' }}> · {phase === 'live' ? 'Happening now' : startsInText(start, now)}</span>}
+          {hot && <span style={{ color: phase === 'live' ? 'var(--green)' : 'var(--orange-hot)' }}> · {phase === 'live' ? 'Happening now' : startsInText(start, now)}</span>}
         </span>
         {call.hq_manage_url && phase !== 'live' && (
           <a className="muted" href={call.hq_manage_url} target="_blank" rel="noreferrer" style={{ display: 'block', fontSize: 12.5, marginTop: 4 }}>Reschedule or cancel</a>

@@ -67,8 +67,8 @@ export default function ClientApp() {
   const [badges, setBadges] = useState({ messages: false, checkin: false, filmChecks: false })
   const [weekly, setWeekly] = useState(null)   // weekly check-in status, for the banner and full-screen card
 
-  // the client's own app color (Update 249); back to orange on signing out
-  useLayoutEffect(() => { applyTheme(profile?.theme); return () => applyTheme(null) }, [profile?.theme])
+  // the client's own app colors, day or night (Update 249); back to the original on signing out
+  useLayoutEffect(() => { applyTheme(profile?.theme, profile?.theme_mode); return () => applyTheme(null) }, [profile?.theme, profile?.theme_mode])
 
   async function refreshBadges() {
     if (!profile) return

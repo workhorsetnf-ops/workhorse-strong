@@ -189,7 +189,7 @@ export default function ProfileHub({ badges = {} }) {
 
       <Section title="Account">
         <Row to="/app/reminders" icon={Bell} label="Reminders" />
-        <Row to="/app/colors" icon={Palette} label="App color" />
+        <Row to="/app/colors" icon={Palette} label="App colors" />
         <Row onClick={signOut} label="Log Out" trailing={<LogOut size={26} />} />
       </Section>
     </div>

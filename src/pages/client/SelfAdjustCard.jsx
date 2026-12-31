@@ -68,7 +68,7 @@ export default function SelfAdjustCard({ onApplied }) {
           </div>
         )}
         {c.cta === 'message' && (
-          <Link to="/app/messages" style={{ display: 'inline-block', marginTop: 8, color: 'var(--orange)', fontSize: 13, fontWeight: 700 }}>Message Coach ›</Link>
+          <Link to="/app/messages" style={{ display: 'inline-block', marginTop: 8, color: 'var(--orange-hot)', fontSize: 13, fontWeight: 700 }}>Message Coach ›</Link>
         )}
         {err && <div style={{ color: 'var(--red, #f85149)', fontSize: 13, marginTop: 6 }}>{err}</div>}
       </div>
