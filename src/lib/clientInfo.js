@@ -9,6 +9,7 @@ import { addDays, checkinDueDate, daysBetween } from './dashboard'
 import { loadProgramSchedule, sessionsOnDate } from './conditioning'
 import { dateRange, sessionStreak } from './clientRx'
 import { complianceStart, daysSinceCounted, dueSince, latestDay, lifestyleDays, onPause, pctSince } from './compliance'
+import { missedCheckins, missedText, MISSED_FLAG } from './missedCheckins'
 import { compliancePct, dueLabel, exerciseDue } from './coachRoster'
 import { countedLogs } from './foodlog'
 import { programLabels } from './clientProgram'
@@ -80,6 +81,8 @@ export function buildClientInfo(d, today = localDateStr()) {
       const late = due ? daysBetween(due, today) : -1
       checkedIn = !!last && !!due && late <= 0
       if (late === 0) attention.push({ kind: 'checkin', text: 'Check-in due today' })
+      const missed = missedCheckins({ checkinDay: c.checkin_day, frequency: c.checkin_frequency, lastCheckin: last ? localDateStr(new Date(last.submitted_at)) : null, startDate: c.start_date, since: start, today })
+      if (missed >= MISSED_FLAG) attention.push({ kind: 'late', text: missedText(missed) })
       if (late > 0) attention.push({ kind: 'late', text: `Check-in ${late} day${late === 1 ? '' : 's'} late` })
     }
   }

@@ -14,6 +14,7 @@ import { loadProgramSchedule, sessionsOnDate } from '../../lib/conditioning'
 import { dateRange, sessionStreak } from '../../lib/clientRx'
 import { complianceStart, dueSince, onPause } from '../../lib/compliance'
 import { compliancePct, foodPct, exerciseDue, dueLabel, cleanTags, matchesSearch, toCsv } from '../../lib/coachRoster'
+import { missedCheckins, missedText, MISSED_FLAG } from '../../lib/missedCheckins'
 import { countedLogs } from '../../lib/foodlog'
 import Avatar from '../Avatar'
 
@@ -74,6 +75,7 @@ export default function ClientsTable({ clients, onEdit, addPanel, onTagsChanged,
           exDue: sched && !paused ? exerciseDue(counts, logged, today, cs) : null,
           hasProgram: !!sched,
           checkinDue: paused ? null : due || null,
+          missed: missedCheckins({ checkinDay: c.checkin_day, frequency: c.checkin_frequency, lastCheckin: last ? localDateStr(new Date(last.submitted_at)) : null, startDate: c.start_date, since: cs, today, paused }),
           ex: [7, 14, 30].map(n => (sched ? compliancePct(counts, logged, today, n, complianceStart(c)) : null)),
           food: [7, 14, 30].map(n => foodPct(food, today, n, complianceStart(c))),
         }
@@ -111,10 +113,10 @@ export default function ClientsTable({ clients, onEdit, addPanel, onTagsChanged,
     for (const c of clients.filter(x => tagsOf(x).includes(from))) await saveTags(c, tagsOf(c).map(t => (t === from ? to : t)).filter(Boolean))
   }
   function exportCsv() {
-    const head = ['Name', 'Email', 'Status', 'Streak', 'Last consult', 'Exercise due', 'Check-in due', 'Exercise 7d', 'Exercise 14d', 'Exercise 30d', 'Food log 7d', 'Food log 14d', 'Food log 30d', 'Tags']
+    const head = ['Name', 'Email', 'Status', 'Streak', 'Last consult', 'Exercise due', 'Check-in due', 'Check-ins missed in a row', 'Exercise 7d', 'Exercise 14d', 'Exercise 30d', 'Food log 7d', 'Food log 14d', 'Food log 30d', 'Tags']
     const body = rows.map(c => {
       const s = stats?.[c.id] || {}
-      return [c.full_name, c.email, c.status || 'active', s.streak, s.lastConsult ? localDateStr(new Date(s.lastConsult)) : '', s.exDue?.date || '', s.checkinDue || '', ...(s.ex || []), ...(s.food || []), tagsOf(c).join('; ')]
+      return [c.full_name, c.email, c.status || 'active', s.streak, s.lastConsult ? localDateStr(new Date(s.lastConsult)) : '', s.exDue?.date || '', s.checkinDue || '', s.missed ?? '', ...(s.ex || []), ...(s.food || []), tagsOf(c).join('; ')]
     })
     const blob = new Blob([toCsv([head, ...body])], { type: 'text/csv' })
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `clients-${today}.csv`; a.click()
@@ -176,9 +178,10 @@ export default function ClientsTable({ clients, onEdit, addPanel, onTagsChanged,
             {rows.map(c => {
               const s = stats?.[c.id]
               const tags = tagsOf(c)
+              const flagged = tab === 'active' && s?.missed >= MISSED_FLAG   // Update 252
               const ciLate = s?.checkinDue && s.checkinDue < today
               return (
-                <tr key={c.id} data-client={c.full_name || c.email}>
+                <tr key={c.id} data-client={c.full_name || c.email} data-flagged={flagged || undefined} style={flagged ? { background: 'rgba(224,85,85,.1)', boxShadow: 'inset 3px 0 0 var(--red)' } : undefined}>
                   <td><Link to={`/coach/client/${c.id}`}><Avatar url={c.avatar_url} name={c.full_name} size={44} ring="2px solid var(--orange)" /></Link></td>
                   <td>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -192,7 +195,8 @@ export default function ClientsTable({ clients, onEdit, addPanel, onTagsChanged,
                   <td data-col="exdue">{!s ? '…' : s.paused ? <span className="rx-due none">Paused</span> : !s.hasProgram ? <span className="rx-due none">No program</span> : !s.exDue ? <span className="rx-due none">Nothing scheduled</span>
                     : <span className={'rx-due ' + (s.exDue.late ? 'late' : 'ok')}><Dumbbell size={13} /> {dueLabel(s.exDue, today)}</span>}</td>
                   <td>{!s ? '…' : s.paused ? <span className="rx-due none">Paused</span> : !s.checkinDue ? <span className="rx-due none">Not set</span>
-                    : <span className={'rx-due ' + (ciLate ? 'late' : s.checkinDue === today ? 'wait' : 'ok')}><CalendarCheck size={13} /> {dueLabel({ date: s.checkinDue, late: ciLate }, today)}</span>}</td>
+                    : <span className={'rx-due ' + (ciLate ? 'late' : s.checkinDue === today ? 'wait' : 'ok')}><CalendarCheck size={13} /> {dueLabel({ date: s.checkinDue, late: ciLate }, today)}</span>}
+                    {flagged && <div data-missed style={{ color: 'var(--red)', fontSize: 12.5, fontWeight: 700, marginTop: 5 }}>{missedText(s.missed)}</div>}</td>
                   <td data-col="ex" style={{ fontWeight: 700, whiteSpace: 'nowrap' }}>{s ? s.ex.map((p, i) => <span key={i} style={{ color: pctColor(p) }}>{i ? ' · ' : ''}{fmtPct(p)}</span>) : '…'}</td>
                   <td data-col="food" style={{ fontWeight: 700, whiteSpace: 'nowrap' }}>{s ? s.food.map((p, i) => <span key={i} style={{ color: pctColor(p) }}>{i ? ' · ' : ''}{fmtPct(p)}</span>) : '…'}</td>
                   <td>
