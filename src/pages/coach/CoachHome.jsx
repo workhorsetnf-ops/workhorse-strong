@@ -25,6 +25,7 @@ import ProgramsEndingCard from './ProgramsEndingCard'
 import CheckinTexts from './CheckinTexts'
 import { loadEnding } from '../../lib/programEnd'
 import { fetchAll } from '../../lib/fetchAll'
+import { missedCheckins, missedText, MISSED_FLAG } from '../../lib/missedCheckins'
 import { groupAccess, paymentFailed } from '../../lib/groupAccess'
 
 // One color per kind of thing that needs attention, used on the filter chips,
@@ -38,10 +39,10 @@ const TAG = {
   late:      { color: '#E05555', Icon: CalendarCheck },
 }
 // Left stripe on a Needs Attention card: red only for the worst (check-in 14+
-// days late), orange for 7+ days late or under 50% compliance, grey otherwise,
+// days late, or 2 missed in a row), orange for 7+ days late or under 50% compliance, grey otherwise,
 // so the red ones still stand out when most of the roster is behind.
-export function urgencyColor(lateDays, lowCompliance) {
-  if ((lateDays || 0) >= 14) return TAG.late.color
+export function urgencyColor(lateDays, lowCompliance, missed = 0) {
+  if ((lateDays || 0) >= 14 || missed >= MISSED_FLAG) return TAG.late.color
   if ((lateDays || 0) >= 7 || lowCompliance) return 'var(--orange)'
   return '#4A4A4A'
 }
@@ -61,7 +62,8 @@ export function attentionTags(s, life = {}, locked = false) {
       life.low && { kind: 'lifestyle', tab: 'lifestyle', text: '<50% lifestyle compliance' },
       s.lifestyle && { kind: 'lifestyle', tab: 'lifestyle', text: 'Lifestyle due' },
     ],
-    [s.checkin && { kind: late ? 'late' : 'checkin', tab: 'checkins', text: late ? `Check-in ${late} day${late === 1 ? '' : 's'} late${locked ? ' · 🔒 locked' : ''}` : 'Check-in due' }],
+    [s.missedCheckins >= MISSED_FLAG && { kind: 'late', tab: 'checkins', text: missedText(s.missedCheckins) },
+      s.checkin && { kind: late ? 'late' : 'checkin', tab: 'checkins', text: late ? `Check-in ${late} day${late === 1 ? '' : 's'} late${locked ? ' · 🔒 locked' : ''}` : 'Check-in due' }],
     [s.consult && { kind: 'consult', panel: 'panel=chat', text: 'Consult due' }],
   ].map(a => a.filter(Boolean))
   return { top: areas.flatMap(a => a.slice(0, 1)), rest: areas.flatMap(a => a.slice(1)) }
@@ -213,6 +215,11 @@ export default function CoachHome() {
       const checkinDue = lateBy >= 0
       // Update 159: a day or more past their check-in date (999 = no schedule, not "late")
       const checkinLateDays = lateBy >= 1 && lateBy < 999 ? lateBy : 0
+      // Update 252: how many they've skipped in a row. Only 60 days of check-ins
+      // are loaded here, so nothing older than that is counted as a miss.
+      const lastSent = checkins?.find(k => k.client_id === c.id)
+      const missedCi = isGroupPlan ? 0 : missedCheckins({ checkinDay: c.checkin_day, frequency: c.checkin_frequency, lastCheckin: lastSent ? localDateStr(new Date(lastSent.submitted_at)) : null,
+        startDate: c.start_date, since: [complianceStart(c), lastSent ? null : addDays(localDateStr(), -60)].filter(Boolean).sort().pop(), today: localDateStr(), paused: onPause(c, assigns) })
       // up to date on check-ins = in touch, however long the gap between them (Update 237)
       const checkedIn = lateBy <= 0 && !!checkins?.some(k => k.client_id === c.id)
       const consultDue = !isGroupPlan && !checkedIn && (!lastContact[c.id] || daysAgo(lastContact[c.id]) >= 5)
@@ -230,7 +237,7 @@ export default function CoachHome() {
       st[c.id] = onPause(c, assigns)
         // on pause (status or program): nothing is due, so they drop out of Needs Attention
         ? { exercise: false, lifestyle: false, checkin: false, checkinLateDays: 0, consult: false, compliancePct: null, paused: true }
-        : { exercise: exerciseDue, lifestyle: lifestyleDue, checkin: checkinDue, checkinLateDays, consult: consultDue, checkedIn, compliancePct: roughPct }
+        : { exercise: exerciseDue, lifestyle: lifestyleDue, checkin: checkinDue, checkinLateDays, missedCheckins: missedCi, consult: consultDue, checkedIn, compliancePct: roughPct }
     }
     setStatuses(st)
     scheduleStats(everyone || [], assigns || []).then(({ runs, stats }) => {
@@ -435,7 +442,8 @@ export default function CoachHome() {
     return s[filter]
   })
     // Update 159: late check-ins first, most days late at the top
-    .sort((a, b) => (statuses[b.id]?.checkinLateDays || 0) - (statuses[a.id]?.checkinLateDays || 0))
+    // Update 252: and anyone who missed 2 in a row above those
+    .sort((a, b) => ((statuses[b.id]?.missedCheckins >= MISSED_FLAG) - (statuses[a.id]?.missedCheckins >= MISSED_FLAG)) || (statuses[b.id]?.checkinLateDays || 0) - (statuses[a.id]?.checkinLateDays || 0))
 
   if (loading) return <div className="muted">Loading your dashboard…</div>
 
@@ -547,7 +555,7 @@ export default function CoachHome() {
           const open = expandedClient === c.id
           const { top, rest } = attentionTags(s, life, c.checkin_lock)
           return (
-            <article key={c.id} className="card rx-att" data-attention-row={c.full_name} style={{ borderLeft: `3px solid ${urgencyColor(s.checkinLateDays, low)}` }}>
+            <article key={c.id} className="card rx-att" data-attention-row={c.full_name} style={{ borderLeft: `3px solid ${urgencyColor(s.checkinLateDays, low, s.missedCheckins)}` }}>
               <div className="rx-att-top">
                 <button type="button" className="rx-att-name" aria-expanded={open} onClick={() => setExpandedClient(open ? null : c.id)}>
                   <Avatar url={c.avatar_url} name={c.full_name} size={44} ring="2px solid var(--green)" />
